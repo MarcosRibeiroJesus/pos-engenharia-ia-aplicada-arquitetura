@@ -1,4 +1,4 @@
-"""Testes de contrato e unidade do Grafo de Conhecimento da Pós + Servidor MCP (D-001, D-079)."""
+"""Testes de contrato e unidade do Grafo de Conhecimento da Pós + Servidor MCP (D-001)."""
 
 from __future__ import annotations
 
@@ -6,23 +6,28 @@ import io
 import json
 import os
 import pathlib
+import sys
 import tempfile
 import unittest
+import zlib
 from unittest import mock
+
+RAIZ = pathlib.Path(__file__).resolve().parents[2]
+if str(RAIZ) not in sys.path:
+    sys.path.insert(0, str(RAIZ))
 
 from scripts.mcp_pos_grafo.extrator import (
     construir_grafo_local,
     embedding_local,
     extrair_conceitos,
+    extrair_texto_pdf_fallback,
     similaridade_cosseno,
 )
 from scripts.mcp_pos_grafo.grafo_motor import MotorGrafoPos
 from scripts.mcp_pos_grafo.servidor_mcp import TOOLS_MCP, ServidorMCPPosGrafo
 
-RAIZ = pathlib.Path(__file__).resolve().parents[2]
 
-
-class TestMcpPosGrafoD079(unittest.TestCase):
+class TestMcpPosGrafo(unittest.TestCase):
     """Verifica privacidade (.gitignore), correção fonética, extrator e as 4 tools MCP."""
 
     def test_gitignore_protege_material_privado_e_volume_neo4j(self) -> None:
@@ -261,6 +266,165 @@ class TestMcpPosGrafoD079(unittest.TestCase):
         self.assertEqual(respostas[5]["error"]["code"], -32603)
         # 7. Requisição seguinte processada normalmente
         self.assertEqual(respostas[6], {"jsonrpc": "2.0", "id": 14, "result": {}})
+
+    def test_indice_csv_completa_titulos_modulos_txt_e_aulas_sem_legenda(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz_tmp = pathlib.Path(tmp)
+            dir_leg = raiz_tmp / "pos-legendas"
+            dir_res = raiz_tmp / "pos-resumos"
+            dir_pdf = raiz_tmp / "pos-pdfs"
+            dir_leg.mkdir(parents=True)
+            dir_res.mkdir(parents=True)
+            dir_pdf.mkdir(parents=True)
+
+            # CSV com BOM UTF-8, acento em NFD e aula SEM LEGENDA (como D05-D07 reais)
+            indice_csv = (
+                "\ufeffarquivo,disciplina,aula,descricao,id_video,status\n"
+                "m05-aula01,Ferramentas de IA para UX e UI,02 Videoaula 01,"
+                "MO\u0301DULO 01 - DESIGN DE FLUXOS LO\u0301GICOS,vid1,OK\n"
+                "m05-aula02,Ferramentas de IA para UX e UI,03 Videoaula 01,"
+                "MÓDULO 02 - INTERFACES COM PLAYWRIGHT,vid2,OK\n"
+                "m06-aula28,Ferramentas de IA para DevOps,10 Videoaula 02,"
+                "MÓDULO 09 - GESTÃO FINANCEIRA CLOUD COM IA (PT-2),vid3,SEM LEGENDA\n"
+            )
+            (dir_leg / "indice.csv").write_text(indice_csv, encoding="utf-8")
+
+            # m05-aula01 com .vtt; m05-aula02 apenas com .txt; m06-aula28 sem arquivo
+            (dir_leg / "m05-aula01.vtt").write_text(
+                "WEBVTT\n\n00:00:01.000 --> 00:00:12.000\nRefinando fluxos com Figma e SKILL.md.\n",
+                encoding="utf-8",
+            )
+            (dir_leg / "m05-aula02.txt").write_text(
+                "Testando componentes acessíveis de UI com Playwright de ponta a ponta.\n",
+                encoding="utf-8",
+            )
+
+            grafo = construir_grafo_local(raiz_tmp)
+            aulas_por_id = {a["id"]: a for a in grafo["aulas"]}
+
+            self.assertIn("aula:D05:01", aulas_por_id)
+            self.assertEqual(aulas_por_id["aula:D05:01"]["modulo"], "Módulo 01")
+            self.assertIn("Design de Fluxos Lógicos", aulas_por_id["aula:D05:01"]["titulo"])
+            self.assertNotIn("Disciplina 05", aulas_por_id["aula:D05:01"]["titulo"])
+
+            # Fallback .txt quando não há .vtt correspondente
+            self.assertIn("aula:D05:02", aulas_por_id)
+            self.assertEqual(aulas_por_id["aula:D05:02"]["modulo"], "Módulo 02")
+            trechos_a02 = [t for t in grafo["trechos_legenda"] if t["aula_id"] == "aula:D05:02"]
+            self.assertEqual(len(trechos_a02), 1)
+            self.assertIn("tool-playwright", trechos_a02[0]["conceitos"])
+
+            # Aula registrada em indice.csv mesmo quando status = SEM LEGENDA
+            self.assertIn("aula:D06:28", aulas_por_id)
+            self.assertEqual(aulas_por_id["aula:D06:28"]["modulo"], "Módulo 09")
+            self.assertIn("SEM LEGENDA", aulas_por_id["aula:D06:28"]["metadados"])
+
+    def test_extrator_pdf_decodifica_octal_filtra_binario_e_gera_arestas(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz_tmp = pathlib.Path(tmp)
+            dir_pdf = raiz_tmp / "pos-pdfs" / "03-mcp"
+            dir_pdf.mkdir(parents=True)
+
+            stream_binario = zlib.compress(b"(\x00\x02\xff\x8a\x1b\x03\x99\xaa)" * 12)
+            stream_texto = zlib.compress(
+                b"(pt-BR) Tj (Introdu\\347\\343o ao Model Context Protocol com LangGraph e Neo4j) Tj (en-GB) Tj"
+            )
+            pdf_sintetico = (
+                b"%PDF-1.4\n1 0 obj\n<< /Length 10 >>\nstream\n"
+                + stream_binario
+                + b"\nendstream\nendobj\n2 0 obj\n<< /Length 20 >>\nstream\n"
+                + stream_texto
+                + b"\nendstream\nendobj\n%%EOF\n"
+            )
+            arq_pdf = dir_pdf / "38-material-autoral.pdf"
+            arq_pdf.write_bytes(pdf_sintetico)
+
+            with mock.patch.dict("sys.modules", {"pypdf": None}):
+                paginas = extrair_texto_pdf_fallback(arq_pdf)
+                self.assertEqual(len(paginas), 1)
+                self.assertIn("Introdução ao Model Context Protocol", paginas[0]["texto"])
+                self.assertNotIn("\\347", paginas[0]["texto"])
+                self.assertNotIn("pt-BR", paginas[0]["texto"])
+
+                grafo = construir_grafo_local(raiz_tmp)
+
+            tipos_arestas = {a["tipo"] for a in grafo["arestas"]}
+            self.assertIn("TEM_MATERIAL", tipos_arestas)
+            self.assertIn("TEM_PAGINA", tipos_arestas)
+            arestas_pdf_conceito = [
+                a
+                for a in grafo["arestas"]
+                if a["tipo"] == "MENCIONA_CONCEITO" and a["origem"].startswith("pdf:D03:")
+            ]
+            self.assertGreaterEqual(len(arestas_pdf_conceito), 1)
+
+    def test_sincronizar_com_neo4j_completo_e_fallback_cypher_pdfs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz_tmp = pathlib.Path(tmp)
+            dir_leg = raiz_tmp / "pos-legendas"
+            dir_pdf = raiz_tmp / "pos-pdfs" / "03-mcp"
+            dir_leg.mkdir(parents=True)
+            dir_pdf.mkdir(parents=True)
+
+            (dir_leg / "m03-aula01.vtt").write_text(
+                "WEBVTT\n\n"
+                "00:00:01.000 --> 00:00:20.000\nPrimeiro trecho sobre Neo4j.\n\n"
+                "00:00:50.000 --> 00:01:10.000\nSegundo trecho sobre LangGraph.\n",
+                encoding="utf-8",
+            )
+            stream_texto = zlib.compress(
+                b"(Guia completo de servidores MCP com Fastify e Neo4j em producao) Tj"
+            )
+            (dir_pdf / "37-leitura.pdf").write_bytes(
+                b"%PDF-1.4\nstream\n" + stream_texto + b"\nendstream\n%%EOF\n"
+            )
+
+            motor = MotorGrafoPos(
+                raiz_curso=raiz_tmp,
+                caminho_cache=raiz_tmp / ".neo4j-data" / "grafo_pos.json",
+                neo4j_http_url="http://127.0.0.1:7474/db/neo4j/tx/commit",
+                neo4j_auth="neo4j/credencial_sintetica_teste",
+            )
+            with mock.patch.dict("sys.modules", {"pypdf": None}):
+                motor.ingerir(sincronizar_neo4j=False)
+
+            chamadas_cypher: list[str] = []
+
+            def capturar_http(statements: list[dict], timeout: float = 30.0) -> dict:
+                for st in statements:
+                    chamadas_cypher.append(st["statement"])
+                return {"results": [], "errors": []}
+
+            with mock.patch.object(motor, "_executar_cypher_http", side_effect=capturar_http):
+                status = motor.sincronizar_com_neo4j()
+
+            self.assertTrue(status["sincronizado"])
+            cypher_total = "\n".join(chamadas_cypher)
+            self.assertIn("CREATE CONSTRAINT", cypher_total)
+            self.assertIn(":MaterialPDF", cypher_total)
+            self.assertIn(":PaginaPDF", cypher_total)
+            self.assertIn(":TEM_MATERIAL", cypher_total)
+            self.assertIn(":TEM_PAGINA", cypher_total)
+            self.assertIn(":PROXIMO_TRECHO", cypher_total)
+            self.assertIn("n.conceitos = a.conceitos", cypher_total)
+            self.assertNotIn("n.Conceitos", cypher_total)
+
+            # Fallback offline de consultar_grafo_cypher cobre MaterialPDF e PaginaPDF
+            motor_offline = MotorGrafoPos(
+                raiz_curso=raiz_tmp,
+                caminho_cache=raiz_tmp / ".neo4j-data" / "grafo_pos.json",
+                neo4j_http_url="http://127.0.0.1:1/offline",
+            )
+            res_mat = motor_offline.consultar_grafo_cypher("MATCH (m:MaterialPDF) RETURN m")
+            self.assertFalse(res_mat["isError"])
+            self.assertEqual(len(res_mat["linhas"]), 1)
+
+            res_pag = motor_offline.consultar_grafo_cypher("MATCH (p:PaginaPDF) RETURN p")
+            self.assertFalse(res_pag["isError"])
+            self.assertEqual(len(res_pag["linhas"]), 1)
+
+            arq_cypher = RAIZ / "scripts" / "mcp_pos_grafo" / "consultas_exemplo.cypher"
+            self.assertTrue(arq_cypher.exists(), "consultas_exemplo.cypher deve existir para o Neo4j for VS Code")
 
 
 if __name__ == "__main__":

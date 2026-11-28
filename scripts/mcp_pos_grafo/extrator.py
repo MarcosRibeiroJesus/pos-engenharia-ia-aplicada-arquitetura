@@ -1,9 +1,11 @@
-"""Extrator determinístico de legendas (.vtt/.txt), resumos (.md) e PDFs + embeddings locais gratuitos (D-079)."""
+"""Extrator determinístico de legendas (.vtt/.txt), índice (.csv), resumos (.md) e PDFs + embeddings locais gratuitos (D-001)."""
 from __future__ import annotations
 
+import csv
 import hashlib
 import math
 import re
+import unicodedata
 import zlib
 from pathlib import Path
 from typing import Any
@@ -337,27 +339,187 @@ def parse_resumo_md(caminho: Path) -> dict[str, Any]:
     return {"disciplina": disc_num, "arquivo": caminho.name, "aulas": aulas}
 
 
-def extrair_texto_pdf_fallback(caminho: Path, max_paginas: int = 40) -> list[dict[str, Any]]:
-    """Extrai texto de PDF usando pypdf/pymupdf quando disponível, ou fallback de streams FlateDecode."""
+SIGLAS_MAIUSCULAS = {
+    "ia", "ui", "ux", "llm", "llms", "mcp", "aws", "gcp", "api", "apis",
+    "ci", "cd", "ci/cd", "sre", "mttr", "okr", "okrs", "bff", "qa", "json",
+    "toon", "rag", "ml", "dl", "sql", "nosql", "sdk", "cli", "ide", "vtt",
+    "pdf", "pdfs", "http", "https", "sse", "jwt", "oauth", "rbac", "abac",
+    "finops", "devops", "secops", "mlops", "k8s", "eks", "ecs", "rds", "iam",
+    "kms", "sns", "sqs", "vpc", "waf", "pt-1", "pt-2", "pt-3",
+}
+PREPOSICOES_MINUSCULAS = {
+    "de", "da", "do", "das", "dos", "e", "em", "na", "no", "nas", "nos",
+    "para", "por", "com", "sem", "a", "o", "as", "os", "ao", "aos", "à", "às",
+}
+
+
+def _formatar_titulo_caixa_alta(texto: str) -> str:
+    """Converte títulos todos em maiúsculas do indice.csv para caixa legível preservando siglas."""
+    limpo = unicodedata.normalize("NFC", (texto or "").strip())
+    if not limpo or limpo != limpo.upper():
+        return limpo
+    palavras = limpo.split()
+    saida: list[str] = []
+    for idx, p in enumerate(palavras):
+        m = re.match(r"^([(\[{]*)(.*?)([)\]}.,;:!?]*)$", p)
+        pref, miolo, suf = (m.group(1), m.group(2), m.group(3)) if m else ("", p, "")
+        baixo = miolo.lower()
+        if baixo in SIGLAS_MAIUSCULAS:
+            fmt = baixo.upper() if baixo != "finops" and baixo != "devops" else (
+                "FinOps" if baixo == "finops" else "DevOps"
+            )
+        elif idx > 0 and not pref and baixo in PREPOSICOES_MINUSCULAS:
+            fmt = baixo
+        else:
+            fmt = baixo.capitalize()
+        saida.append(f"{pref}{fmt}{suf}")
+    return " ".join(saida)
+
+
+def parse_indice_csv(caminho: Path) -> dict[str, dict[str, Any]]:
+    """Lê pos-legendas/indice.csv (UTF-8 com ou sem BOM) para enriquecer módulos, títulos e aulas sem legenda."""
+    catalogo: dict[str, dict[str, Any]] = {}
+    if not caminho.exists():
+        return catalogo
+    with caminho.open("r", encoding="utf-8-sig", errors="replace", newline="") as f:
+        leitor = csv.DictReader(f)
+        for linha in leitor:
+            arq = unicodedata.normalize("NFC", (linha.get("arquivo") or "").strip())
+            m = re.match(r"^m(\d+)-aula(\d+)$", arq, re.I)
+            if not m:
+                continue
+            d_num = f"{int(m.group(1)):02d}"
+            a_num = int(m.group(2))
+            aid = f"D{d_num}-A{a_num:02d}"
+            disc_nome = unicodedata.normalize("NFC", (linha.get("disciplina") or "").strip())
+            aula_ref = unicodedata.normalize("NFC", (linha.get("aula") or "").strip())
+            desc = unicodedata.normalize("NFC", (linha.get("descricao") or "").strip())
+            status = unicodedata.normalize("NFC", (linha.get("status") or "OK").strip())
+
+            mod_num = 1
+            titulo_bruto = desc
+            m_mod = re.match(r"^M[ÓO]DULO\s+(\d+)\s*[-–·:]\s*(.+)$", desc, re.I)
+            if m_mod:
+                mod_num = int(m_mod.group(1))
+                titulo_bruto = m_mod.group(2).strip()
+
+            titulo = _formatar_titulo_caixa_alta(titulo_bruto) or f"Aula {a_num:02d} (Disciplina {d_num})"
+            partes_meta = [p for p in (aula_ref, status if status.upper() != "OK" else "") if p]
+            catalogo[aid] = {
+                "id": aid,
+                "disciplina": d_num,
+                "nome_disciplina": disc_nome or DISCIPLINAS_PADRAO.get(d_num, f"Disciplina {d_num}"),
+                "aula": a_num,
+                "modulo": mod_num,
+                "titulo": titulo,
+                "metadados": " · ".join(partes_meta),
+                "status": status,
+            }
+    return catalogo
+
+
+def parse_txt_legenda(caminho: Path, palavras_janela: int = 120) -> list[dict[str, Any]]:
+    """Fallback para arquivos .txt de transcrição quando não existe o .vtt correspondente."""
+    texto = unicodedata.normalize("NFC", caminho.read_text(encoding="utf-8", errors="replace"))
+    palavras = texto.split()
+    trechos: list[dict[str, Any]] = []
+    for i in range(0, len(palavras), palavras_janela):
+        bloco = " ".join(palavras[i : i + palavras_janela]).strip()
+        if not bloco:
+            continue
+        trechos.append({
+            "inicio_ts": "00:00:00",
+            "fim_ts": "00:00:00",
+            "inicio_seg": 0.0,
+            "fim_seg": 0.0,
+            "texto": bloco,
+            "conceitos": extrair_conceitos(bloco),
+            "embedding": embedding_local(bloco),
+        })
+    return trechos
+
+
+def _decodificar_string_pdf(raw_str: bytes) -> str:
+    """Decodifica sequências de escape octais (\\ddd) e escapes básicos de literais PDF (...) em texto."""
+    out = bytearray()
+    i = 0
+    n = len(raw_str)
+    escapes = {
+        ord("n"): ord("\n"),
+        ord("r"): ord("\r"),
+        ord("t"): ord("\t"),
+        ord("b"): 8,
+        ord("f"): 12,
+        ord("("): ord("("),
+        ord(")"): ord(")"),
+        ord("\\"): ord("\\"),
+    }
+    while i < n:
+        b = raw_str[i]
+        if b == 92 and i + 1 < n:  # '\'
+            prox = raw_str[i + 1]
+            if 48 <= prox <= 55:  # octal 0..7
+                oct_digits = bytes([prox])
+                i += 2
+                for _ in range(2):
+                    if i < n and 48 <= raw_str[i] <= 55:
+                        oct_digits += bytes([raw_str[i]])
+                        i += 1
+                    else:
+                        break
+                out.append(int(oct_digits, 8) & 0xFF)
+                continue
+            if prox in (10, 13):  # quebra de linha escapada
+                i += 2
+                if prox == 13 and i < n and raw_str[i] == 10:
+                    i += 1
+                continue
+            out.append(escapes.get(prox, prox))
+            i += 2
+            continue
+        out.append(b)
+        i += 1
+    return out.decode("cp1252", errors="ignore")
+
+
+TAG_IDIOMA_PDF = re.compile(r"^(?:pt[-_](?:BR|PT)|en[-_](?:GB|US))$", re.I)
+
+
+def _texto_legivel_pdf(linha: str) -> bool:
+    """Filtra streams binários/fontes comprimidas garantindo predominância de caracteres legíveis."""
+    if len(linha) < 20:
+        return False
+    imprimiveis = sum(1 for ch in linha if ch.isprintable() and ord(ch) >= 32)
+    if imprimiveis / len(linha) < 0.85:
+        return False
+    letras = sum(1 for ch in linha if ch.isalpha())
+    if letras / len(linha) < 0.45:
+        return False
+    return bool(re.search(r"[A-Za-zÀ-ÿ]{3,}", linha))
+
+
+def extrair_texto_pdf_fallback(caminho: Path, max_paginas: int = 200) -> list[dict[str, Any]]:
+    """Extrai texto de PDF usando pypdf quando disponível, ou fallback stdlib com decodificação octal."""
     try:
         import pypdf  # type: ignore
-        reader = pypdf.PdfReader(str(caminho))
-        paginas = []
-        for idx, page in enumerate(reader.pages[:max_paginas], 1):
-            t = (page.extract_text() or "").strip()
-            if t:
-                paginas.append({
-                    "numero": idx,
-                    "texto": t[:4000],
-                    "conceitos": extrair_conceitos(t[:4000]),
-                    "embedding": embedding_local(t[:4000]),
-                })
-        if paginas:
-            return paginas
+        if pypdf is not None:
+            reader = pypdf.PdfReader(str(caminho))
+            paginas = []
+            for idx, page in enumerate(reader.pages[:max_paginas], 1):
+                t = unicodedata.normalize("NFC", (page.extract_text() or "").strip())
+                if t:
+                    paginas.append({
+                        "numero": idx,
+                        "texto": t[:4000],
+                        "conceitos": extrair_conceitos(t[:4000]),
+                        "embedding": embedding_local(t[:4000]),
+                    })
+            if paginas:
+                return paginas
     except Exception:
         pass
 
-    # Fallback leve: extrai strings legíveis e streams comprimidos do PDF
+    # Fallback stdlib: descomprime streams FlateDecode, decodifica octais/UTF-16BE e filtra binários
     raw = caminho.read_bytes()
     textos: list[str] = []
     for m in re.finditer(rb"stream\r?\n([\s\S]*?)\r?\nendstream", raw):
@@ -366,14 +528,28 @@ def extrair_texto_pdf_fallback(caminho: Path, max_paginas: int = 40) -> list[dic
             decomp = zlib.decompress(bloco)
         except Exception:
             continue
-        partes = re.findall(rb"\(([^()]{3,200})\)", decomp)
-        if partes:
-            linha = " ".join(p.decode("latin-1", errors="ignore") for p in partes)
+        fragmentos: list[str] = []
+        for pm in re.finditer(rb"\(((?:\\.|[^\\()]){1,400})\)", decomp):
+            dec = _decodificar_string_pdf(pm.group(1)).strip()
+            if not dec or TAG_IDIOMA_PDF.match(dec):
+                continue
+            fragmentos.append(dec)
+        for hm in re.finditer(rb"<FEFF([0-9A-Fa-f\s]{4,800})>", decomp):
+            try:
+                hex_bytes = bytes.fromhex(re.sub(r"\s+", "", hm.group(1).decode("ascii")))
+                dec_u16 = hex_bytes.decode("utf-16-be", errors="ignore").strip()
+                if dec_u16 and not TAG_IDIOMA_PDF.match(dec_u16):
+                    fragmentos.append(dec_u16)
+            except Exception:
+                continue
+        if fragmentos:
+            linha = unicodedata.normalize("NFC", re.sub(r"\s+", " ", " ".join(fragmentos)).strip())
+            linha = re.sub(r"\b(?:pt-BR|en-GB|en-US|pt-PT)\b", " ", linha)
             linha = re.sub(r"\s+", " ", linha).strip()
-            if len(linha) > 40:
+            if _texto_legivel_pdf(linha):
                 textos.append(linha)
     if not textos:
-        # Mesmo sem texto extraído dos streams, registra o metadado do arquivo PDF
+        # Mesmo sem texto extraído dos streams (ex.: PDF escaneado), registra o metadado do arquivo PDF
         nome_limpo = caminho.stem.replace("-", " ").replace("_", " ")
         return [{
             "numero": 1,
@@ -436,10 +612,46 @@ def construir_grafo_de_diretorios(
                     "embedding": a["embedding"],
                 }
 
-    # 2. Legendas VTT (ou TXT quando não houver VTT)
+    # 1b. Catálogo indice.csv (preenche D05-D07 sem resumo .md e registra aulas SEM LEGENDA)
+    indice_catalogo = parse_indice_csv(dir_legendas / "indice.csv") if dir_legendas and dir_legendas.exists() else {}
+    for aid, info in sorted(indice_catalogo.items()):
+        d_num = info["disciplina"]
+        disciplinas.setdefault(d_num, {
+            "id": f"D{d_num}",
+            "numero": d_num,
+            "titulo": DISCIPLINAS_PADRAO.get(d_num, info["nome_disciplina"]),
+        })
+        if aid not in aulas:
+            texto_base = f"{info['titulo']} {info['metadados']}".strip()
+            cids = _registrar_conceitos(extrair_conceitos(texto_base))
+            aulas[aid] = {
+                "id": aid,
+                "disciplina": d_num,
+                "aula": info["aula"],
+                "modulo": info["modulo"],
+                "titulo": info["titulo"],
+                "metadados": info["metadados"],
+                "resumo": "",
+                "conceitos": cids,
+                "embedding": embedding_local(texto_base),
+            }
+        elif not aulas[aid].get("metadados") and info.get("metadados"):
+            aulas[aid]["metadados"] = info["metadados"]
+
+    # 2. Legendas VTT (ou TXT quando não houver VTT correspondente)
     if dir_legendas and dir_legendas.exists():
-        for vtt in sorted(dir_legendas.glob("m*-aula*.vtt")):
-            m = re.match(r"m(\d+)-aula(\d+)", vtt.stem, re.I)
+        vtts_por_stem = {vtt.stem.lower(): vtt for vtt in sorted(dir_legendas.glob("m*-aula*.vtt"))}
+        txts_fallback = [
+            txt for txt in sorted(dir_legendas.glob("m*-aula*.txt"))
+            if txt.stem.lower() not in vtts_por_stem
+        ]
+        arquivos_legenda: list[tuple[Path, bool]] = (
+            [(p, True) for p in vtts_por_stem.values()] + [(p, False) for p in txts_fallback]
+        )
+        arquivos_legenda.sort(key=lambda item: item[0].name.lower())
+
+        for arq_leg, eh_vtt in arquivos_legenda:
+            m = re.match(r"m(\d+)-aula(\d+)", arq_leg.stem, re.I)
             if not m:
                 continue
             d_num = f"{int(m.group(1)):02d}"
@@ -461,7 +673,7 @@ def construir_grafo_de_diretorios(
                 "conceitos": [],
                 "embedding": [],
             })
-            lista_t = parse_vtt(vtt)
+            lista_t = parse_vtt(arq_leg) if eh_vtt else parse_txt_legenda(arq_leg)
             for idx, t in enumerate(lista_t, 1):
                 tid = f"{aid}-T{idx:03d}"
                 cids = _registrar_conceitos(t["conceitos"])
@@ -479,7 +691,7 @@ def construir_grafo_de_diretorios(
                     "inicio_seg": t["inicio_seg"],
                     "fim_seg": t["fim_seg"],
                     "texto": t["texto"],
-                    "arquivo": vtt.name,
+                    "arquivo": arq_leg.name,
                     "conceitos": cids,
                     "embedding": t["embedding"],
                 })
@@ -618,6 +830,7 @@ def construir_grafo_local(raiz_curso: Path) -> dict[str, Any]:
             "total_paginas": len(pags),
             "conceitos": p_item.get("conceitos", []),
         })
+        arestas.append({"origem": f"disciplina:{cod_disc}", "destino": mid, "tipo": "TEM_MATERIAL"})
         for pg in pags:
             pid = f"{mid}:p{int(pg['numero']):03d}"
             paginas_pdf.append({
@@ -629,6 +842,9 @@ def construir_grafo_local(raiz_curso: Path) -> dict[str, Any]:
                 "conceitos": pg.get("conceitos", []),
                 "embedding": pg.get("embedding", []),
             })
+            arestas.append({"origem": mid, "destino": pid, "tipo": "TEM_PAGINA"})
+            for cid in pg.get("conceitos", []):
+                arestas.append({"origem": pid, "destino": cid, "tipo": "MENCIONA_CONCEITO"})
 
     conceitos = [
         {
