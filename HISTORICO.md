@@ -6,6 +6,15 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-11-28 · D-080 · Criação e publicação do pacote npm público genérico `@marcosribeirojesus/sdd-harness` v0.8.0 com GitHub multi-repositório · fonte: Marcos
+Em resposta às 4 perguntas por múltipla escolha sobre o pedido de criar e publicar o pacote npm do harness (atualizando a D-027):
+- **Escopo (A1):** pacote único completo reunindo núcleo SDD + `painel-ia` + `harness-ui`.
+- **Genericidade, GitHub multi-repo e registro (A2):** tornar o harness 100% genérico no `npmjs.com` público; ao executar e abrir a página do harness, permitir conectar com o GitHub, escolher um ou mais repositórios para incluir no harness e persistir os repositórios autorizados/escolhidos para seleção rápida em todas as inicializações seguintes.
+- **Nome e versão (A3):** `@marcosribeirojesus/sdd-harness` (binário `sdd-harness`) na versão `0.8.0` (pré-1.0 fiel ao `VERSAO.md`).
+- **Publicação (A4):** 1º publish via `npm login` local + modelo de workflow OIDC (`--provenance --access public`) para as próximas versões.
+- **Boas práticas aplicadas:** isolamento de credenciais em `0600` fora do git com `http.extraheader` no `git clone` (evita gravar token em `.git/config`), neutralidade verificada por teste (evita vazar termos do repositório de origem, D-001) e Trusted Publishing OIDC com proveniência assinada (tarefas 1.4 e 3.6).
+**Aplicado em:** `packages/sdd-harness/` (`package.json`, `bin/sdd-harness.js`, `src/orquestrador.js`, `scripts/build-dist.js`, `test/pacote.test.js`), `apps/harness-ui/` (`src/github-auth.js`, `src/workspaces.js`, `src/gerenciador.js`, `src/servidor.js`, `public/*`, `test/github-workspaces.test.js`), `harness/modelos/publish-npm.yml`, `harness/VERSAO.md` (0.8.0), `.claude/skills/evolucao-do-harness/SKILL.md` (e cópia `.agents/skills/`), `harness/testes/test_pacote_npm.py` e `specs/sdd-harness-npm/` (branch `harness/pacote-npm-generico`).
+
 ### 2026-11-27 · D-079 · Compactação de `DECISOES.md` com índice do que já está no `main` e teto de 8 KB · fonte: Marcos
 Após analisar o custo da memória compartilhada no contexto (21.295 bytes em `DECISOES.md`, sendo 85% em `## Regras ativas` repetindo decisões já incorporadas nos manuais do `main` pela D-025) versus um banco vetorial (que traria custo de schemas MCP + turnos extras e risco de perder regras normativas por similaridade semântica, tarefas 3.1 e 5.1), o Marcos pediu ("Faça essa melhoria") a compactação de `DECISOES.md`:
 - `DECISOES.md` passa a manter por extenso apenas `## Projetos`, `## Pendências` e o delta de decisões/parâmetros ainda não absorvidos nos manuais do `main`, deixando as decisões já mergeadas num índice compacto de 1 linha apontando para `AGENTS.md`, `CLAUDE.md`, skills e `HISTORICO.md`.
