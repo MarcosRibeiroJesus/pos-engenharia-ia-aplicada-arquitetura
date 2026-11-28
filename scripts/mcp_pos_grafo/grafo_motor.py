@@ -2,7 +2,7 @@
 
 Sincroniza o grafo extraído de `docs/curso/pos-*` com o Neo4j local via HTTP
 Transactional Cypher API (porta 7474) quando o contêiner está ativo, e mantém
-um snapshot persistido em `.neo4j-data/grafo_pos.json` (fora do git, D-001/D-079)
+um snapshot persistido em `.neo4j-data/grafo_pos.json` (fora do git, D-001)
 para busca híbrida imediata (conceitos + léxico + similaridade vetorial por cosseno).
 """
 
@@ -14,6 +14,7 @@ import os
 import pathlib
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
 
@@ -80,9 +81,12 @@ class MotorGrafoPos:
         return grafo
 
     def _executar_cypher_http(
-        self, statements: list[dict[str, Any]], timeout: float = 3.5
+        self, statements: list[dict[str, Any]], timeout: float = 30.0
     ) -> dict[str, Any]:
         """Envia statements Cypher para a API HTTP Transactional do Neo4j 5."""
+        parsed = urllib.parse.urlparse(self.neo4j_http_url)
+        if parsed.scheme not in ("http", "https"):
+            raise ValueError(f"Esquema de URL Neo4j não permitido: {parsed.scheme}")
         payload = json.dumps({"statements": statements}).encode("utf-8")
         req = urllib.request.Request(
             self.neo4j_http_url,
@@ -96,14 +100,14 @@ class MotorGrafoPos:
         if self.neo4j_auth and "/" in self.neo4j_auth:
             cred = base64.b64encode(self.neo4j_auth.encode("utf-8")).decode("ascii")
             req.add_header("Authorization", f"Basic {cred}")
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             dados = json.loads(resp.read().decode("utf-8"))
         if dados.get("errors"):
             raise RuntimeError(str(dados["errors"]))
         return dados
 
     def sincronizar_com_neo4j(self) -> dict[str, Any]:
-        """Popula o banco Neo4j 5 Community quando o contêiner local está acessível."""
+        """Popula o banco Neo4j 5 Community completo (constraints, nós e arestas) em lotes."""
         if not self.neo4j_auth:
             return {
                 "sincronizado": False,
@@ -111,7 +115,18 @@ class MotorGrafoPos:
             }
         grafo = self.carregar_ou_ingerir()
         try:
-            statements: list[dict[str, Any]] = [
+            constraints = [
+                {"statement": "CREATE CONSTRAINT constraint_disciplina_codigo IF NOT EXISTS FOR (n:Disciplina) REQUIRE n.codigo IS UNIQUE"},
+                {"statement": "CREATE CONSTRAINT constraint_disciplina_id IF NOT EXISTS FOR (n:Disciplina) REQUIRE n.id IS UNIQUE"},
+                {"statement": "CREATE CONSTRAINT constraint_conceito_id IF NOT EXISTS FOR (n:Conceito) REQUIRE n.id IS UNIQUE"},
+                {"statement": "CREATE CONSTRAINT constraint_aula_id IF NOT EXISTS FOR (n:Aula) REQUIRE n.id IS UNIQUE"},
+                {"statement": "CREATE CONSTRAINT constraint_trecho_id IF NOT EXISTS FOR (n:TrechoLegenda) REQUIRE n.id IS UNIQUE"},
+                {"statement": "CREATE CONSTRAINT constraint_material_pdf_id IF NOT EXISTS FOR (n:MaterialPDF) REQUIRE n.id IS UNIQUE"},
+                {"statement": "CREATE CONSTRAINT constraint_pagina_pdf_id IF NOT EXISTS FOR (n:PaginaPDF) REQUIRE n.id IS UNIQUE"},
+            ]
+            self._executar_cypher_http(constraints, timeout=20.0)
+
+            base_statements: list[dict[str, Any]] = [
                 {"statement": "MATCH (n) DETACH DELETE n"},
                 {
                     "statement": (
@@ -135,49 +150,127 @@ class MotorGrafoPos:
                         "MERGE (n:Aula {id: a.id}) "
                         "SET n.disciplina = a.disciplina, n.aula = a.aula, "
                         "    n.titulo = a.titulo, n.modulo = a.modulo, "
-                        "    n.resumo = a.resumo, n.Conceitos = a.conceitos "
+                        "    n.metadados = coalesce(a.metadados, ''), "
+                        "    n.resumo = a.resumo, n.conceitos = a.conceitos "
                         "WITH n, a "
                         "MATCH (d:Disciplina {codigo: a.disciplina}) "
                         "MERGE (d)-[:TEM_AULA]->(n)"
                     ),
                     "parameters": {"aulas": grafo.get("aulas", [])},
                 },
+                {
+                    "statement": (
+                        "UNWIND $materiais AS m "
+                        "MERGE (n:MaterialPDF {id: m.id}) "
+                        "SET n.disciplina = m.disciplina, n.titulo = m.titulo, "
+                        "    n.arquivo = m.arquivo, n.total_paginas = m.total_paginas, "
+                        "    n.conceitos = m.conceitos "
+                        "WITH n, m "
+                        "MATCH (d:Disciplina {codigo: m.disciplina}) "
+                        "MERGE (d)-[:TEM_MATERIAL]->(n)"
+                    ),
+                    "parameters": {"materiais": grafo.get("materiais_pdf", [])},
+                },
             ]
-            # Lotes de trechos de legenda
-            trechos = grafo.get("trechos_legenda", [])
+            self._executar_cypher_http(base_statements, timeout=30.0)
+
+            # Lotes de trechos de legenda + TEM_TRECHO
+            trechos = [
+                {k: v for k, v in t.items() if k != "embedding"}
+                for t in grafo.get("trechos_legenda", [])
+            ]
             for i in range(0, len(trechos), 250):
                 lote = trechos[i : i + 250]
-                statements.append(
-                    {
-                        "statement": (
-                            "UNWIND $trechos AS t "
-                            "MERGE (n:TrechoLegenda {id: t.id}) "
-                            "SET n.disciplina = t.disciplina, n.aula = t.aula, "
-                            "    n.indice = t.indice, n.inicio_ts = t.inicio_ts, "
-                            "    n.fim_ts = t.fim_ts, n.texto = t.texto "
-                            "WITH n, t "
-                            "MATCH (a:Aula {id: t.aula_id}) "
-                            "MERGE (a)-[:TEM_TRECHO]->(n)"
-                        ),
-                        "parameters": {"trechos": lote},
-                    }
+                self._executar_cypher_http(
+                    [
+                        {
+                            "statement": (
+                                "UNWIND $trechos AS t "
+                                "MERGE (n:TrechoLegenda {id: t.id}) "
+                                "SET n.aula_id = t.aula_id, n.disciplina = t.disciplina, n.aula = t.aula, "
+                                "    n.indice = t.indice, n.inicio_ts = t.inicio_ts, "
+                                "    n.fim_ts = t.fim_ts, n.texto = t.texto "
+                                "WITH n, t "
+                                "MATCH (a:Aula {id: t.aula_id}) "
+                                "MERGE (a)-[:TEM_TRECHO]->(n)"
+                            ),
+                            "parameters": {"trechos": lote},
+                        }
+                    ],
+                    timeout=30.0,
                 )
-            # Arestas MENCIONA_CONCEITO
+
+            # Lotes de páginas de PDF + TEM_PAGINA
+            paginas = [
+                {k: v for k, v in p.items() if k != "embedding"}
+                for p in grafo.get("paginas_pdf", [])
+            ]
+            for i in range(0, len(paginas), 150):
+                lote_p = paginas[i : i + 150]
+                self._executar_cypher_http(
+                    [
+                        {
+                            "statement": (
+                                "UNWIND $paginas AS p "
+                                "MERGE (n:PaginaPDF {id: p.id}) "
+                                "SET n.material_id = p.material_id, n.disciplina = p.disciplina, "
+                                "    n.pagina = p.pagina, n.texto = p.texto "
+                                "WITH n, p "
+                                "MATCH (m:MaterialPDF {id: p.material_id}) "
+                                "MERGE (m)-[:TEM_PAGINA]->(n)"
+                            ),
+                            "parameters": {"paginas": lote_p},
+                        }
+                    ],
+                    timeout=30.0,
+                )
+
+            # Lotes de arestas PROXIMO_TRECHO
+            arestas_prox = [
+                a for a in grafo.get("arestas", []) if a.get("tipo") == "PROXIMO_TRECHO"
+            ]
+            for i in range(0, len(arestas_prox), 500):
+                lote_prox = arestas_prox[i : i + 500]
+                self._executar_cypher_http(
+                    [
+                        {
+                            "statement": (
+                                "UNWIND $arestas AS r "
+                                "MATCH (t1:TrechoLegenda {id: r.origem}), (t2:TrechoLegenda {id: r.destino}) "
+                                "MERGE (t1)-[:PROXIMO_TRECHO]->(t2)"
+                            ),
+                            "parameters": {"arestas": lote_prox},
+                        }
+                    ],
+                    timeout=30.0,
+                )
+
+            # Lotes de arestas MENCIONA_CONCEITO por tipo de nó de origem (usa índice único por label)
             arestas_c = [
                 a for a in grafo.get("arestas", []) if a.get("tipo") == "MENCIONA_CONCEITO"
             ]
-            if arestas_c:
-                statements.append(
-                    {
-                        "statement": (
-                            "UNWIND $arestas AS r "
-                            "MATCH (o {id: r.origem}), (c:Conceito {id: r.destino}) "
-                            "MERGE (o)-[:MENCIONA_CONCEITO]->(c)"
-                        ),
-                        "parameters": {"arestas": arestas_c},
-                    }
-                )
-            self._executar_cypher_http(statements, timeout=8.0)
+            por_label = {
+                "Aula": [a for a in arestas_c if a["origem"].startswith("aula:")],
+                "TrechoLegenda": [a for a in arestas_c if a["origem"].startswith("trecho:")],
+                "PaginaPDF": [a for a in arestas_c if a["origem"].startswith("pdf:")],
+            }
+            for label_origem, lista_arestas in por_label.items():
+                for i in range(0, len(lista_arestas), 500):
+                    lote_c = lista_arestas[i : i + 500]
+                    self._executar_cypher_http(
+                        [
+                            {
+                                "statement": (
+                                    f"UNWIND $arestas AS r "
+                                    f"MATCH (o:{label_origem} {{id: r.origem}}), (c:Conceito {{id: r.destino}}) "
+                                    f"MERGE (o)-[:MENCIONA_CONCEITO]->(c)"
+                                ),
+                                "parameters": {"arestas": lote_c},
+                            }
+                        ],
+                        timeout=30.0,
+                    )
+
             return {"sincronizado": True, "mensagem": "Grafo sincronizado com Neo4j 5 Community."}
         except Exception as exc:
             return {
@@ -292,15 +385,14 @@ class MotorGrafoPos:
                 }
             )
 
-        # 2. Avalia resumos de aulas (.md)
+        # 2. Avalia resumos e metadados de aulas (.md + catálogo indice.csv)
         for aula in grafo.get("aulas", []):
             if filtro_disc and aula["disciplina"].upper() != filtro_disc:
                 continue
-            if not aula.get("resumo"):
+            texto_aula = f"{aula.get('titulo', '')} {aula.get('modulo', '')} {aula.get('metadados', '')} {aula.get('resumo', '')}".strip()
+            if not texto_aula:
                 continue
-            norm_resumo = normalizar_busca(
-                f"{aula.get('titulo', '')} {aula.get('modulo', '')} {aula.get('resumo', '')}"
-            )
+            norm_resumo = normalizar_busca(texto_aula)
             conc_aula = set(aula.get("conceitos", []))
             intersecao_conc = conceitos_consulta & conc_aula
             score_conceito = 3.5 * len(intersecao_conc)
@@ -315,9 +407,10 @@ class MotorGrafoPos:
             if score_total <= 0.40 and hits_lexicos == 0 and not intersecao_conc:
                 continue
 
+            resumo_exibido = aula.get("resumo") or f"{aula.get('modulo', '')} · {aula.get('titulo', '')} ({aula.get('metadados', '')})".strip(" ()·")
             candidatos.append(
                 {
-                    "tipo_fonte": "resumo_aula_md",
+                    "tipo_fonte": "resumo_aula_md" if aula.get("resumo") else "catalogo_aula_csv",
                     "score": round(score_total, 4),
                     "disciplina": aula["disciplina"],
                     "aula": aula["aula"],
@@ -325,9 +418,9 @@ class MotorGrafoPos:
                     "modulo": aula.get("modulo", ""),
                     "inicio_ts": "00:00:00",
                     "fim_ts": "00:00:00",
-                    "trecho": aula.get("resumo", ""),
+                    "trecho": resumo_exibido,
                     "contexto_adjacente": None,
-                    "resumo_aula": aula.get("resumo", ""),
+                    "resumo_aula": resumo_exibido,
                     "conceitos_relacionados": [
                         {
                             "id": cid,
@@ -615,6 +708,13 @@ class MotorGrafoPos:
             c_upper = consulta.upper()
             if ":CONCEITO" in c_upper:
                 itens = grafo.get("conceitos", [])
+            elif ":MATERIALPDF" in c_upper:
+                itens = grafo.get("materiais_pdf", [])
+            elif ":PAGINAPDF" in c_upper:
+                itens = [
+                    {k: v for k, v in p.items() if k != "embedding"}
+                    for p in grafo.get("paginas_pdf", [])[:30]
+                ]
             elif ":TRECHOLEGENDA" in c_upper:
                 itens = [
                     {k: v for k, v in t.items() if k != "embedding"}
