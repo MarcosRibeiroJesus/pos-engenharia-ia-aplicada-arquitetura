@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Harness UI · Terminais de Code Agents</title>
+  <title>SDD Harness · Terminais e Projetos</title>
   <link rel="stylesheet" href="/vendor/xterm.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="chrome-bar">
-    <button id="btn-inicio" class="brand" type="button" title="Voltar à tela inicial (mantém as abas em execução)">
+    <button id="btn-inicio" class="brand" type="button" title="Tela inicial e projetos do Harness (mantém as abas em execução)">
       <span class="brand-dot"></span>
-      <span class="brand-name">HARNESS</span>
+      <span class="brand-name">SDD HARNESS</span>
     </button>
 
     <div id="tab-strip" class="tab-strip" role="tablist" aria-label="Abas de terminais"></div>
@@ -19,7 +19,13 @@
     <button id="btn-nova-aba" class="btn-icon btn-add-tab" type="button" title="Nova aba de agente (Alt+T)">+</button>
 
     <div class="chrome-actions">
-      <a id="link-painel-ia" class="btn-link" href="http://localhost:4317" target="_blank" rel="noopener noreferrer">
+      <select id="select-workspace-ativo" class="workspace-select" title="Repositório ativo no Harness" aria-label="Repositório ativo"></select>
+      <button id="btn-github-modal" class="btn-link btn-gh" type="button" title="Conectar GitHub e escolher projetos">
+        <span id="gh-dot" class="gh-dot"></span>
+        <span id="gh-label">Conectar GitHub</span>
+      </button>
+      <button id="btn-agentes-modal" class="btn-link" type="button" title="Escolher agentes e forma de conexão">Agentes</button>
+      <a id="link-painel-ia" class="btn-link" href="http://127.0.0.1:4317" target="_blank" rel="noopener noreferrer">
         Painel de IA ↗
       </a>
     </div>
@@ -48,14 +54,22 @@
   <main id="stage" class="stage">
     <section id="empty-state" class="empty-state">
       <div class="hero">
-        <h1>Central de Terminais do Harness</h1>
-        <p>Cada code agent roda em um terminal PTY dedicado e isolado em sua própria aba. Recarregar a página não derruba nenhum agente em execução.</p>
+        <h1>Central SDD Harness</h1>
+        <p>Conecte seu GitHub, inclua quantos repositórios quiser e opere seus code agents em terminais PTY dedicados e isolados por aba.</p>
+      </div>
+
+      <div class="workspaces-section">
+        <div class="section-head">
+          <h2>Repositórios autorizados no Harness</h2>
+          <button id="btn-abrir-gh-home" class="btn-small" type="button">+ Conectar GitHub / Incluir projetos</button>
+        </div>
+        <div id="workspaces-grid" class="workspaces-grid"></div>
       </div>
 
       <div id="quick-cards" class="quick-cards"></div>
 
       <div class="launcher-panel">
-        <h2>Abrir com contexto do Harness</h2>
+        <h2>Abrir terminal dedicado no repositório ativo</h2>
         <form id="form-home" class="launcher-form">
           <label>
             Code Agent
@@ -71,7 +85,7 @@
           </label>
           <label>
             Título da aba (opcional)
-            <input id="home-titulo" name="titulo" type="text" placeholder="Ex.: Antigravity · D03 T004" maxlength="80" />
+            <input id="home-titulo" name="titulo" type="text" placeholder="Ex.: Antigravity · Core API T004" maxlength="80" />
           </label>
           <label class="check-row">
             <input id="home-com-prompt" type="checkbox" />
@@ -106,6 +120,10 @@
       <div id="modal-perfis-rapidos" class="modal-perfis"></div>
       <div class="launcher-form">
         <label>
+          Repositório autorizado
+          <select id="modal-workspace" name="workspaceId"></select>
+        </label>
+        <label>
           Code Agent
           <select id="modal-perfil" name="perfilId"></select>
         </label>
@@ -131,6 +149,115 @@
         <button class="btn-primary" type="submit">Abrir aba</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="modal-agentes" class="modal modal-wide">
+    <div class="modal-card">
+      <div class="modal-header">
+        <strong>Agentes de IA deste computador</strong>
+        <button id="btn-fechar-agentes" class="btn-icon" type="button" aria-label="Fechar">×</button>
+      </div>
+      <div id="agentes-passo-1" class="agentes-passo">
+        <p class="agentes-texto">Quais agentes você vai usar? Você pode mudar isso depois.</p>
+        <div id="agentes-lista-selecao" class="agentes-lista"></div>
+        <div class="modal-footer">
+          <button id="btn-agentes-avancar" class="btn-small" type="button">Continuar</button>
+        </div>
+      </div>
+      <div id="agentes-passo-2" class="agentes-passo hidden">
+        <p class="agentes-texto">Escolha como conectar cada agente. A chave fica só neste computador, em arquivo restrito, e nunca volta para a tela.</p>
+        <div id="agentes-conexoes" class="agentes-lista"></div>
+        <div class="modal-footer">
+          <button id="btn-agentes-voltar" class="btn-small" type="button">Voltar</button>
+          <button id="btn-agentes-concluir" class="btn-small" type="button">Concluir</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="modal-github" class="modal modal-wide">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Conectar GitHub e escolher projetos do Harness</h2>
+        <button id="btn-fechar-gh" class="btn-icon" type="button" aria-label="Fechar">×</button>
+      </div>
+
+      <div id="gh-connected-bar" class="gh-status-box hidden">
+        <div class="gh-user-info">
+          <span class="gh-avatar" id="gh-avatar">GH</span>
+          <div>
+            <strong id="gh-user-login"></strong>
+            <div class="gh-sub" id="gh-user-metodo"></div>
+          </div>
+        </div>
+        <div class="toolbar-actions">
+          <button id="btn-recarregar-repos" class="btn-small" type="button">Atualizar repositórios</button>
+          <button id="btn-desconectar-gh" class="btn-small btn-danger" type="button">Desconectar</button>
+        </div>
+      </div>
+
+      <div id="gh-auth-panel" class="gh-auth-panel">
+        <p class="gh-help">Conecte sua conta do GitHub para listar seus repositórios e escolher quantos projetos quiser incluir no Harness:</p>
+        <div class="gh-auth-grid">
+          <div class="gh-auth-card">
+            <strong>1. GitHub CLI (`gh`)</strong>
+            <p>Usa a autenticação já ativa do `gh` na máquina ou abre login web em terminal dedicado.</p>
+            <div class="gh-card-actions">
+              <button id="btn-conectar-gh-cli" class="btn-primary" type="button">Conectar com GitHub CLI</button>
+              <button id="btn-login-gh-web" class="btn-small" type="button">Autenticar `gh auth login --web`</button>
+            </div>
+          </div>
+
+          <div class="gh-auth-card">
+            <strong>2. Token pessoal (Fine-grained / PAT)</strong>
+            <p>Salvo apenas localmente em `~/.sdd-harness/auth.json` (`0600`), nunca enviado a repositórios.</p>
+            <div class="gh-inline-row">
+              <input id="input-gh-token" type="password" placeholder="github_pat_... ou ghp_..." autocomplete="off" />
+              <button id="btn-salvar-gh-token" class="btn-small" type="button">Conectar</button>
+            </div>
+          </div>
+
+          <div class="gh-auth-card">
+            <strong>3. OAuth Device Flow (Navegador)</strong>
+            <p>Autorize com código de dispositivo informando o Client ID do seu OAuth App do GitHub.</p>
+            <div class="gh-inline-row">
+              <input id="input-gh-client-id" type="text" placeholder="Client ID (ex.: Iv1.a1b2c3d4)" autocomplete="off" />
+              <button id="btn-iniciar-device" class="btn-small" type="button">Gerar código</button>
+            </div>
+            <div id="device-flow-box" class="device-box hidden">
+              <div>Código: <code id="device-user-code"></code> · <a id="device-link" href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">Abrir github.com/login/device ↗</a></div>
+              <button id="btn-confirmar-device" class="btn-primary" type="button">Já autorizei no GitHub</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="gh-repos-panel" class="gh-repos-panel hidden">
+        <div class="gh-repos-toolbar">
+          <input id="input-busca-repos" type="text" placeholder="Filtrar repositórios por nome ou descrição..." />
+          <button id="btn-marcar-visiveis" class="btn-small" type="button">Marcar visíveis</button>
+          <button id="btn-limpar-selecao" class="btn-small" type="button">Limpar</button>
+        </div>
+        <div id="gh-repos-list" class="gh-repos-list" role="group" aria-label="Repositórios do GitHub"></div>
+        <label class="check-row">
+          <input id="check-init-sdd" type="checkbox" checked />
+          <span>Inicializar estrutura SDD genérica (`AGENTS.md`, `.specify/`, `harness/estado.json`) onde ainda não existir</span>
+        </label>
+        <div class="modal-footer">
+          <span id="label-contagem-repos" class="gh-sub">0 projeto(s) selecionado(s)</span>
+          <button id="btn-incluir-selecionados" class="btn-primary" type="button" disabled>Incluir projetos selecionados no Harness</button>
+        </div>
+      </div>
+
+      <details class="local-folder-details">
+        <summary>Ou incluir um repositório já clonado em pasta local do disco</summary>
+        <div class="gh-inline-row local-row">
+          <input id="input-pasta-local" type="text" placeholder="Caminho absoluto do repositório local" />
+          <label class="inline-check"><input id="check-init-local" type="checkbox" checked /> Inicializar SDD</label>
+          <button id="btn-incluir-local" class="btn-small" type="button">Vincular pasta</button>
+        </div>
+      </details>
+    </div>
   </dialog>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

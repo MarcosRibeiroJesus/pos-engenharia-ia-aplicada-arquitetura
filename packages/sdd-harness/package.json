@@ -1,0 +1,45 @@
+{
+  "name": "@marcosribeirojesus/sdd-harness",
+  "version": "0.8.0",
+  "description": "Harness genérico de Spec-Driven Development (SDD) para code agents (Claude Code, Antigravity, GitHub Copilot) com terminais PTY em abas, conexão GitHub multi-repositório e Painel de IA em tempo real.",
+  "type": "module",
+  "bin": {
+    "sdd-harness": "bin/sdd-harness.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "node scripts/build-dist.js",
+    "prepack": "node scripts/build-dist.js",
+    "test": "node scripts/build-dist.js && node --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
+    "node-pty": "^1.0.0",
+    "ws": "^8.18.0"
+  },
+  "keywords": [
+    "sdd",
+    "spec-driven-development",
+    "ai-agents",
+    "claude-code",
+    "antigravity",
+    "github-copilot",
+    "pty",
+    "llm-observability"
+  ],
+  "author": "Marcos Ribeiro",
+  "license": "MIT"
+}

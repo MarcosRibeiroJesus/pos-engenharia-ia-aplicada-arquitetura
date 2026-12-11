@@ -1,6 +1,6 @@
 # Versão do harness
 
-**Versão atual: 0.7.0** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
+**Versão atual: 0.8.0** (pré-estável, publicada no `npmjs.com` como `@marcosribeirojesus/sdd-harness` por decisão do dono na D-080, atualizando a D-027).
 
 ## Critérios para a 1.0 (estável e testada)
 | # | Critério | Como se prova | Situação |
@@ -10,11 +10,16 @@
 | 3 | Troca de agente exercitada | uma tarefa iniciada no Claude Code e terminada no Antigravity ou no Copilot, registrada em `harness/progresso.md` | pendente |
 | 4 | Ciclo de demonstração exercitado | apply → aviso → destroy automático → verificação sem sobras, no Floci e numa conta real | pendente |
 | 5 | Caminho padrão exercitado | um projeto novo criado por `harness/novo_projeto.py` chegando a `implementar` | em andamento (`00-plataforma-agentes`) |
-| 6 | Núcleo separado da pós | lista dos arquivos do núcleo sem nenhuma referência à pós; o resto é configuração do projeto | pendente |
-| 7 | Testes | todo comando dos scripts do harness com teste; estado compartilhado testado em repositório temporário | em andamento (162 testes em `harness/testes`) |
-| 8 | Documentação | README do harness com instalação em no máximo 5 passos | pendente |
+| 6 | Núcleo separado da pós | lista dos arquivos do núcleo sem nenhuma referência à pós; o resto é configuração do projeto | atendido (`packages/sdd-harness` verificado por `test_pacote_npm.py`, D-080) |
+| 7 | Testes | todo comando dos scripts do harness com teste; estado compartilhado testado em repositório temporário | em andamento (suíte Python + Node em `harness/testes` e `packages/sdd-harness`) |
+| 8 | Documentação | README do harness com instalação em no máximo 5 passos | atendido (`packages/sdd-harness/README.md`, 5 passos) |
 
 ## Histórico
+- **0.8.0:**
+  - pacote npm público unificado `@marcosribeirojesus/sdd-harness` (`packages/sdd-harness/`, binário `sdd-harness`, D-080 atualizando a D-027): reúne o núcleo genérico SDD, `painel-ia` e `harness-ui` sem referências específicas da pós;
+  - conexão GitHub na interface web (`gh` CLI, OAuth Device Flow e Token local `0600`) com seleção e clonagem segura de múltiplos repositórios (`http.extraheader` sem token em `.git/config`) e persistência dos repositórios escolhidos em `~/.sdd-harness/config.json`;
+  - modelo de workflow Trusted Publishing OIDC (`harness/modelos/publish-npm.yml`) com `--provenance --access public`;
+  - critérios afetados: 6 (núcleo genérico separado da pós, validado por teste) e 8 (README com instalação em 5 passos).
 - **0.7.0:**
   - destroy automático padrão de 6 h após a subida (decisão do dono); o teto de 24 h (D-024) continua valendo para `estender` e para o máximo do apply. `harness/infra.py` e o modelo `harness/modelos/apply.yml` mudam. O workflow real `.github/workflows/*-apply.yml` ainda tem 24 e precisa ser ajustado por revisão humana (as regras proíbem agentes de alterar `.github/workflows/`).
   - hook de 230 mil tokens (D-076) passa a salvar o estado da sessão em `harness/handoff/<sessao>.json` (gitignorado) e a pedir ao dono que decida fechar ou continuar. A memória compartilhada não é escrita pelo hook: só a orquestração grava nela.
