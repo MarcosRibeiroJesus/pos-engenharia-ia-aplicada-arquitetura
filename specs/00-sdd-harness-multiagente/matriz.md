@@ -1,4 +1,4 @@
-# Matriz requisito → teste (`sdd-harness-multiagente`)
+# Matriz requisito → teste (`00-sdd-harness-multiagente`)
 
 Fase planejar: os testes abaixo são os previstos pelo plano (arquivos em `apps/harness-ui/test/` salvo indicação). A fase tarefas acrescenta a coluna da tarefa. Requisito sem teste = falha (Art. III).
 

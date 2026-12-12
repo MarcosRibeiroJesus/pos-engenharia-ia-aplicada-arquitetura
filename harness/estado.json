@@ -201,6 +201,29 @@
         "fonte": "Marcos no chat em 2026-11-20, em resposta à pergunta sobre o endurecimento da policy (TT-S01): \"2 aprovo\" (sem Principal curinga e sem curinga em condição de conta; ADR-0014)",
         "sha256": "6fc3b049aa7fb6ea9a3300b6ba38448a1ca50bef5ee6b95819aa7c5d944cb411"
       }
+    },
+    {
+      "chave": "00-sdd-harness-multiagente",
+      "disciplina": "00",
+      "tipo": "plataforma",
+      "titulo": "Harness multiagente com projeto ativo, memória .harness/ e orquestração no navegador",
+      "branch": "harness/sdd-harness-multiagente",
+      "pastas": [
+        "packages/sdd-harness/"
+      ],
+      "specs": "specs/00-sdd-harness-multiagente/",
+      "fase": "planejar",
+      "retroativo": false,
+      "pr": null,
+      "cloud": null,
+      "decisoes": [],
+      "nota": "",
+      "infra_real": false,
+      "plano_aprovado": {
+        "data": "2026-12-11",
+        "fonte": "Marcos no chat em 2026-12-11: 'Aprovo e sigo para as tarefas' (plan.md com MA-P3, MA-P7 e MA-P8 aplicadas, D-089 a D-091)",
+        "sha256": "7e1559b348447a53952c30f96b6f69f1e4582ed71b481423d64b98103244c69e"
+      }
     }
   ]
 }

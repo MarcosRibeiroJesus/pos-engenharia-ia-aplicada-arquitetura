@@ -1,6 +1,6 @@
 # Plano: harness multiagente com projeto ativo, memória `.harness/` e orquestração no navegador
 
-- **Spec:** `specs/sdd-harness-multiagente/spec.md` (commit e022cb7) · **Status:** rascunho, aguardando aprovação do dono (D-033)
+- **Spec:** `specs/00-sdd-harness-multiagente/spec.md` (commit e022cb7) · **Status:** rascunho, aguardando aprovação do dono (D-033)
 - **Base:** `specs/sdd-harness-npm/` (v0.8.0) · **Versão alvo:** `0.9.0` · **Decisões do dono aplicadas:** D-080 (pacote público genérico), D-081 (chat por `claude -p --resume`), D-082 (quatro adaptadores), D-083 (`.harness/` só nos projetos do pacote), D-084 (troca automática auditada), D-085 (commit da troca em `harness/<tarefa>`, sem push), D-086 (repositório novo privado por padrão), D-087 (só o Claude Code é principal na 0.9), D-088 (um agente de execução por vez por projeto)
 - **Pendentes que o plano não decide:** MA-P6 (publicação no npm). MA-P3, MA-P7 e MA-P8 foram respondidas em 2026-12-11 (D-089 a D-091)
 - **Sem AWS, sem Terraform, sem nuvem.** É um pacote Node.js local: CLI, servidor HTTP em `127.0.0.1` e interface estática. As seções AWS do template (Floci, Budgets, destroy, cloud comparativa) não se aplicam e estão marcadas assim.
@@ -299,7 +299,7 @@ F2 e F1 podem correr em paralelo; F4 em paralelo com F5 e F6 depois de F3. As ro
 4. O handoff da tarefa vive no branch `harness/<tarefa>` (worktree); a tela mostra o da tarefa ativa (ADR-0006).
 
 ## Pendências de harness
-- `sdd-harness-multiagente` não consta em `harness/estado.json` neste worktree; por isso `python3 harness/estado.py avancar sdd-harness-multiagente tarefas` não foi executado. A orquestração registra o projeto (ou confirma onde ele vive) antes de avançar a fase.
+- `00-sdd-harness-multiagente` não consta em `harness/estado.json` neste worktree; por isso `python3 harness/estado.py avancar sdd-harness-multiagente tarefas` não foi executado. A orquestração registra o projeto (ou confirma onde ele vive) antes de avançar a fase.
 
 ## Riscos
 | risco | efeito | mitigação |

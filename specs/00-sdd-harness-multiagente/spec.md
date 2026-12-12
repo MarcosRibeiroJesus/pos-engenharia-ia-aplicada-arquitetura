@@ -1,6 +1,6 @@
 # Spec: harness multiagente com projeto ativo, memória `.harness/` e orquestração no navegador
 
-- **Projeto:** `sdd-harness-multiagente` · **Base:** `specs/sdd-harness-npm/` (v0.8.0, branch `harness/pacote-npm-generico`) · **Versão alvo:** `0.9.0`
+- **Projeto:** `00-sdd-harness-multiagente` · **Base:** `specs/sdd-harness-npm/` (v0.8.0, branch `harness/pacote-npm-generico`) · **Versão alvo:** `0.9.0`
 - **Fase:** esclarecer (MA-P1, MA-P2, MA-P4 e MA-P5 respondidas em 2026-12-11: D-085 a D-088; MA-P3, MA-P7 e MA-P8 respondidas: D-089 a D-091; só MA-P6 aberta)
 - **Status:** esclarecida em parte: as ambiguidades técnicas foram decididas abaixo; as de produto e escopo estão em `## Perguntas ao dono`
 - **Artigos da constituição:** I, II, III, IV, V, VII, VIII
