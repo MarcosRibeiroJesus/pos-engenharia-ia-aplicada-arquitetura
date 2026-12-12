@@ -1,6 +1,6 @@
 # Versão do harness
 
-**Versão atual: 0.7.0** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
+**Versão atual: 0.7.1** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
 
 ## Critérios para a 1.0 (estável e testada)
 | # | Critério | Como se prova | Situação |
@@ -15,6 +15,9 @@
 | 8 | Documentação | README do harness com instalação em no máximo 5 passos | pendente |
 
 ## Histórico
+- **0.7.1:**
+  - D-100 (seguir sem pedir licença): o `gate_pergunta.py` nega a pergunta que só pede permissão para continuar (enunciado ou opções só sim/não/continuar/parar), com motivo citando a D-100; decisão real com tradeoff continua passando. Regra no `CLAUDE.md`, no `AGENTS.md` e na skill `executar-tarefas` (e cópia em `.agents/skills/`). Testes em `harness/testes/test_regras_do_dono.py`.
+  - critério afetado: 2 (gates estáveis: regra de conversa que era só convenção virou gate programático).
 - **0.7.0:**
   - destroy automático padrão de 6 h após a subida (decisão do dono); o teto de 24 h (D-024) continua valendo para `estender` e para o máximo do apply. `harness/infra.py` e o modelo `harness/modelos/apply.yml` mudam. O workflow real `.github/workflows/*-apply.yml` ainda tem 24 e precisa ser ajustado por revisão humana (as regras proíbem agentes de alterar `.github/workflows/`).
   - hook de 230 mil tokens (D-076) passa a salvar o estado da sessão em `harness/handoff/<sessao>.json` (gitignorado) e a pedir ao dono que decida fechar ou continuar. A memória compartilhada não é escrita pelo hook: só a orquestração grava nela.

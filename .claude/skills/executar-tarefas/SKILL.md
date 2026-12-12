@@ -48,6 +48,7 @@ Repita até a fase atual do `tasks.md` terminar:
 4. Ação irreversível que não está no plano.
 
 Fora desses casos, não pergunte: decida pelas regras do repositório e registre o porquê no commit.
+Nunca peça permissão para continuar ("posso seguir?", "avanço para a próxima tarefa?"): com o projeto definido, siga (D-100).
 
 ## Como avisar
 Leve o contexto pronto para o dono decidir sem abrir a sessão:
