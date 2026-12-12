@@ -213,7 +213,7 @@
         "apps/harness-ui/"
       ],
       "specs": "specs/00-sdd-harness-multiagente/",
-      "fase": "analisar",
+      "fase": "implementar",
       "retroativo": false,
       "pr": null,
       "cloud": null,
