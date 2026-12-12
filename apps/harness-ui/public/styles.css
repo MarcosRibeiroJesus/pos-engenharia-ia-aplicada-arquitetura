@@ -824,3 +824,8 @@ html, body {
 .grupo-titulo { margin: 14px 0 4px; font-size: 13px; color: var(--accent); }
 .avisos-troca { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .btn-danger { color: var(--danger); border-color: rgba(248, 81, 73, 0.5); }
+.doc { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin: 6px 0; background: var(--bg-elevated); }
+.doc summary { cursor: pointer; font-size: 13px; }
+.doc-texto { margin: 8px 0 0; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 12px; }
+.lista-desvios { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.desvio { border: 1px solid rgba(248, 81, 73, 0.5); color: var(--danger); border-radius: 8px; padding: 8px 12px; font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }

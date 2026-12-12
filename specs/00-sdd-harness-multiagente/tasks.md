@@ -244,7 +244,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/app.test.js`: estados vazio, carregando e erro; evento de troca recebido atualiza a lista sem recarregar.
   - **Aceite:** teste verde.
   - **Depende de:** T068, T080.
-- [ ] T085 [P] [desenvolvedor-site] Tela Memória e plano (índice da memória, abertura de cada fato, `spec.md`, `plan.md`, resultado da revisão, aprovação e desvios do contrato) · RF-127, RF-108, H6.d
+- [x] T085 [P] [desenvolvedor-site] Tela Memória e plano (índice da memória, abertura de cada fato, `spec.md`, `plan.md`, resultado da revisão, aprovação e desvios do contrato) · RF-127, RF-108, H6.d
   - **Teste vermelho:** `AT/app.test.js`: estados vazio, carregando e erro; desvio de contrato aparece com arquivo, campo e regra.
   - **Aceite:** teste verde.
   - **Depende de:** T036, T081.

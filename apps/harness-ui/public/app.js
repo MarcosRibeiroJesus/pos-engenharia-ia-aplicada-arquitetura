@@ -236,12 +236,57 @@ const HarnessTelas = (() => {
     return `${loc.protocol === 'https:' ? 'wss:' : 'ws:'}//${loc.host}/ws/eventos?token=${encodeURIComponent(token)}`;
   }
 
+  // ---- T085 · Memória e plano (H6.d, RF-108) ----
+  const RE_LINHA_FATO = /^- \[([^\]]+)\]\(([a-z0-9-]+)\.md\) · ([^·]*) · ([^·]*) · ?(.*)$/;
+
+  function modeloMemoria(texto) {
+    const ativos = [];
+    const arquivados = [];
+    let alvo = ativos;
+    for (const l of String(texto ?? '').replace(/\r\n?/g, '\n').split('\n')) {
+      if (l.trim() === '## Arquivados') alvo = arquivados;
+      else if (l.trim() === '## Ativos') alvo = ativos;
+      else {
+        const m = RE_LINHA_FATO.exec(l);
+        if (m) alvo.push({ titulo: m[1], slug: m[2], tipo: m[3].trim(), data: m[4].trim(), resumo: m[5].trim() });
+      }
+    }
+    return { ...estadoDaTela({ itens: [...ativos, ...arquivados] }), ativos, arquivados };
+  }
+
+  function modeloDesvios(desvios) {
+    const itens = (Array.isArray(desvios) ? desvios : []).map((d) => ({
+      arquivo: String(d.arquivo ?? ''), campo: String(d.campo ?? ''), regra: String(d.regra ?? ''),
+      texto: `${d.arquivo} · ${d.campo ? `campo ${d.campo}` : 'arquivo inteiro'} · regra ${d.regra}`,
+    }));
+    return { ...estadoDaTela({ itens }), itens };
+  }
+
+  function modeloPlano(resp) {
+    const rev = resp?.revisao;
+    const linhas = (Array.isArray(rev?.itens) ? rev.itens : [])
+      .map((i) => [i.ok ? 'ok' : 'reprovado', i.criterio ?? i.id, i.motivo].filter(Boolean).join(' · '));
+    return {
+      spec: typeof resp?.spec === 'string' ? resp.spec : null,
+      plano: typeof resp?.plano === 'string' ? resp.plano : null,
+      revisao: { resumo: rev ? resumoRevisao(rev) : 'Sem revisão registrada', linhas },
+      aprovacao: textoAprovacao(resp?.aprovacao),
+      puladas: (Array.isArray(resp?.aprovacao?.etapasPuladas) ? resp.aprovacao.etapasPuladas : []).map((e) => `${e.etapa}${e.data ? ` (${e.data})` : ''}`),
+    };
+  }
+
+  function modeloHarness(resp) {
+    if (!resp || resp.inicializado !== true) return { fase: 'vazio', mensagem: '' };
+    return { fase: 'pronto', mensagem: '' };
+  }
+
   return Object.freeze({
     TELAS, hashDaTela, telaDoHash, estadoDaTela,
     modeloProjetos, corpoAtivarGithub, corpoAtivarLocal, corpoProjetoNovo,
     modeloSessao, indicadorPrincipal, ACOES_SESSAO, requisicaoSessao, resumoQuebra, resumoRevisao, textoAprovacao,
     modeloTarefas, estadoInicialAoVivo, aplicarEvento, passagemDaTarefa, acoesDaTarefa, requisicaoTarefa,
     modeloAgentes, corpoOrdemAgentes, corpoPerfilAmplo, urlEventos,
+    modeloMemoria, modeloDesvios, modeloPlano, modeloHarness,
   });
 })();
 /* @puro:fim */
@@ -1653,6 +1698,84 @@ const HarnessTelas = (() => {
   }
 
   renderizadores.set('tarefas', carregarTarefas);
+
+  // ---- T085 · Memória e plano ----
+  const memoriaUi = { harness: null, plano: null, carregando: false, erro: null };
+
+  async function carregarMemoria() {
+    memoriaUi.carregando = true;
+    memoriaUi.erro = null;
+    desenharMemoria();
+    try {
+      memoriaUi.harness = await api('/api/harness');
+      memoriaUi.plano = memoriaUi.harness.inicializado ? await api('/api/harness/plano') : null;
+    } catch (e) {
+      memoriaUi.erro = e.message;
+    }
+    memoriaUi.carregando = false;
+    desenharMemoria();
+  }
+
+  function blocoTexto(titulo, texto, vazio) {
+    return h('details', { class: 'doc' },
+      h('summary', {}, titulo),
+      texto ? h('pre', { class: 'doc-texto' }, texto) : h('p', { class: 'tela-nota' }, vazio));
+  }
+
+  function desenharFatos(titulo, fatos) {
+    return [
+      h('h3', {}, `${titulo} (${fatos.length})`),
+      // Só a linha do índice: o servidor ainda não expõe o corpo de cada fato (desvio registrado no relatório).
+      ...fatos.map((f) => h('details', { class: 'doc', 'data-fato': f.slug },
+        h('summary', {}, f.titulo),
+        h('p', { class: 'tela-nota' }, `${f.tipo} · ${f.data}`),
+        h('p', { class: 'tela-nota' }, f.resumo || 'Sem resumo no índice.'),
+        h('p', { class: 'tela-nota' }, `Arquivo: memory/${f.slug}.md`))),
+    ];
+  }
+
+  function desenharMemoria() {
+    const raiz = limpar(painelTela('memoria'));
+    raiz.append(h('h2', {}, 'Memória e plano'), h('div', { class: 'tela-barra' },
+      h('button', { class: 'btn-small', type: 'button', onclick: () => carregarMemoria() }, 'Atualizar')));
+    const area = h('div', { id: 'memoria-area' });
+    raiz.append(area);
+    const base = memoriaUi.carregando
+      ? T.estadoDaTela({ carregando: true })
+      : memoriaUi.erro ? T.estadoDaTela({ erro: memoriaUi.erro }) : T.modeloHarness(memoriaUi.harness);
+    if (!desenharEstado(area, base, 'Este projeto ainda não tem .harness/. Inicialize pela tela Projeto ou pela Sessão principal.')) return;
+
+    const mem = T.modeloMemoria(memoriaUi.harness.memoriaIndice);
+    const des = T.modeloDesvios(memoriaUi.harness.desvios);
+    const plano = T.modeloPlano(memoriaUi.plano);
+
+    area.append(h('h3', {}, 'Desvios do contrato'));
+    const caixaDesvios = h('ul', { class: 'lista-desvios', id: 'memoria-desvios' });
+    area.append(caixaDesvios);
+    if (des.fase === 'vazio') caixaDesvios.append(h('li', { class: 'tela-nota' }, '.harness/ confere com o contrato: nenhum desvio.'));
+    for (const d of des.itens) caixaDesvios.append(h('li', { class: 'desvio' }, d.texto));
+
+    area.append(
+      h('h3', {}, 'Plano'),
+      h('p', { class: 'tela-nota', id: 'plano-aprovacao' }, plano.aprovacao),
+      h('p', { class: 'tela-nota' }, 'A aprovação é feita na tela Sessão principal.'),
+      plano.puladas.length ? h('p', { class: 'tela-nota' }, `Etapas puladas: ${plano.puladas.join(', ')}`) : null,
+      blocoTexto('spec.md', plano.spec, 'Ainda não há spec.'),
+      blocoTexto('plan.md', plano.plano, 'Ainda não há plano.'),
+      h('details', { class: 'doc' },
+        h('summary', {}, plano.revisao.resumo),
+        plano.revisao.linhas.length ? h('ul', {}, plano.revisao.linhas.map((l) => h('li', { class: 'tela-nota' }, l))) : h('p', { class: 'tela-nota' }, 'Sem itens de revisão.')),
+      h('p', { class: 'tela-nota' }, 'Handoff atual: o servidor ainda não expõe o handoff; a passagem da tarefa ativa aparece na tela Tarefas e agentes.'),
+    );
+
+    if (mem.fase === 'vazio') {
+      area.append(h('h3', {}, 'Memória'), h('p', { class: 'estado-tela estado-vazio' }, 'Nenhum fato registrado na memória do projeto.'));
+    } else {
+      area.append(h('h3', {}, 'Memória'), ...desenharFatos('Ativos', mem.ativos), ...desenharFatos('Arquivados', mem.arquivados));
+    }
+  }
+
+  renderizadores.set('memoria', carregarMemoria);
 
   // Inicialização
   async function iniciar() {

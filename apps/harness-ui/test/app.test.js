@@ -246,3 +246,63 @@ describe('T084 tela Tarefas e agentes (H6.c, RF-127, RF-128)', () => {
     assert.equal(T.urlEventos({ protocol: 'https:', host: 'x' }, 't'), 'wss://x/ws/eventos?token=t');
   });
 });
+
+describe('T085 tela Memória e plano (H6.d, RF-127, RF-108)', () => {
+  const indice = [
+    '# Índice', '', '## Ativos',
+    '- [Banco local](banco-local.md) · decisao · 2026-12-01 · usa SQLite',
+    '- [Sem resumo](sem-resumo.md) · fato · 2026-12-02 · ',
+    '', '## Arquivados',
+    '- [Antigo](antigo.md) · decisao · 2026-11-01 · substituído',
+  ].join('\n');
+
+  test('índice da memória separa ativos e arquivados, com slug, tipo e data', () => {
+    const m = T.modeloMemoria(indice);
+    assert.equal(m.fase, 'pronto');
+    assert.deepEqual(m.ativos.map((f) => f.slug), ['banco-local', 'sem-resumo']);
+    assert.deepEqual(m.ativos[0], { titulo: 'Banco local', slug: 'banco-local', tipo: 'decisao', data: '2026-12-01', resumo: 'usa SQLite' });
+    assert.equal(m.arquivados.length, 1);
+    assert.equal(m.arquivados[0].titulo, 'Antigo');
+  });
+
+  test('memória vazia ou ausente é vazio; linha malformada é ignorada', () => {
+    assert.equal(T.modeloMemoria(null).fase, 'vazio');
+    assert.equal(T.modeloMemoria('').fase, 'vazio');
+    assert.equal(T.modeloMemoria('## Ativos\n- lixo sem link\n').fase, 'vazio');
+  });
+
+  test('desvio do contrato aparece com arquivo, campo e regra (RF-108)', () => {
+    const m = T.modeloDesvios([
+      { arquivo: 'tasks/T-001.json', campo: 'criterios', regra: 'campo_obrigatorio' },
+      { arquivo: '.harness', campo: '', regra: 'link_simbolico' },
+    ]);
+    assert.equal(m.fase, 'pronto');
+    assert.deepEqual(m.itens[0], { arquivo: 'tasks/T-001.json', campo: 'criterios', regra: 'campo_obrigatorio', texto: 'tasks/T-001.json · campo criterios · regra campo_obrigatorio' });
+    assert.equal(m.itens[1].texto, '.harness · arquivo inteiro · regra link_simbolico');
+    assert.equal(T.modeloDesvios([]).fase, 'vazio');
+    assert.equal(T.modeloDesvios(undefined).fase, 'vazio');
+  });
+
+  test('plano: spec, plano, revisão, aprovação e etapas puladas', () => {
+    const m = T.modeloPlano({
+      spec: '# Spec', plano: null,
+      revisao: { resultado: 'com_achados', itens: [{ ok: false, criterio: 'c1', motivo: 'faltou' }, { ok: true, criterio: 'c2' }] },
+      aprovacao: { estado: 'rascunho', etapasPuladas: [{ etapa: 'grill', data: '2026-12-12' }] },
+    });
+    assert.equal(m.spec, '# Spec');
+    assert.equal(m.plano, null);
+    assert.equal(m.revisao.resumo, 'Revisão: com_achados (2 itens)');
+    assert.deepEqual(m.revisao.linhas, ['reprovado · c1 · faltou', 'ok · c2']);
+    assert.equal(m.aprovacao, 'Plano ainda não aprovado (puladas: grill)');
+    assert.deepEqual(m.puladas, ['grill (2026-12-12)']);
+    const vazio = T.modeloPlano(null);
+    assert.equal(vazio.spec, null);
+    assert.equal(vazio.revisao.resumo, 'Sem revisão registrada');
+  });
+
+  test('projeto sem .harness/ vira estado vazio explicativo, não erro', () => {
+    assert.equal(T.modeloHarness({ inicializado: false, raiz: 'C:/x' }).fase, 'vazio');
+    assert.equal(T.modeloHarness({ inicializado: true }).fase, 'pronto');
+    assert.equal(T.modeloHarness(null).fase, 'vazio');
+  });
+});
