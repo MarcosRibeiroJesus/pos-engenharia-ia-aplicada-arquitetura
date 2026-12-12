@@ -6,6 +6,16 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-11 · D-089 a D-091 e aprovação do plano · sdd-harness v0.9: permissão restrita, PR depois de concluída, sem transcrição versionada · fonte: Marcos
+Respostas por múltipla escolha no chat às perguntas MA-P7, MA-P8 e MA-P3 do plano e aprovação do plano:
+- **D-089 (MA-P7, permissão dos agentes sem interface):** por padrão, perfil restrito (escrita só no worktree da tarefa, shell só para git e para os testes permitidos); o perfil amplo é ligado por projeto, numa ação explícita e auditada. Boa prática: menor privilégio para agente autônomo; evita um texto malicioso no repositório levar o agente a rodar qualquer comando.
+- **D-090 (MA-P8, destino do branch):** depois de `concluida`, o harness faz push do branch `harness/<tarefa>` e abre PR com `gh pr create`; nunca faz merge. A troca automática segue sem push (D-085).
+- **D-091 (MA-P3, transcrição):** a conversa da sessão principal não entra em `.harness/`; fica no estado local, e a memória guarda fatos e decisões com fonte. Boa prática: preservar contexto pelo que importa; evita versionar dado sensível.
+- **Plano aprovado:** "Aprovo e sigo para as tarefas", registrado com `estado.py aprovar-plano` (hash do `plan.md`); delegação liberada em tarefas, analisar, implementar e verificar (D-033).
+- **Delegada (processo):** a chave do projeto passou a `00-sdd-harness-multiagente`, porque o `estado.json` exige `NN-nome`; a spec mudou para `specs/00-sdd-harness-multiagente/`.
+- MA-P6 (publicar a 0.9.0 no npm) continua pendente.
+**Aplicado em:** `specs/00-sdd-harness-multiagente/plan.md` (fluxo pós-conclusão, ameaças, riscos, perguntas), `adr/0002-contrato-de-adaptador-e-classificacao.md`, `adr/0006-worktree-por-tarefa-e-plano-de-controle.md`, `spec.md` (Fora de escopo e perguntas) e `harness/estado.json` (projeto registrado, plano aprovado), commits até `560e077` no branch `harness/sdd-harness-multiagente`; `DECISOES.md` (delta e pendências).
+
 ### 2026-12-11 · D-085 a D-088 · sdd-harness v0.9: branch da troca, repo novo privado, principal só Claude Code e um agente por vez · fonte: Marcos
 Respostas por múltipla escolha no chat às perguntas MA-P1, MA-P2, MA-P4 e MA-P5 da spec `sdd-harness-multiagente`:
 - **D-085 (MA-P1, branch da troca):** na troca automática, o harness comita no branch da tarefa `harness/<tarefa>`, sem push. Boa prática: humano no ciclo antes de ação visível para fora; evita publicar trabalho incompleto sozinho.
