@@ -51,7 +51,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/harness-store.test.js` (lock): dois processos (`fork`) disputam o lock; lock velho com pid morto é tomado e auditado; lock vivo leva a `lock_ocupado` depois de 10 s do relógio injetado.
   - **Aceite:** teste verde; relógio e pid injetáveis (RNF-105).
   - **Depende de:** nenhuma.
-- [ ] T023 [P] [engenheiro-seguranca] `A/harness-store/segredos.js`: detector de chaves Anthropic, OpenAI, Google, tokens GitHub (clássico, fine-grained, OAuth), chaves de acesso AWS, PEM e campos JSON nomeados com valor que não seja `env:` ou `cofre:` · RNF-101, Art. IV
+- [x] T023 [P] [engenheiro-seguranca] `A/harness-store/segredos.js`: detector de chaves Anthropic, OpenAI, Google, tokens GitHub (clássico, fine-grained, OAuth), chaves de acesso AWS, PEM e campos JSON nomeados com valor que não seja `env:` ou `cofre:` · RNF-101, Art. IV
   - **Teste vermelho:** `AT/segredos.test.js`: um exemplo sintético por padrão recusado (montado em tempo de teste, nunca literal no arquivo, para o gitleaks do repositório não alertar); `env:` e `cofre:` aceitos; nenhum arquivo nem temporário chega ao disco quando o valor é recusado.
   - **Aceite:** teste verde; falso positivo conhecido documentado no próprio teste.
   - **Depende de:** nenhuma.
