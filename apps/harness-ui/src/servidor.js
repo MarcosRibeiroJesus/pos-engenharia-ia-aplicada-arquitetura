@@ -12,6 +12,7 @@ import { GerenciadorWorkspaces } from './workspaces.js';
 import { GerenciadorAgentes } from './agentes.js';
 import { criarRotasHarness } from './rotas-harness.js';
 import { criarRotasProjetos } from './rotas-projetos.js';
+import { criarRotasSessao } from './rotas-sessao.js';
 import { criarEstadoLocal } from './estado-projeto.js';
 
 const requireLocal = createRequire(import.meta.url);
@@ -95,6 +96,7 @@ export function criarServidor({
   workspaces = null,
   agentes = null,
   projetos = {},
+  sessao = {},
 }) {
   const gh = conectorGithub || new ConectorGitHub();
   const ag = agentes || new GerenciadorAgentes();
@@ -114,9 +116,17 @@ export function criarServidor({
 
   const rotasHarness = criarRotasHarness({ obterRaiz: obterRaizAtiva });
   // `dirBase` dos projetos novos vem da configuração local, nunca do corpo da requisição (RNF-103).
+  const estadoLocal = projetos.estadoLocal || criarEstadoLocal({ homeDir: wsRepos.homeDir });
+  // O motor do chat é injetável (testes usam o gravado); sem ele, cada raiz ativa ganha o motor do CLI.
+  const rotasSessao = criarRotasSessao({
+    obterRaiz: obterRaizAtiva,
+    estadoLocal,
+    ...(sessao.motor ? { motor: sessao.motor } : {}),
+    ...(sessao.criarMotor ? { criarMotor: sessao.criarMotor } : {}),
+  });
   const rotasProjetos = criarRotasProjetos({
     workspaces: wsRepos,
-    estadoLocal: projetos.estadoLocal || criarEstadoLocal({ homeDir: wsRepos.homeDir }),
+    estadoLocal,
     dirBase: projetos.dirBase || join(wsRepos.homeDir, 'novos'),
     obterToken: () => gh.obterTokenInterno(),
     listarApi: projetos.listarApi || (async () => (gh.obterTokenInterno() ? gh.listarRepositorios() : [])),
@@ -253,6 +263,8 @@ export function criarServidor({
     }
 
     if ((rota === '/api/harness' || rota.startsWith('/api/harness/')) && await rotasHarness({ req, res, rota, metodo, enviarJson })) return;
+
+    if ((rota === '/api/sessao' || rota.startsWith('/api/sessao/')) && await rotasSessao({ req, res, rota, metodo, enviarJson })) return;
 
     if ((rota === '/api/projetos' || rota.startsWith('/api/projetos/')) && await rotasProjetos({ req, res, rota, metodo, enviarJson, url })) return;
 

@@ -23,9 +23,10 @@ function primeiraPergunta(texto) {
   return (i === -1 ? t : t.slice(0, i + 1)).trim();
 }
 
-export function criarGrill({ sessao, plano }) {
-  const itens = []; // { pergunta, resposta?, pulada? }
-  let pendente = null;
+/** `inicial` ({ itens, pendente }) reidrata o grill depois de um reinício (estado persistido por quem o usa). */
+export function criarGrill({ sessao, plano, inicial = null }) {
+  const itens = Array.isArray(inicial?.itens) ? inicial.itens.map((i) => ({ ...i })) : []; // { pergunta, resposta?, pulada? }
+  let pendente = typeof inicial?.pendente === 'string' && inicial.pendente !== '' ? inicial.pendente : null;
 
   const renderGrill = () => (itens.length === 0
     ? '(nenhuma pergunta ainda)'
@@ -51,6 +52,7 @@ export function criarGrill({ sessao, plano }) {
 
   return {
     pendente: () => pendente,
+    estado: () => ({ itens: itens.map((i) => ({ ...i })), pendente }),
 
     async proximaPergunta() {
       if (pendente) return erro('validacao', 'responda ou pule a pergunta atual antes da próxima');

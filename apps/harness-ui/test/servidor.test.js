@@ -485,3 +485,219 @@ test('T043: trocar de projeto mantém o session_id de cada um', async (t) => {
   assert.deepEqual(await estadoLocal.carregar('local/pa', 'sessao.json'), { session_id: 'sess-A' });
   assert.deepEqual(await estadoLocal.carregar('local/pb', 'sessao.json'), { session_id: 'sess-B' });
 });
+
+// ---- T056: rotas da sessão principal (RF-109, RF-110, RF-114, RF-117, RNF-103) ----
+import { criarMotorGravado } from '../src/motor-chat/motor-gravado.js';
+import { erro as erroMotor } from '../src/motor-chat/interface.js';
+
+const TOKEN_S = 'tok-056';
+
+async function subirSessao(t, { roteiro, motor, home: homeFixo, raiz: raizFixa, ativar = true } = {}) {
+  const base = mkdtempSync(join(tmpdir(), 'hui-t056-'));
+  const home = homeFixo ?? join(base, 'home');
+  const raiz = raizFixa ?? join(base, 'raiz');
+  if (!raizFixa) { mkdirSync(raiz); execFileSync('git', ['init', '-q', raiz]); }
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const chamadas = [];
+  const gravado = motor ?? criarMotorGravado(roteiro ? { roteiro } : {});
+  const motorEspiao = { enviar: async (a) => { chamadas.push(a); return gravado.enviar(a); } };
+  const estadoLocal = criarEstadoLocal({ homeDir: home });
+  if (ativar) await estadoLocal.ativar('local/proj-056');
+  const { factory } = criarPtyFake();
+  const mgr = new GerenciadorTerminais({ ptyFactory: factory, raizPadrao: raiz, resolverPerfil: resolverFake });
+  const srv = criarServidor({
+    gerenciador: mgr, raiz, porta: 0, token: TOKEN_S,
+    workspaces: new GerenciadorWorkspaces({ homeDir: home }),
+    projetos: { estadoLocal },
+    sessao: { motor: motorEspiao },
+  });
+  const { porta } = await srv.iniciar();
+  t.after(() => srv.parar());
+  const chamar = (method, path, corpo, { token = true } = {}) => requisicao(porta, {
+    method, path,
+    headers: { Origin: `http://127.0.0.1:${porta}`, 'Content-Type': 'application/json', ...(token ? { 'X-Harness-Token': TOKEN_S } : {}) },
+    body: corpo === undefined ? null : JSON.stringify(corpo),
+  }).then((r) => ({ ...r, json: r.body ? JSON.parse(r.body) : null }));
+  return { base, home, raiz, estadoLocal, chamadas, chamar, parar: () => srv.parar() };
+}
+
+const MUTACOES_SESSAO = [
+  ['/api/sessao/enviar', { mensagem: 'oi' }],
+  ['/api/sessao/contexto', { texto: 'x' }],
+  ['/api/sessao/contexto/limpar', {}],
+  ['/api/sessao/grill/proxima', {}],
+  ['/api/sessao/grill/responder', { texto: 'x' }],
+  ['/api/sessao/grill/pular-pergunta', {}],
+  ['/api/sessao/gerar', {}],
+  ['/api/sessao/revisar', {}],
+  ['/api/sessao/quebrar', {}],
+  ['/api/sessao/aprovar', { confirmar: true }],
+  ['/api/sessao/pular', { etapa: 'grill' }],
+];
+
+test('T056: toda mutação da sessão sem token é 401 e não chama o motor nem grava', async (t) => {
+  const { chamar, chamadas, raiz } = await subirSessao(t, { roteiro: [] });
+  for (const [p, corpo] of MUTACOES_SESSAO) {
+    const r = await chamar('POST', p, corpo, { token: false });
+    assert.equal(r.status, 401, p);
+  }
+  assert.equal(chamadas.length, 0);
+  assert.equal(existsSync(join(raiz, '.harness')), false);
+});
+
+test('T056: sem projeto ativo as rotas respondem 409 sem_projeto_ativo', async (t) => {
+  const { chamar } = await subirSessao(t, { roteiro: [], ativar: false });
+  const r = await chamar('POST', '/api/sessao/enviar', { mensagem: 'oi' });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.codigo, 'sem_projeto_ativo');
+  assert.equal((await chamar('GET', '/api/sessao')).status, 409);
+});
+
+test('T056: enviar grava o chat e o session_id; mensagem vazia é 400', async (t) => {
+  const { chamar, estadoLocal, chamadas } = await subirSessao(t, { roteiro: ['ok', 'resume_json_schema'] });
+  const vazio = await chamar('POST', '/api/sessao/enviar', { mensagem: '  ' });
+  assert.equal(vazio.status, 400);
+  assert.equal(vazio.json.codigo, 'validacao');
+  const r = await chamar('POST', '/api/sessao/enviar', { mensagem: 'olá' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.ok, true);
+  const salvo = await estadoLocal.carregar('local/proj-056', 'sessao.json');
+  assert.ok(salvo.session_id);
+  const g = await chamar('GET', '/api/sessao');
+  assert.equal(g.status, 200);
+  assert.equal(g.json.chat.length, 2);
+  await chamar('POST', '/api/sessao/enviar', { mensagem: 'de novo' });
+  const reais = chamadas.filter((c) => c.mensagem.trim() !== ''); // a vazia também passa pelo espião e o motor a recusa
+  assert.equal(reais[0].sessionId, undefined);
+  assert.equal(reais[1].sessionId, salvo.session_id);
+});
+
+test('T056: contexto por texto e por arquivo vai na mensagem; caminho fora do repositório é 400', async (t) => {
+  const { chamar, chamadas, raiz } = await subirSessao(t, { roteiro: ['ok'] });
+  writeFileSync(join(raiz, 'notas.md'), 'CONTEUDO-DO-ARQUIVO');
+  assert.equal((await chamar('POST', '/api/sessao/contexto', { texto: 'TEXTO-COLADO' })).status, 200);
+  assert.equal((await chamar('POST', '/api/sessao/contexto', { arquivo: 'notas.md' })).status, 200);
+  const fuga = await chamar('POST', '/api/sessao/contexto', { arquivo: '../fora.md' });
+  assert.equal(fuga.status, 400);
+  assert.equal(fuga.json.codigo, 'validacao');
+  const nenhum = await chamar('POST', '/api/sessao/contexto', {});
+  assert.equal(nenhum.status, 400);
+  const g = await chamar('GET', '/api/sessao');
+  assert.equal(g.json.contexto.length, 2);
+  await chamar('POST', '/api/sessao/enviar', { mensagem: 'pergunta' });
+  assert.match(chamadas[0].mensagem, /TEXTO-COLADO/);
+  assert.match(chamadas[0].mensagem, /CONTEUDO-DO-ARQUIVO/);
+  await chamar('POST', '/api/sessao/contexto/limpar', {});
+  assert.equal((await chamar('GET', '/api/sessao')).json.contexto.length, 0);
+});
+
+test('T056: grill (uma por vez), gerar, revisar, aprovar só com confirmar:true, quebrar', async (t) => {
+  const { chamar, raiz } = await subirSessao(t, {
+    roteiro: ['grill_pergunta1', 'grill_pergunta2', 'gerar_spec', 'gerar_plano', 'revisao_ok', 'quebra_ok'],
+  });
+  const naoInit = await chamar('POST', '/api/sessao/grill/proxima', {});
+  assert.equal(naoInit.status, 409);
+  assert.equal(naoInit.json.codigo, 'nao_inicializado');
+  await chamar('POST', '/api/harness/inicializar', { confirmar: true });
+
+  const p1 = await chamar('POST', '/api/sessao/grill/proxima', {});
+  assert.equal(p1.status, 200);
+  assert.match(p1.json.pergunta, /\?$/);
+  const dup = await chamar('POST', '/api/sessao/grill/proxima', {});
+  assert.equal(dup.status, 400);
+  assert.equal(dup.json.codigo, 'validacao');
+  assert.equal((await chamar('POST', '/api/sessao/grill/responder', { texto: '' })).status, 400);
+  assert.equal((await chamar('POST', '/api/sessao/grill/responder', { texto: 'Equipe interna' })).status, 200);
+  assert.match(readFileSync(join(raiz, '.harness', 'plan', 'grill.md'), 'utf8'), /Equipe interna/);
+  await chamar('POST', '/api/sessao/grill/proxima', {});
+  assert.equal((await chamar('POST', '/api/sessao/grill/pular-pergunta', {})).status, 200);
+
+  assert.equal((await chamar('POST', '/api/sessao/gerar', {})).status, 200);
+  assert.ok(existsSync(join(raiz, '.harness', 'plan', 'spec.md')));
+  assert.equal((await chamar('POST', '/api/sessao/revisar', {})).status, 200);
+  assert.ok(existsSync(join(raiz, '.harness', 'plan', 'revisao.json')));
+
+  for (const corpo of [{}, { confirmar: 'true' }, { confirmar: 1 }]) {
+    const r = await chamar('POST', '/api/sessao/aprovar', corpo);
+    assert.equal(r.status, 400, JSON.stringify(corpo));
+    assert.equal(r.json.codigo, 'confirmacao_necessaria');
+  }
+  assert.equal((await chamar('GET', '/api/harness')).json.aprovacao.estado, 'ausente');
+  const ok = await chamar('POST', '/api/sessao/aprovar', { confirmar: true });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.aprovacao.estado, 'valida');
+
+  const q = await chamar('POST', '/api/sessao/quebrar', {});
+  assert.equal(q.status, 200);
+  assert.deepEqual(q.json.criadas, ['T-001', 'T-002']);
+  assert.equal((await chamar('GET', '/api/harness/tarefas')).json.tarefas.length, 2);
+});
+
+test('T056: pular etapa vira rascunho e não aprova; etapa inválida é 400', async (t) => {
+  const { chamar } = await subirSessao(t, { roteiro: [] });
+  await chamar('POST', '/api/harness/inicializar', { confirmar: true });
+  const r = await chamar('POST', '/api/sessao/pular', { etapa: 'grill' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.aprovacao.estado, 'rascunho');
+  assert.equal((await chamar('POST', '/api/sessao/pular', { etapa: 'xyz' })).status, 400);
+});
+
+test('T056: a revisão roda em sessão nova, sem o session_id do chat, e não polui o chat', async (t) => {
+  const { chamar, chamadas, estadoLocal } = await subirSessao(t, { roteiro: ['ok', 'revisao_ok', 'resume_json_schema'] });
+  await chamar('POST', '/api/harness/inicializar', { confirmar: true });
+  await chamar('POST', '/api/harness/plano/spec', { texto: '# spec' });
+  await chamar('POST', '/api/harness/plano/plano', { texto: '# plano' });
+  await chamar('POST', '/api/sessao/enviar', { mensagem: 'chat' });
+  const idChat = (await estadoLocal.carregar('local/proj-056', 'sessao.json')).session_id;
+  assert.ok(idChat);
+  const rev = await chamar('POST', '/api/sessao/revisar', {});
+  assert.equal(rev.status, 200);
+  assert.equal(chamadas[1].sessionId, undefined, 'a revisão não leva o sessionId do chat');
+  assert.doesNotMatch(JSON.stringify(chamadas[1]), new RegExp(idChat));
+  assert.equal((await estadoLocal.carregar('local/proj-056', 'sessao.json')).session_id, idChat);
+  await chamar('POST', '/api/sessao/enviar', { mensagem: 'depois' });
+  assert.equal(chamadas[2].sessionId, idChat, 'o chat segue na sessão dele');
+  assert.equal((await chamar('GET', '/api/sessao')).json.chat.length, 4);
+});
+
+test('T056: a pergunta pendente do grill sobrevive ao reinício do servidor', async (t) => {
+  const a = await subirSessao(t, { roteiro: ['grill_pergunta1'] });
+  await a.chamar('POST', '/api/harness/inicializar', { confirmar: true });
+  const p = await a.chamar('POST', '/api/sessao/grill/proxima', {});
+  assert.equal(p.status, 200);
+  await a.parar();
+  const b = await subirSessao(t, { roteiro: ['grill_pergunta2'], home: a.home, raiz: a.raiz });
+  const g = await b.chamar('GET', '/api/sessao');
+  assert.equal(g.json.grill.pendente, p.json.pergunta);
+  const dup = await b.chamar('POST', '/api/sessao/grill/proxima', {});
+  assert.equal(dup.status, 400, 'a pendente reidratada ainda bloqueia a próxima');
+  assert.equal((await b.chamar('POST', '/api/sessao/grill/responder', { texto: 'depois do reinício' })).status, 200);
+  const md = readFileSync(join(b.raiz, '.harness', 'plan', 'grill.md'), 'utf8');
+  assert.match(md, /depois do reinício/);
+  assert.match(md, new RegExp(p.json.pergunta.slice(0, 15)));
+  const prox = await b.chamar('POST', '/api/sessao/grill/proxima', {});
+  assert.equal(prox.status, 200);
+  assert.match(readFileSync(join(b.raiz, '.harness', 'plan', 'grill.md'), 'utf8'), /depois do reinício/, 'o histórico anterior não é perdido');
+});
+
+test('T056: erro do motor vira status coerente sem vazar mensagem; erro desconhecido é 500 genérico', async (t) => {
+  const casos = [
+    ['cota_esgotada', 429, false], ['autenticacao', 403, false], ['fora_do_esquema', 502, true],
+    ['sessao_inexistente', 409, false], ['validacao', 400, false],
+  ];
+  for (const [categoria, status, retentavel] of casos) {
+    const motor = { enviar: async () => erroMotor(categoria, 'segredo-interno /caminho/privado') };
+    const { chamar } = await subirSessao(t, { motor });
+    const r = await chamar('POST', '/api/sessao/enviar', { mensagem: 'oi' });
+    assert.equal(r.status, status, categoria);
+    assert.equal(r.json.codigo, categoria);
+    assert.equal(r.json.retentavel, retentavel);
+    if (categoria !== 'validacao') assert.doesNotMatch(r.body, /segredo-interno|privado/, categoria);
+  }
+  const quebra = { enviar: async () => { throw new Error('segredo-interno /caminho/privado'); } };
+  const { chamar } = await subirSessao(t, { motor: quebra });
+  const r = await chamar('POST', '/api/sessao/enviar', { mensagem: 'oi' });
+  assert.equal(r.status, 500);
+  assert.equal(r.json.codigo, 'interno');
+  assert.doesNotMatch(r.body, /segredo-interno|privado/);
+});
