@@ -820,3 +820,7 @@ html, body {
 .chat-msg p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tela-nota { color: var(--text-muted); font-size: 13px; margin: 6px 0; overflow-wrap: anywhere; }
 .btn-small:disabled, .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+.cartao-coluna { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+.grupo-titulo { margin: 14px 0 4px; font-size: 13px; color: var(--accent); }
+.avisos-troca { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.btn-danger { color: var(--danger); border-color: rgba(248, 81, 73, 0.5); }

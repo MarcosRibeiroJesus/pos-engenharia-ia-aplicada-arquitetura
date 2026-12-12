@@ -122,10 +122,126 @@ const HarnessTelas = (() => {
     return `Plano ainda não aprovado${sufixo}`;
   }
 
+  // ---- T084 · Tarefas e agentes (H6.c, RF-128) ----
+  const ORDEM_ESTADOS = ['em_andamento', 'em_validacao', 'pendente', 'reprovada', 'bloqueada', 'concluida', 'cancelada'];
+  const ROTULO_ESTADO = {
+    em_andamento: 'Em andamento', em_validacao: 'Em validação', pendente: 'Pendente', reprovada: 'Reprovada',
+    bloqueada: 'Bloqueada', concluida: 'Concluída', cancelada: 'Cancelada',
+  };
+  const RE_TAREFA = /^T-[0-9]{3,5}$/;
+  const par = (p) => (p?.agente ? `${p.agente}${p.modelo ? ` · ${p.modelo}` : ''}` : null);
+
+  function ultimoEventoDe(t) {
+    const h = Array.isArray(t?.historico) ? t.historico[t.historico.length - 1] : null;
+    if (!h) return 'sem eventos';
+    return `${h.de ?? 'nova'} → ${h.para} · ${h.por ?? '?'}${h.motivo ? ` · ${h.motivo}` : ''}`;
+  }
+
+  function criteriosDe(t) {
+    const total = Array.isArray(t?.criterios) ? t.criterios.length : 0;
+    const ok = (t?.validacao?.criterios ?? []).filter((c) => c.atendido === true).length;
+    return `${ok}/${total} critérios atendidos`;
+  }
+
+  function modeloTarefas(tarefas) {
+    const lista = Array.isArray(tarefas) ? tarefas : [];
+    const grupos = ORDEM_ESTADOS
+      .map((estadoT) => ({
+        estado: estadoT,
+        rotulo: ROTULO_ESTADO[estadoT],
+        itens: lista.filter((t) => t.status === estadoT).map((t) => ({
+          id: t.id, titulo: String(t.titulo ?? ''), status: t.status,
+          responsavel: par(t.responsavel) ?? 'sem responsável',
+          criterios: criteriosDe(t), ultimoEvento: ultimoEventoDe(t),
+        })),
+      }))
+      .filter((g) => g.itens.length);
+    return { ...estadoDaTela({ itens: lista }), grupos };
+  }
+
+  const LIMITE_AVISOS = 20;
+  const estadoInicialAoVivo = (tarefas) => ({
+    tarefas: Array.isArray(tarefas) ? tarefas : [], avisos: [], ultimoPorTarefa: {}, situacaoPorTarefa: {}, trocaPorTarefa: {}, ultimoId: 0, recarregar: false,
+  });
+
+  function textoTroca(d) {
+    const de = par(d.anterior) ?? '?';
+    const motivo = d.motivo ? ` (${d.motivo})` : '';
+    return d.proximo ? `${d.tarefa}: troca de ${de} para ${par(d.proximo)}${motivo}` : `${d.tarefa}: parada de ${de}${motivo}`;
+  }
+
+  /** Reducer dos eventos de /ws/eventos: puro, não muda o estado recebido e ignora id já visto. */
+  function aplicarEvento(estadoAtual, ev) {
+    if (!ev || typeof ev !== 'object' || !['tarefa', 'agente', 'troca'].includes(ev.tipo)) return estadoAtual;
+    if (!Number.isFinite(ev.id) || ev.id <= estadoAtual.ultimoId) return estadoAtual;
+    const d = ev.dados ?? {};
+    const prox = { ...estadoAtual, ultimoId: ev.id, recarregar: false };
+    const existe = estadoAtual.tarefas.some((t) => t.id === d.tarefa);
+    if (!existe) prox.recarregar = true;
+    if (ev.tipo === 'tarefa' && existe) {
+      prox.tarefas = estadoAtual.tarefas.map((t) => (t.id === d.tarefa ? { ...t, status: d.status ?? t.status } : t));
+      prox.ultimoPorTarefa = { ...estadoAtual.ultimoPorTarefa, [d.tarefa]: `${d.status ?? '?'}${d.agente ? ` · ${d.agente}` : ''} · ${ev.em}` };
+    } else if (ev.tipo === 'agente' && d.tarefa) {
+      prox.situacaoPorTarefa = { ...estadoAtual.situacaoPorTarefa, [d.tarefa]: d.situacao ?? '?' };
+      prox.ultimoPorTarefa = { ...estadoAtual.ultimoPorTarefa, [d.tarefa]: `${d.situacao ?? '?'} · ${ev.em}` };
+    } else if (ev.tipo === 'troca' && d.tarefa) {
+      if (existe && d.proximo) {
+        prox.tarefas = estadoAtual.tarefas.map((t) => (t.id === d.tarefa ? { ...t, responsavel: { agente: d.proximo.agente, modelo: d.proximo.modelo } } : t));
+      }
+      prox.avisos = [{ id: ev.id, em: ev.em, texto: textoTroca(d) }, ...estadoAtual.avisos].slice(0, LIMITE_AVISOS);
+      prox.trocaPorTarefa = { ...estadoAtual.trocaPorTarefa, [d.tarefa]: d };
+    }
+    return prox;
+  }
+
+  /** Handoff da tarefa ativa: a última passagem registrada nos eventos de troca daquela tarefa. */
+  function passagemDaTarefa(estadoAoVivo, id) {
+    const d = estadoAoVivo.trocaPorTarefa[id];
+    if (!d) return null;
+    return `${par(d.anterior) ?? '?'} → ${par(d.proximo) ?? 'parada'}${d.motivo ? ` · ${d.motivo}` : ''}${d.resultado ? ` · ${d.resultado}` : ''}`;
+  }
+
+  const ACOES_POR_ESTADO = { pendente: ['delegar', 'iniciar'], reprovada: ['delegar', 'iniciar'], em_andamento: ['parar', 'redirecionar'], em_validacao: ['concluir'], concluida: ['integrar'] };
+  const acoesDaTarefa = (t) => [...(ACOES_POR_ESTADO[t?.status] ?? [])];
+
+  function requisicaoTarefa(acao, id, args = {}) {
+    if (!RE_TAREFA.test(String(id))) return null;
+    if (!['delegar', 'iniciar', 'parar', 'redirecionar', 'concluir', 'integrar'].includes(acao)) return null;
+    const rota = `/api/tarefas/${id}/${acao}`;
+    if (acao === 'delegar') return args.agente && args.modelo ? { rota, corpo: { agente: args.agente, modelo: args.modelo } } : null;
+    if (acao === 'redirecionar') return args.agente && args.modelo ? { rota, corpo: { para: { agente: args.agente, modelo: args.modelo } } } : null;
+    return { rota, corpo: {} };
+  }
+
+  function modeloAgentes(resp) {
+    const lista = Array.isArray(resp?.agentes) ? resp.agentes : [];
+    const itens = lista.map((a) => ({ agente: a.agente, modelo: a.modelo ?? null, ordem: a.ordem, rotulo: `${a.ordem}. ${par(a) ?? a.agente}` }));
+    return { ...estadoDaTela({ itens }), itens, emExecucao: resp?.emExecucao ?? null, perfilAmplo: resp?.perfilAmplo?.habilitado === true };
+  }
+
+  function corpoOrdemAgentes(agentes, indice, delta) {
+    const lista = (Array.isArray(agentes) ? agentes : []).map((a) => a.agente);
+    const alvo = indice + delta;
+    if (!Number.isInteger(indice) || indice < 0 || indice >= lista.length || alvo < 0 || alvo >= lista.length || Math.abs(delta) !== 1) return null;
+    [lista[indice], lista[alvo]] = [lista[alvo], lista[indice]];
+    return { agentes: lista };
+  }
+
+  function corpoPerfilAmplo(acao, confirmou) {
+    if (acao === 'habilitar') return confirmou === true ? { acao, confirmar: true } : null;
+    return acao === 'desabilitar' ? { acao } : null;
+  }
+
+  function urlEventos(loc, token) {
+    return `${loc.protocol === 'https:' ? 'wss:' : 'ws:'}//${loc.host}/ws/eventos?token=${encodeURIComponent(token)}`;
+  }
+
   return Object.freeze({
     TELAS, hashDaTela, telaDoHash, estadoDaTela,
     modeloProjetos, corpoAtivarGithub, corpoAtivarLocal, corpoProjetoNovo,
     modeloSessao, indicadorPrincipal, ACOES_SESSAO, requisicaoSessao, resumoQuebra, resumoRevisao, textoAprovacao,
+    modeloTarefas, estadoInicialAoVivo, aplicarEvento, passagemDaTarefa, acoesDaTarefa, requisicaoTarefa,
+    modeloAgentes, corpoOrdemAgentes, corpoPerfilAmplo, urlEventos,
   });
 })();
 /* @puro:fim */
@@ -1376,6 +1492,167 @@ const HarnessTelas = (() => {
   }
 
   renderizadores.set('sessao', carregarSessao);
+
+  // ---- T084 · Tarefas e agentes (eventos ao vivo em /ws/eventos, RF-128) ----
+  const tarefasUi = { ao_vivo: T.estadoInicialAoVivo([]), agentes: null, carregando: false, erro: null, ultimo: '', canal: 'desligado', socket: null, timerReconexao: null };
+
+  async function carregarTarefas() {
+    tarefasUi.carregando = true;
+    tarefasUi.erro = null;
+    desenharTarefas();
+    try {
+      const [lista, exec] = await Promise.all([api('/api/harness/tarefas'), api('/api/execucao')]);
+      tarefasUi.ao_vivo = { ...T.estadoInicialAoVivo(lista.tarefas), avisos: tarefasUi.ao_vivo.avisos, ultimoId: tarefasUi.ao_vivo.ultimoId };
+      tarefasUi.agentes = exec;
+    } catch (e) {
+      tarefasUi.erro = e.message;
+    }
+    tarefasUi.carregando = false;
+    desenharTarefas();
+    abrirCanalEventos();
+  }
+
+  function abrirCanalEventos() {
+    if (tarefasUi.socket || !estado.token) return;
+    let ws;
+    try { ws = new WebSocket(T.urlEventos(window.location, estado.token)); } catch { return; }
+    tarefasUi.socket = ws;
+    ws.addEventListener('open', () => { tarefasUi.canal = 'ao vivo'; atualizarCanal(); });
+    ws.addEventListener('message', (m) => {
+      let ev;
+      try { ev = JSON.parse(m.data); } catch { return; }
+      const antes = tarefasUi.ao_vivo;
+      tarefasUi.ao_vivo = T.aplicarEvento(antes, ev);
+      if (tarefasUi.ao_vivo === antes) return;
+      if (tarefasUi.ao_vivo.recarregar && estado.telaAtual === 'tarefas') carregarTarefas();
+      else if (estado.telaAtual === 'tarefas') desenharTarefas();
+    });
+    ws.addEventListener('close', () => {
+      tarefasUi.socket = null;
+      tarefasUi.canal = 'reconectando…';
+      atualizarCanal();
+      clearTimeout(tarefasUi.timerReconexao);
+      tarefasUi.timerReconexao = setTimeout(abrirCanalEventos, 3000);
+    });
+  }
+
+  function atualizarCanal() {
+    const pill = document.getElementById('tarefas-canal');
+    if (pill) pill.textContent = tarefasUi.canal;
+  }
+
+  async function executarAcaoTarefa(acao, id, args) {
+    const req = T.requisicaoTarefa(acao, id, args);
+    if (!req) return avisar('Dados incompletos para esta ação.');
+    try {
+      await api(req.rota, { method: 'POST', body: JSON.stringify(req.corpo) });
+      tarefasUi.ultimo = `${id}: ${acao} feito.`;
+    } catch (e) {
+      tarefasUi.ultimo = `${id}: ${acao} falhou: ${e.message}`;
+    }
+    await carregarTarefas();
+  }
+
+  async function postarExecucao(rota, corpo, ok) {
+    try {
+      await api(rota, { method: 'POST', body: JSON.stringify(corpo) });
+      tarefasUi.ultimo = ok;
+    } catch (e) {
+      tarefasUi.ultimo = `Falhou: ${e.message}`;
+    }
+    await carregarTarefas();
+  }
+
+  function desenharTarefas() {
+    const raiz = limpar(painelTela('tarefas'));
+    raiz.append(h('h2', {}, 'Tarefas e agentes'));
+    raiz.append(h('div', { class: 'tela-barra' },
+      h('span', { class: 'pill', id: 'tarefas-canal', title: 'Canal de eventos ao vivo' }, tarefasUi.canal),
+      h('button', { class: 'btn-small', type: 'button', onclick: () => carregarTarefas() }, 'Atualizar')));
+
+    const avisos = h('ul', { class: 'avisos-troca', id: 'tarefas-avisos', 'aria-live': 'polite' });
+    for (const a of tarefasUi.ao_vivo.avisos) avisos.append(h('li', {}, h('span', { class: 'pill pill-muted' }, a.em), ' ', a.texto));
+    raiz.append(h('h3', {}, 'Avisos de troca'), avisos);
+    if (!tarefasUi.ao_vivo.avisos.length) avisos.append(h('li', { class: 'tela-nota' }, 'Nenhuma troca nesta sessão.'));
+
+    const agentes = T.modeloAgentes(tarefasUi.agentes);
+    desenharAgentes(raiz, agentes);
+
+    raiz.append(h('h3', {}, 'Tarefas'));
+    const area = h('div', { class: 'tela-lista', id: 'tarefas-lista' });
+    raiz.append(area);
+    const modelo = tarefasUi.carregando
+      ? { ...T.estadoDaTela({ carregando: true }), grupos: [] }
+      : tarefasUi.erro ? { ...T.estadoDaTela({ erro: tarefasUi.erro }), grupos: [] } : T.modeloTarefas(tarefasUi.ao_vivo.tarefas);
+    if (desenharEstado(area, modelo, 'Nenhuma tarefa ainda. Use "Quebrar em tarefas" na Sessão principal.')) {
+      for (const g of modelo.grupos) {
+        area.append(h('h4', { class: 'grupo-titulo' }, `${g.rotulo} (${g.itens.length})`));
+        for (const t of g.itens) area.append(cartaoTarefa(t, agentes));
+      }
+    }
+    raiz.append(h('p', { class: 'tela-nota', id: 'tarefas-ultimo', role: 'status' }, tarefasUi.ultimo));
+  }
+
+  function desenharAgentes(raiz, agentes) {
+    raiz.append(h('h3', {}, 'Agentes (ordem de fallback)'));
+    const bloco = h('div', { class: 'tela-lista', id: 'agentes-lista' });
+    raiz.append(bloco);
+    if (!desenharEstado(bloco, agentes.fase === 'vazio' && tarefasUi.carregando ? T.estadoDaTela({ carregando: true }) : agentes, 'Nenhum agente escolhido para este projeto.')) return;
+    agentes.itens.forEach((a, i) => {
+      bloco.append(h('div', { class: 'cartao' },
+        h('div', { class: 'cartao-corpo' }, h('strong', {}, a.rotulo)),
+        h('div', { class: 'tela-barra' },
+          h('button', { class: 'btn-small', type: 'button', 'aria-label': `Subir ${a.agente}`, disabled: i === 0, onclick: () => postarExecucao('/api/execucao/agentes', T.corpoOrdemAgentes(tarefasUi.agentes.agentes, i, -1), 'Ordem atualizada.') }, '↑'),
+          h('button', { class: 'btn-small', type: 'button', 'aria-label': `Descer ${a.agente}`, disabled: i === agentes.itens.length - 1, onclick: () => postarExecucao('/api/execucao/agentes', T.corpoOrdemAgentes(tarefasUi.agentes.agentes, i, 1), 'Ordem atualizada.') }, '↓'))));
+    });
+    bloco.append(h('p', { class: 'tela-nota' }, agentes.emExecucao ? `Em execução: ${agentes.emExecucao}` : 'Nenhum agente em execução.'));
+
+    const aviso = tarefasUi.agentes?.perfilAmplo?.aviso;
+    const conf = h('input', { type: 'checkbox', id: 'perfil-amplo-confirma' });
+    bloco.append(h('div', { class: 'cartao cartao-coluna', id: 'perfil-amplo' },
+      h('strong', {}, `Perfil amplo: ${agentes.perfilAmplo ? 'habilitado' : 'desabilitado'}`),
+      aviso ? h('p', { class: 'tela-nota' }, aviso.titulo) : null,
+      aviso ? h('p', { class: 'tela-nota' }, aviso.sandbox) : null,
+      aviso ? h('ul', {}, (aviso.vetores ?? []).map((v) => h('li', { class: 'tela-nota' }, v))) : null,
+      aviso ? h('p', { class: 'tela-nota' }, aviso.efeito) : null,
+      agentes.perfilAmplo
+        ? h('button', { class: 'btn-small', type: 'button', onclick: () => postarExecucao('/api/execucao/perfil-amplo', T.corpoPerfilAmplo('desabilitar', false), 'Perfil amplo desabilitado.') }, 'Desabilitar')
+        : h('div', { class: 'tela-barra' },
+          h('label', { class: 'check-row' }, conf, h('span', {}, 'Li o aviso e quero habilitar')),
+          h('button', {
+            class: 'btn-small btn-danger', type: 'button', onclick: () => {
+              const corpo = T.corpoPerfilAmplo('habilitar', conf.checked === true);
+              if (!corpo) return avisar('Marque a confirmação depois de ler o aviso.');
+              postarExecucao('/api/execucao/perfil-amplo', corpo, 'Perfil amplo habilitado.');
+            },
+          }, 'Habilitar'))));
+  }
+
+  function cartaoTarefa(t, agentes) {
+    const bruta = tarefasUi.ao_vivo.tarefas.find((x) => x.id === t.id);
+    const seletor = h('select', { 'aria-label': `Agente para ${t.id}` }, agentes.itens.map((a) => h('option', { value: a.agente }, a.rotulo.replace(/^\d+\. /, ''))));
+    const escolhido = () => agentes.itens.find((a) => a.agente === seletor.value);
+    const rotulos = { delegar: 'Delegar', iniciar: 'Iniciar', parar: 'Parar', redirecionar: 'Redirecionar', concluir: 'Concluir (validar)', integrar: 'Repetir integração' };
+    const precisaAgente = (a) => a === 'delegar' || a === 'redirecionar';
+    const acoes = T.acoesDaTarefa(bruta);
+    const passagem = t.status === 'em_andamento' ? T.passagemDaTarefa(tarefasUi.ao_vivo, t.id) : null;
+    return h('div', { class: 'cartao cartao-coluna', 'data-tarefa': t.id },
+      h('div', { class: 'cartao-corpo' },
+        h('strong', {}, t.id), h('span', {}, t.titulo),
+        h('span', { class: 'pill pill-muted' }, t.responsavel),
+        h('span', { class: 'pill pill-muted' }, t.criterios),
+        tarefasUi.ao_vivo.situacaoPorTarefa[t.id] ? h('span', { class: 'pill pill-ativo' }, `agente: ${tarefasUi.ao_vivo.situacaoPorTarefa[t.id]}`) : null),
+      h('p', { class: 'tela-nota' }, `Último evento: ${tarefasUi.ao_vivo.ultimoPorTarefa[t.id] ?? t.ultimoEvento}`),
+      passagem ? h('p', { class: 'tela-nota' }, `Handoff (última passagem): ${passagem}`) : null,
+      acoes.length ? h('div', { class: 'tela-barra' },
+        acoes.some(precisaAgente) && agentes.itens.length ? seletor : null,
+        acoes.map((a) => h('button', {
+          class: 'btn-small', type: 'button',
+          onclick: () => executarAcaoTarefa(a, t.id, precisaAgente(a) ? { agente: escolhido()?.agente, modelo: escolhido()?.modelo } : {}),
+        }, rotulos[a]))) : null);
+  }
+
+  renderizadores.set('tarefas', carregarTarefas);
 
   // Inicialização
   async function iniciar() {

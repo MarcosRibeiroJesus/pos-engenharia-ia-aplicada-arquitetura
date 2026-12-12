@@ -240,7 +240,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/app.test.js`: estados vazio, carregando e erro; ação de aprovar só dispara a rota explícita.
   - **Aceite:** teste verde.
   - **Depende de:** T056, T081.
-- [ ] T084 [P] [desenvolvedor-site] Tela Tarefas e agentes (tarefas por estado, responsável, critérios, último evento, handoff da tarefa ativa, avisos de troca ao vivo) · RF-127, RF-128, H6.c
+- [x] T084 [P] [desenvolvedor-site] Tela Tarefas e agentes (tarefas por estado, responsável, critérios, último evento, handoff da tarefa ativa, avisos de troca ao vivo) · RF-127, RF-128, H6.c
   - **Teste vermelho:** `AT/app.test.js`: estados vazio, carregando e erro; evento de troca recebido atualiza a lista sem recarregar.
   - **Aceite:** teste verde.
   - **Depende de:** T068, T080.

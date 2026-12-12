@@ -128,3 +128,121 @@ describe('T083 tela Sessão principal (H6.b, RF-127)', () => {
     assert.equal(T.textoAprovacao({ estado: 'rascunho', etapasPuladas: [{ etapa: 'grill' }] }), 'Plano ainda não aprovado (puladas: grill)');
   });
 });
+
+describe('T084 tela Tarefas e agentes (H6.c, RF-127, RF-128)', () => {
+  const tarefas = [
+    { id: 'T-001', titulo: 'Primeira', status: 'em_andamento', responsavel: { agente: 'claude', modelo: 'sonnet' },
+      criterios: [{ id: 'c1' }, { id: 'c2' }], historico: [{ de: 'pendente', para: 'em_andamento', por: 'harness', data: '2026-12-12T10:00:00Z', motivo: 'iniciada' }] },
+    { id: 'T-002', titulo: 'Segunda', status: 'pendente', responsavel: null, criterios: [], historico: [{ de: null, para: 'pendente', por: 'harness', data: '2026-12-12T09:00:00Z', motivo: 'criada' }] },
+    { id: 'T-003', titulo: 'Terceira', status: 'concluida', responsavel: { agente: 'codex', modelo: 'gpt' }, criterios: [{ id: 'c1' }], validacao: { criterios: [{ id: 'c1', atendido: true, evidencia: 'ok' }] }, historico: [] },
+  ];
+
+  test('agrupa por estado na ordem de trabalho, sem grupos vazios; mostra responsável, critérios e último evento', () => {
+    const m = T.modeloTarefas(tarefas);
+    assert.equal(m.fase, 'pronto');
+    assert.deepEqual(m.grupos.map((g) => g.estado), ['em_andamento', 'pendente', 'concluida']);
+    const t1 = m.grupos[0].itens[0];
+    assert.equal(t1.responsavel, 'claude · sonnet');
+    assert.equal(t1.criterios, '0/2 critérios atendidos');
+    assert.match(t1.ultimoEvento, /pendente → em_andamento · harness · iniciada/);
+    assert.equal(m.grupos[1].itens[0].responsavel, 'sem responsável');
+    assert.equal(m.grupos[2].itens[0].criterios, '1/1 critérios atendidos');
+    assert.equal(m.grupos[2].itens[0].ultimoEvento, 'sem eventos');
+  });
+
+  test('estados vazio, carregando e erro', () => {
+    assert.equal(T.modeloTarefas([]).fase, 'vazio');
+    assert.equal(T.modeloTarefas(null).fase, 'vazio');
+    assert.equal(T.estadoDaTela({ carregando: true }).fase, 'carregando');
+    assert.equal(T.estadoDaTela({ erro: 'HTTP 500' }).fase, 'erro');
+  });
+
+  test('evento de troca recebido atualiza responsável e avisos sem recarregar (RF-128)', () => {
+    let s = T.estadoInicialAoVivo(tarefas);
+    s = T.aplicarEvento(s, { id: 1, tipo: 'troca', em: '2026-12-12T11:00:00Z',
+      dados: { tarefa: 'T-001', anterior: { agente: 'claude', modelo: 'sonnet' }, proximo: { agente: 'codex', modelo: 'gpt' }, motivo: 'cota', resultado: 'trocado', trocaId: 'x1' } });
+    assert.equal(s.tarefas.find((t) => t.id === 'T-001').responsavel.agente, 'codex');
+    assert.equal(s.avisos.length, 1);
+    assert.equal(s.avisos[0].texto, 'T-001: troca de claude · sonnet para codex · gpt (cota)');
+    assert.equal(T.modeloTarefas(s.tarefas).grupos[0].itens[0].responsavel, 'codex · gpt');
+    assert.equal(tarefas[0].responsavel.agente, 'claude', 'o reducer não muda a entrada');
+  });
+
+  test('troca sem próximo vira aviso de parada; evento de tarefa muda o estado; evento repetido é ignorado', () => {
+    let s = T.estadoInicialAoVivo(tarefas);
+    s = T.aplicarEvento(s, { id: 5, tipo: 'troca', em: 'e', dados: { tarefa: 'T-001', anterior: { agente: 'claude', modelo: 'sonnet' }, proximo: null, motivo: 'cota', resultado: 'parado' } });
+    assert.equal(s.avisos[0].texto, 'T-001: parada de claude · sonnet (cota)');
+    s = T.aplicarEvento(s, { id: 6, tipo: 'tarefa', em: 'e2', dados: { tarefa: 'T-002', status: 'em_andamento', agente: 'claude' } });
+    assert.equal(s.tarefas.find((t) => t.id === 'T-002').status, 'em_andamento');
+    assert.match(s.ultimoPorTarefa['T-002'], /em_andamento/);
+    const repetido = T.aplicarEvento(s, { id: 6, tipo: 'tarefa', em: 'e3', dados: { tarefa: 'T-002', status: 'concluida' } });
+    assert.equal(repetido, s);
+    const antigo = T.aplicarEvento(s, { id: 2, tipo: 'tarefa', em: 'e3', dados: { tarefa: 'T-002', status: 'concluida' } });
+    assert.equal(antigo, s);
+  });
+
+  test('evento de agente guarda a situação; tarefa desconhecida pede recarga; tipo desconhecido é ignorado', () => {
+    let s = T.estadoInicialAoVivo(tarefas);
+    s = T.aplicarEvento(s, { id: 1, tipo: 'agente', em: 'e', dados: { tarefa: 'T-001', situacao: 'iniciado', agente: 'claude' } });
+    assert.equal(s.situacaoPorTarefa['T-001'], 'iniciado');
+    const novo = T.aplicarEvento(s, { id: 2, tipo: 'tarefa', em: 'e', dados: { tarefa: 'T-099', status: 'pendente' } });
+    assert.equal(novo.recarregar, true);
+    const ignorado = T.aplicarEvento(s, { id: 3, tipo: 'qualquer', em: 'e', dados: {} });
+    assert.equal(ignorado.tarefas, s.tarefas);
+    assert.equal(T.aplicarEvento(s, null), s);
+  });
+
+  test('avisos guardam só os últimos 20', () => {
+    let s = T.estadoInicialAoVivo(tarefas);
+    for (let i = 1; i <= 25; i += 1) {
+      s = T.aplicarEvento(s, { id: i, tipo: 'troca', em: 'e', dados: { tarefa: 'T-001', anterior: { agente: 'a', modelo: 'm' }, proximo: { agente: 'b', modelo: 'm' }, motivo: 'cota' } });
+    }
+    assert.equal(s.avisos.length, 20);
+  });
+
+  test('handoff da tarefa ativa: a última troca daquela tarefa', () => {
+    let s = T.estadoInicialAoVivo(tarefas);
+    assert.equal(T.passagemDaTarefa(s, 'T-001'), null);
+    s = T.aplicarEvento(s, { id: 1, tipo: 'troca', em: 'e', dados: { tarefa: 'T-001', anterior: { agente: 'claude', modelo: 'sonnet' }, proximo: { agente: 'codex', modelo: 'gpt' }, motivo: 'cota', resultado: 'trocado' } });
+    assert.match(T.passagemDaTarefa(s, 'T-001'), /claude · sonnet → codex · gpt/);
+  });
+
+  test('ações da tarefa: cada uma só nos estados que a rota aceita, com corpo validado', () => {
+    assert.deepEqual(T.acoesDaTarefa({ status: 'pendente' }), ['delegar', 'iniciar']);
+    assert.deepEqual(T.acoesDaTarefa({ status: 'reprovada' }), ['delegar', 'iniciar']);
+    assert.deepEqual(T.acoesDaTarefa({ status: 'em_andamento' }), ['parar', 'redirecionar']);
+    assert.deepEqual(T.acoesDaTarefa({ status: 'em_validacao' }), ['concluir']);
+    assert.deepEqual(T.acoesDaTarefa({ status: 'concluida' }), ['integrar']);
+    assert.deepEqual(T.acoesDaTarefa({ status: 'cancelada' }), []);
+    assert.deepEqual(T.requisicaoTarefa('delegar', 'T-001', { agente: 'claude', modelo: 'sonnet' }), { rota: '/api/tarefas/T-001/delegar', corpo: { agente: 'claude', modelo: 'sonnet' } });
+    assert.equal(T.requisicaoTarefa('delegar', 'T-001', { agente: 'claude' }), null);
+    assert.deepEqual(T.requisicaoTarefa('redirecionar', 'T-001', { agente: 'codex', modelo: 'gpt' }), { rota: '/api/tarefas/T-001/redirecionar', corpo: { para: { agente: 'codex', modelo: 'gpt' } } });
+    assert.deepEqual(T.requisicaoTarefa('iniciar', 'T-001'), { rota: '/api/tarefas/T-001/iniciar', corpo: {} });
+    assert.deepEqual(T.requisicaoTarefa('integrar', 'T-010'), { rota: '/api/tarefas/T-010/integrar', corpo: {} });
+    assert.equal(T.requisicaoTarefa('iniciar', '../x'), null);
+    assert.equal(T.requisicaoTarefa('iniciar', 'T-1'), null);
+    assert.equal(T.requisicaoTarefa('merge', 'T-001'), null);
+  });
+
+  test('agentes: ordem de fallback editável e perfil amplo só com confirmação', () => {
+    const resp = { agentes: [{ agente: 'claude', ordem: 1, modelo: 'sonnet' }, { agente: 'codex', ordem: 2, modelo: 'gpt' }], emExecucao: 'T-001', perfilAmplo: { habilitado: false } };
+    const m = T.modeloAgentes(resp);
+    assert.deepEqual(m.itens.map((a) => a.rotulo), ['1. claude · sonnet', '2. codex · gpt']);
+    assert.equal(m.emExecucao, 'T-001');
+    assert.equal(m.perfilAmplo, false);
+    assert.equal(T.modeloAgentes({ agentes: [] }).fase, 'vazio');
+    assert.deepEqual(T.corpoOrdemAgentes(resp.agentes, 1, -1), { agentes: ['codex', 'claude'] });
+    assert.equal(T.corpoOrdemAgentes(resp.agentes, 0, -1), null);
+    assert.equal(T.corpoOrdemAgentes(resp.agentes, 1, 1), null);
+    assert.deepEqual(T.corpoPerfilAmplo('habilitar', true), { acao: 'habilitar', confirmar: true });
+    assert.equal(T.corpoPerfilAmplo('habilitar', false), null);
+    assert.equal(T.corpoPerfilAmplo('habilitar', 'true'), null);
+    assert.deepEqual(T.corpoPerfilAmplo('desabilitar', false), { acao: 'desabilitar' });
+    assert.equal(T.corpoPerfilAmplo('outra', true), null);
+  });
+
+  test('endereço do canal ao vivo leva o token codificado e o esquema ws/wss', () => {
+    assert.equal(T.urlEventos({ protocol: 'http:', host: '127.0.0.1:4310' }, 'a b'), 'ws://127.0.0.1:4310/ws/eventos?token=a%20b');
+    assert.equal(T.urlEventos({ protocol: 'https:', host: 'x' }, 't'), 'wss://x/ws/eventos?token=t');
+  });
+});
