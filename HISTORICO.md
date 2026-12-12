@@ -6,6 +6,10 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-12 · D-092 · sdd-harness v0.9: push e PR automáticos depois de `concluida` · fonte: Marcos
+Resposta por múltipla escolha no chat ao achado A-06 da análise (gatilho do push e do PR da D-090): **automático**, sem confirmação na interface; o merge continua só do usuário. Falha de push ou de PR não desfaz `concluida`: vira evento `integracao` retentável, com aviso. Boa prática: humano no ciclo antes de ação externa, exceto quando um gate programático já garante a qualidade (aqui, testes verdes e validação do principal); evita travar o fluxo pedindo confirmação para tudo. No mesmo turno, o Marcos aprovou a rodada de correção 1 de 2 da análise REPROVADA (achados A-01 a A-11).
+**Aplicado em:** `specs/00-sdd-harness-multiagente/spec.md` (RF-130, tabela de decisões, Fora de escopo), `tasks.md` (T074, cobertura) e `matriz.md`, commit `7f29895`; `harness/estado.json` (`decisoes` até D-092, commit `2ad0b76`), branch `harness/sdd-harness-multiagente`; `DECISOES.md` (delta).
+
 ### 2026-12-11 · D-089 a D-091 e aprovação do plano · sdd-harness v0.9: permissão restrita, PR depois de concluída, sem transcrição versionada · fonte: Marcos
 Respostas por múltipla escolha no chat às perguntas MA-P7, MA-P8 e MA-P3 do plano e aprovação do plano:
 - **D-089 (MA-P7, permissão dos agentes sem interface):** por padrão, perfil restrito (escrita só no worktree da tarefa, shell só para git e para os testes permitidos); o perfil amplo é ligado por projeto, numa ação explícita e auditada. Boa prática: menor privilégio para agente autônomo; evita um texto malicioso no repositório levar o agente a rodar qualquer comando.
