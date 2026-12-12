@@ -33,7 +33,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/agentes.test.js` (caso novo): o catálogo lista `codex` com `executavel`, formas de conexão por login e sem campo de chave de API; os três agentes antigos continuam iguais.
   - **Aceite:** teste verde e suíte de `agentes.test.js` anterior intacta.
   - **Depende de:** T001.
-- [ ] T013 [P] [engenheiro-seguranca] `resolverExecutavel()` em `A/perfis.js`: no Windows prefere `.exe` e, para shim `.cmd` do npm, resolve para `node <entrada.js>`; nunca `shell: true` · RNF-103, RNF-105
+- [x] T013 [P] [engenheiro-seguranca] `resolverExecutavel()` em `A/perfis.js`: no Windows prefere `.exe` e, para shim `.cmd` do npm, resolve para `node <entrada.js>`; nunca `shell: true` · RNF-103, RNF-105
   - **Teste vermelho:** `AT/perfis.test.js` (casos novos): shim `.cmd` falso resolve para `node` + entrada; `.exe` tem preferência; nenhum argv sai com `shell: true`; executável ausente devolve erro estruturado retentável `false`.
   - **Aceite:** teste verde; uma varredura do teste reprova `shell: true` em `A/**`.
   - **Depende de:** nenhuma.

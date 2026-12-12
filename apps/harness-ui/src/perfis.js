@@ -1,4 +1,4 @@
-import { existsSync as fsExistsSync } from 'node:fs';
+import { existsSync as fsExistsSync, readFileSync as fsReadFileSync } from 'node:fs';
 import { posix, win32 } from 'node:path';
 
 export function catalogoPerfis(platform = process.platform, env = process.env) {
@@ -79,6 +79,101 @@ export function encontrarExecutavel(comando, opts = {}) {
   return null;
 }
 
+// Extensões que o Windows executa direto, sem cmd.exe.
+const EXT_NATIVAS = ['.exe', '.com'];
+
+// Linha de execução do shim gerado pelo cmd-shim do npm, por exemplo:
+//   "%_prog%"  "%dp0%\node_modules\pacote\cli.js" %*
+// Versões antigas usam %~dp0 no lugar de %dp0%.
+const RE_ENTRADA_SHIM = /"(?:%dp0%|%~dp0)\\([^"%\r\n]+\.[cm]?js)"/gi;
+
+function falha(codigo, erro, detalhes) {
+  return { ok: false, erro, codigo, retentavel: false, detalhes };
+}
+
+function resolverShimNpm(caminhoShim, opts) {
+  const existsSync = opts.existsSync ?? fsExistsSync;
+  const readFileSync = opts.readFileSync ?? fsReadFileSync;
+  let conteudo;
+  try {
+    conteudo = String(readFileSync(caminhoShim, 'utf8'));
+  } catch (e) {
+    return falha('nao_encontrado', `não foi possível ler o shim ${caminhoShim}`, [caminhoShim, e?.code || 'erro_leitura']);
+  }
+  const entradas = [...new Set([...conteudo.matchAll(RE_ENTRADA_SHIM)].map((m) => m[1]))];
+  if (entradas.length !== 1) {
+    return falha('validacao', `'${caminhoShim}' não é um shim do npm reconhecido; .cmd só roda via shell, que é proibido`, [caminhoShim, 'shim_nao_suportado']);
+  }
+  const dirShim = win32.dirname(caminhoShim);
+  const entrada = win32.resolve(dirShim, entradas[0]);
+  const relativo = win32.relative(dirShim, entrada);
+  if (!relativo || relativo.startsWith('..') || win32.isAbsolute(relativo)) {
+    return falha('validacao', `a entrada do shim ${caminhoShim} sai do diretório do shim`, [caminhoShim, 'entrada_fora_do_shim']);
+  }
+  if (!existsSync(entrada)) {
+    return falha('nao_encontrado', `entrada do shim não encontrada: ${entrada}`, [caminhoShim, entrada]);
+  }
+  return {
+    ok: true,
+    comando: opts.execPath ?? process.execPath,
+    args: [entrada],
+    shell: false,
+    origem: 'shim-npm',
+  };
+}
+
+function classificarWin32(caminho, opts) {
+  const ext = win32.extname(caminho).toLowerCase();
+  if (EXT_NATIVAS.includes(ext)) {
+    return { ok: true, comando: caminho, args: [], shell: false, origem: 'nativo' };
+  }
+  if (ext === '.cmd') return resolverShimNpm(caminho, opts);
+  return falha('validacao', `'${caminho}' exige shell para executar (extensão ${ext || 'vazia'}), o que é proibido`, [caminho, 'exige_shell']);
+}
+
+/**
+ * Resolve um comando para `{ comando, args }` executável com execFile/spawn
+ * SEM shell (RNF-103). No Windows prefere .exe/.com em todo o PATH; um shim
+ * .cmd do npm vira `node <entrada.js>`, lido do conteúdo do shim sem executá-lo.
+ * Tudo o que exigiria cmd.exe (.bat, .cmd que não é shim do npm) é recusado.
+ * Sistema de arquivos, plataforma, PATH e execPath são injetáveis (RNF-105).
+ *
+ * Sucesso: { ok: true, comando, args, shell: false, origem }
+ * Falha:   { ok: false, erro, codigo: 'nao_encontrado' | 'validacao', retentavel: false, detalhes }
+ */
+export function resolverExecutavel(comando, opts = {}) {
+  const platform = opts.platform ?? process.platform;
+  const env = opts.env ?? process.env;
+  if (!comando || typeof comando !== 'string') {
+    return falha('validacao', 'comando vazio ou inválido', [String(comando)]);
+  }
+
+  if (platform !== 'win32') {
+    const achado = encontrarExecutavel(comando, opts);
+    if (!achado) return falha('nao_encontrado', `executável '${comando}' não encontrado no PATH`, [comando]);
+    return { ok: true, comando: achado, args: [], shell: false, origem: 'nativo' };
+  }
+
+  if (/\.[a-z0-9]+$/i.test(comando)) {
+    const achado = encontrarExecutavel(comando, opts);
+    if (!achado) return falha('nao_encontrado', `executável '${comando}' não encontrado no PATH`, [comando]);
+    return classificarWin32(achado, opts);
+  }
+
+  // Ordem: nativos primeiro (em todo o PATH), depois shim .cmd, depois o resto do PATHEXT (recusado).
+  const pathext = (env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean).map((e) => e.toLowerCase());
+  const ordem = [
+    ...EXT_NATIVAS.filter((e) => pathext.includes(e)), // .exe antes de .com
+    ...(pathext.includes('.cmd') ? ['.cmd'] : []),
+    ...pathext.filter((e) => !EXT_NATIVAS.includes(e) && e !== '.cmd'),
+  ];
+  for (const ext of ordem) {
+    const achado = encontrarExecutavel(`${comando}${ext}`, opts);
+    if (achado) return classificarWin32(achado, opts);
+  }
+  return falha('nao_encontrado', `executável '${comando}' não encontrado no PATH`, [comando]);
+}
+
 export function listarPerfis(opts = {}) {
   const platform = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
@@ -86,10 +181,10 @@ export function listarPerfis(opts = {}) {
     let comandoResolvido = null;
     let args = [];
     for (const c of perfil.candidatos) {
-      const encontrado = encontrarExecutavel(c.comando, opts);
-      if (encontrado) {
-        comandoResolvido = encontrado;
-        args = c.args;
+      const r = resolverExecutavel(c.comando, opts);
+      if (r.ok) {
+        comandoResolvido = r.comando;
+        args = [...r.args, ...c.args];
         break;
       }
     }
