@@ -9,22 +9,76 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INTERFACE, validarAdaptador, CATEGORIAS } from '../src/adaptadores/base.js';
 import { criarAdaptadorClaude } from '../src/adaptadores/claude-code.js';
+import { criarAdaptadorCodex } from '../src/adaptadores/codex.js';
 import { ambienteDoFilho } from '../src/adaptadores/ambiente-filho.js';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 
+const REGEX_PROIBIDO_PERMITIDO = /push|remote|\bgh\b|git -c|--config-env|\benv\b|ssh/;
+const FLAGS_QUE_PULAM_PERMISSAO = ['--dangerously-skip-permissions', 'bypassPermissions', '--yolo', '--allow-all'];
+
+/** Valores de uma flag variádica: tokens seguintes até a próxima flag (todas as ocorrências). */
+export function valoresDe(args, flag) {
+  const saida = [];
+  args.forEach((a, i) => {
+    if (a !== flag) return;
+    for (let j = i + 1; j < args.length && !String(args[j]).startsWith('--'); j += 1) saida.push(args[j]);
+  });
+  return saida;
+}
+
+// Cada adaptador declara: fixtures por cenário, chave de API, e verificações de argv (restrito, amplo, retomada).
 const ADAPTADORES = [
   {
     id: 'claude-code',
     pastaFixtures: 'claude',
+    fixtures: { ok: 'ok', cota_esgotada: 'cota_esgotada', auth: 'auth', desconhecido: 'desconhecido' },
     criar: (deps) => criarAdaptadorClaude(deps),
-    argvObrigatorio: { restrito: ['--strict-mcp-config', '--permission-mode', 'dontAsk', '--disallowedTools'] },
     chaveApi: 'ANTHROPIC_API_KEY',
     esperado: { ok: 'ok', cota_esgotada: 'cota_esgotada', auth: 'auth', desconhecido: 'desconhecido' },
+    verificarRestrito(args, { comandosTeste = [] } = {}) {
+      for (const flag of ['--strict-mcp-config', '--permission-mode', 'dontAsk', '--disallowedTools']) assert.ok(args.includes(flag), flag);
+      const permitidas = args[args.indexOf('--allowedTools') + 1].split(',');
+      const negadas = args[args.indexOf('--disallowedTools') + 1].split(',');
+      for (const p of permitidas) {
+        assert.doesNotMatch(p, REGEX_PROIBIDO_PERMITIDO, p);
+        assert.notEqual(p, 'Bash(git:*)');
+        assert.notEqual(p, 'Bash');
+      }
+      assert.ok(permitidas.includes('Bash(git commit:*)'));
+      for (const c of comandosTeste) assert.ok(permitidas.includes(`Bash(${c}:*)`), c);
+      for (const n of ['Bash(git push:*)', 'Bash(git remote:*)', 'Bash(gh:*)']) assert.ok(negadas.includes(n), n);
+    },
+    verificarAmplo(args) {
+      assert.ok(args.includes('acceptEdits'));
+      assert.ok(!args.includes('--strict-mcp-config'));
+    },
+    sessaoDe: (args) => args[args.indexOf('--resume') + 1],
+  },
+  {
+    // Fixtures do Codex são sintéticas (CLI não instalado, T011); flags de permissão são hipótese (nao_verificado).
+    id: 'codex',
+    pastaFixtures: 'codex',
+    fixtures: { ok: 'ok', cota_esgotada: 'cota_esgotada', auth: 'auth', desconhecido: 'desconhecido' },
+    criar: (deps) => criarAdaptadorCodex(deps),
+    chaveApi: 'OPENAI_API_KEY',
+    esperado: { ok: 'ok', cota_esgotada: 'cota_esgotada', auth: 'auth', desconhecido: 'desconhecido' },
+    verificarRestrito(args, { comandosTeste = [] } = {}) {
+      assert.equal(args[0], 'exec');
+      assert.ok(args.includes('--json'));
+      assert.equal(args[args.indexOf('--sandbox') + 1], 'workspace-write');
+      assert.ok(!args.includes('danger-full-access'));
+      assert.ok(!args.includes('--full-auto'));
+      assert.ok(!args.some((x) => /^(--dangerously-bypass|--yolo)/.test(x)));
+    },
+    verificarAmplo(args) {
+      assert.equal(args[args.indexOf('--sandbox') + 1], 'danger-full-access');
+    },
+    sessaoDe: (args) => (args[0] === 'exec' && args[1] === 'resume' ? args[args.indexOf('sessao-123')] : undefined),
   },
 ];
 
-const fixture = (pasta, nome) => JSON.parse(readFileSync(join(AQUI, 'fixtures', 'cli', pasta, `${nome}.json`), 'utf8'));
+const fixture = (a, cenario) => JSON.parse(readFileSync(join(AQUI, 'fixtures', 'cli', a.pastaFixtures, `${a.fixtures[cenario]}.json`), 'utf8'));
 
 function filhoFalso() {
   const f = new EventEmitter();
@@ -49,7 +103,7 @@ function montar(a, extra = {}) {
   const envPai = {
     PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
     GH_TOKEN: 'x', GITHUB_TOKEN: 'x', GCM_X: '1', SSH_AUTH_SOCK: '/s',
-    ANTHROPIC_API_KEY: 'do-pai', ANTHROPIC_AUTH_TOKEN: 'do-pai', OPENAI_API_KEY: 'do-pai',
+    ANTHROPIC_API_KEY: 'do-pai', ANTHROPIC_AUTH_TOKEN: 'do-pai', OPENAI_API_KEY: 'do-pai', GEMINI_API_KEY: 'do-pai', GOOGLE_API_KEY: 'do-pai',
   };
   const adaptador = a.criar({
     spawn: (comando, args, opcoes) => { chamadas.push({ comando, args, opcoes }); return filhoFalso(); },
@@ -78,7 +132,7 @@ for (const a of ADAPTADORES) {
   for (const cenario of ['ok', 'cota_esgotada', 'auth', 'desconhecido']) {
     test(`[${a.id}] classifica a fixture ${cenario}`, () => {
       const { adaptador } = montar(a);
-      const f = fixture(a.pastaFixtures, cenario);
+      const f = fixture(a, cenario);
       const r = adaptador.classificar({ codigo: f.codigo, stdout: f.stdout, stderr: f.stderr });
       assert.equal(r.categoria, a.esperado[cenario]);
       assert.ok(CATEGORIAS.includes(r.categoria));
@@ -99,34 +153,23 @@ for (const a of ADAPTADORES) {
     assert.equal(opcoes.stdio[0], 'ignore', 'stdin fechado (evita a espera de 3 s do claude -p)');
     assert.deepEqual(opcoes.env, ambienteDoFilho(envPai, { repo, harnessHome }));
     assert.equal(opcoes.cwd, repo);
-    for (const flag of a.argvObrigatorio.restrito) assert.ok(args.includes(flag), flag);
+    a.verificarRestrito(args);
   });
 
-  test(`[${a.id}] perfil restrito: lista de permissão sem push, remote, gh, env, ssh nem git genérico; negação traz push, remote e gh`, async () => {
+  test(`[${a.id}] perfil restrito: sem push, remote, gh, env, ssh nem git genérico liberados; sem flag que pula permissão`, async () => {
     const { adaptador, chamadas, repo, harnessHome, envPai } = montar(a);
     await adaptador.iniciar({ cwd: repo, repo, harnessHome, env: envPai, prompt: 'x', comandosTeste: ['npm test'] });
     const { args } = chamadas[0];
-    const permitidas = args[args.indexOf('--allowedTools') + 1].split(',');
-    const negadas = args[args.indexOf('--disallowedTools') + 1].split(',');
-    for (const p of permitidas) {
-      assert.doesNotMatch(p, /push|remote|\bgh\b|git -c|--config-env|\benv\b|ssh/, p);
-      assert.notEqual(p, 'Bash(git:*)');
-      assert.notEqual(p, 'Bash');
-    }
-    assert.ok(permitidas.includes('Bash(git commit:*)'));
-    assert.ok(permitidas.includes('Bash(npm test:*)'));
-    for (const n of ['Bash(git push:*)', 'Bash(git remote:*)', 'Bash(gh:*)']) assert.ok(negadas.includes(n), n);
-    assert.ok(!args.includes('--dangerously-skip-permissions'));
+    a.verificarRestrito(args, { comandosTeste: ['npm test'] });
+    for (const f of FLAGS_QUE_PULAM_PERMISSAO) assert.ok(!args.includes(f), f);
   });
 
   test(`[${a.id}] perfil amplo só quando pedido, e sem pular permissões`, async () => {
     const { adaptador, chamadas, repo, harnessHome, envPai } = montar(a);
     await adaptador.iniciar({ cwd: repo, repo, harnessHome, env: envPai, prompt: 'x', perfil: 'amplo' });
     const { args } = chamadas[0];
-    assert.ok(args.includes('acceptEdits'));
-    assert.ok(!args.includes('--strict-mcp-config'));
-    assert.ok(!args.includes('--dangerously-skip-permissions'));
-    assert.ok(!args.includes('bypassPermissions'));
+    a.verificarAmplo(args);
+    for (const f of ['--dangerously-skip-permissions', 'bypassPermissions', '--yolo']) assert.ok(!args.includes(f), f);
     assert.deepEqual(chamadas[0].opcoes.env, ambienteDoFilho(envPai, { repo, harnessHome }), 'ambiente idêntico nos dois perfis');
   });
 
@@ -134,17 +177,17 @@ for (const a of ADAPTADORES) {
     const { adaptador, chamadas, repo, harnessHome, envPai } = montar(a);
     await adaptador.retomar({ cwd: repo, repo, harnessHome, env: envPai, prompt: 'continue', sessaoId: 'sessao-123' });
     const { args, opcoes } = chamadas[0];
-    assert.equal(args[args.indexOf('--resume') + 1], 'sessao-123');
+    assert.ok(a.sessaoDe(args)?.includes('sessao-123'), 'sessão na retomada');
     assert.deepEqual(opcoes.env, ambienteDoFilho(envPai, { repo, harnessHome }));
   });
 
   test(`[${a.id}] o filho não herda chaves de API; chave escolhida vem do agentes.json`, async () => {
     const { adaptador, chamadas, repo, harnessHome, envPai } = montar(a);
     await adaptador.iniciar({ cwd: repo, repo, harnessHome, env: envPai, prompt: 'x' });
-    for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY']) assert.equal(chamadas[0].opcoes.env[k], undefined, k);
+    for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY']) assert.equal(chamadas[0].opcoes.env[k], undefined, k);
     await adaptador.iniciar({ cwd: repo, repo, harnessHome, env: envPai, prompt: 'x', chaveApi: { nome: a.chaveApi, valor: 'escolhida' } });
     assert.equal(chamadas[1].opcoes.env[a.chaveApi], 'escolhida');
-    assert.equal(chamadas[1].opcoes.env.OPENAI_API_KEY, undefined);
+    for (const k of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY']) if (k !== a.chaveApi) assert.equal(chamadas[1].opcoes.env[k], undefined, k);
   });
 
   test(`[${a.id}] git antigo: iniciar recusa com contrato e não chama o spawn`, async () => {
