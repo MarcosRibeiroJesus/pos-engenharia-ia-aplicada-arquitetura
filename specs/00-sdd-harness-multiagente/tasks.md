@@ -21,7 +21,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Depende de:** nenhuma.
 
 ## Fase 1 · Gravações reais dos CLIs e catálogo (F1)
-- [ ] T010 [engenheiro-claude] Gravador `P/scripts/gravar-cli.js` (fora do `dist/`) com sanitização de e-mail, ids de conta e caminhos por marcadores · RF-116 (base), RNF-105, Art. III, Art. VIII
+- [x] T010 [engenheiro-claude] Gravador `P/scripts/gravar-cli.js` (fora do `dist/`) com sanitização de e-mail, ids de conta e caminhos por marcadores · RF-116 (base), RNF-105, Art. III, Art. VIII
   - **Teste vermelho:** `packages/sdd-harness/test/gravar-cli.test.js`: entrada com e-mail, id de conta, caminho do usuário e token sintético sai com marcadores; o gravador roda cada CLI só via `execFile` sem shell e com prompt inofensivo; uma saída sem sanitização não é gravada.
   - **Aceite:** o gravador recebe os executáveis por injeção; grava `{ origem, versaoCli, argv, stdout, stderr, codigo }` em `AT/fixtures/cli/<agente>/<cenario>.json`; nunca grava segredo.
   - **Depende de:** T001.

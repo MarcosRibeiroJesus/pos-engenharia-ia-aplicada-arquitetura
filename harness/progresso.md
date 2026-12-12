@@ -62,3 +62,4 @@ Formato: `- AAAA-MM-DD · projeto · sessão · feito · testes · próxima`
 - 2026-12-12 · 00-sdd-harness-multiagente · claude-code (sonnet, tipo: especificacao) · T001 teste de conferência da spec + 4 ajustes do plano na spec · test_spec_harness_multiagente 7/7, estado validar ok · T010, T012
 - 2026-12-12 · 00-sdd-harness-multiagente · claude-code (opus, tipo: seguranca) · T013 resolverExecutavel sem shell (shim npm → node + entrada, .exe preferido) · harness-ui verde · T020
 - 2026-12-12 · 00-sdd-harness-multiagente · claude-code (sonnet, tipo: codigo) · T012 Codex no catálogo (login pelo CLI, sem chave, verificado:false até a T011) · harness-ui verde · T011
+- 2026-12-12 · 00-sdd-harness-multiagente · claude-code (opus, tipo: codigo) · T010 gravador de CLIs com sanitização e gate antes da escrita · sdd-harness 8/8, harness-ui verde · T011 (CLIs reais, dono)
