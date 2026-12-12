@@ -64,3 +64,4 @@ Formato: `- AAAA-MM-DD · projeto · sessão · feito · testes · próxima`
 - 2026-12-12 · 00-sdd-harness-multiagente · claude-code (sonnet, tipo: codigo) · T012 Codex no catálogo (login pelo CLI, sem chave, verificado:false até a T011) · harness-ui verde · T011
 - 2026-12-12 · 00-sdd-harness-multiagente · claude-code (opus, tipo: codigo) · T010 gravador de CLIs com sanitização e gate antes da escrita · sdd-harness 8/8, harness-ui verde · T011 (CLIs reais, dono)
 - 2026-12-12 · 00-sdd-harness-multiagente · claude-code (opus, tipo: seguranca) · T023 detector de segredos (erro estruturado sem valor, env:/cofre:) · segredos 27/27, harness-ui verde · T024
+- 2026-12-12 · 00-sdd-harness-multiagente · claude-code (opus, tipo: mecanica) · PAUSA pedida pelo dono; T020 e T011 interrompidas sem commit (parciais no worktree) · suítes verdes até 812dc54 · redisparar T020 e T011
