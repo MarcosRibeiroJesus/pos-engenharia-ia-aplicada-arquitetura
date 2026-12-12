@@ -23,7 +23,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha.
   - **Arquivos:** `git mv specs/03-mcp-regras-cdb/adr/*.md M/adr/`, `git mv specs/03-mcp-regras-cdb/azure.md M/docs/azure.md`, arquivos de redirecionamento em `specs/03-mcp-regras-cdb/adr/*.md` e `specs/03-mcp-regras-cdb/azure.md`, e `harness/testes/test_d03_artefatos.py`.
   - **Aceite:** o conteúdo completo dos ADRs 0001 a 0006 fica em `M/adr/` e o da comparativa Azure em `M/docs/azure.md`; os redirecionamentos em `specs/03-mcp-regras-cdb/` mantêm todos os links funcionando sem tocar no `plan.md` (D-033).
   - **Depende de:** fase `implementar` (o `gate_sdd.py` bloqueia `M/` antes dela).
-- [ ] T002 [P] [operador-harness] Declarar `consome: ["00-plataforma-agentes"]` e validar matriz completa da D03 no harness · Art. III, Art. V, RNF-002, RNF-004, RF-022 · TH-MAT-01, `estado.py validar`
+- [x] T002 [P] [operador-harness] Declarar `consome: ["00-plataforma-agentes"]` e validar matriz completa da D03 no harness · Art. III, Art. V, RNF-002, RNF-004, RF-022 · TH-MAT-01, `estado.py validar`
   - **Teste vermelho:** `TH-MAT-01` em `harness/testes/test_d03_artefatos.py` lê `specs/03-mcp-regras-cdb/spec.md` e `specs/03-mcp-regras-cdb/matriz.md` e falha se algum `RF-001`..`RF-025` ou `RNF-001`..`RNF-007` não tiver linha na matriz com tarefa e teste, ou se a entrada `03-mcp-regras-cdb` em `harness/estado.json` não declarar `consome: ["00-plataforma-agentes"]`.
   - **Arquivos:** `harness/estado.json`, `harness/testes/test_d03_artefatos.py`.
   - **Aceite:** `python3 harness/estado.py validar` e `test_d03_artefatos.py` verdes; `infra.py` impõe que o prazo da D03 fique pelo menos 1 h antes do prazo da plataforma (ADR-0007 da plataforma, ADR-0006 da D03).

@@ -155,3 +155,36 @@ class TestPreRequisitosDaConta(unittest.TestCase):
         self.assertIn("D-039", modelo)
         self.assertNotIn("48 h antes da demonstração", modelo)
 
+
+class TestPrazoDoConsumidor(unittest.TestCase):
+    """ADR-0007 da plataforma e ADR-0006 da D03: o consumidor expira pelo menos 1 h antes da plataforma."""
+    t0 = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+    proj = {"chave": "03-x", "destroy_workflow": "d.yml", "consome": ["00-plat"]}
+
+    def ativos(self, horas_plat=6):
+        return infra.registrar({}, {"chave": "00-plat", "destroy_workflow": "p.yml"}, "plat", horas_plat, self.t0)
+
+    def test_registrar_com_folga_de_uma_hora_passa(self):
+        infra.registrar(self.ativos(), self.proj, "d03", 5, self.t0)
+
+    def test_registrar_sem_folga_e_reprovado(self):
+        with self.assertRaises(ValueError):
+            infra.registrar(self.ativos(), self.proj, "d03", 5.5, self.t0)
+
+    def test_estender_nao_passa_do_limite_da_plataforma(self):
+        ativos = self.ativos(8)
+        infra.registrar(ativos, self.proj, "d03", 2, self.t0)
+        with self.assertRaises(ValueError):
+            infra.estender(ativos, "03-x", 6, self.t0, consome=self.proj["consome"])
+        infra.estender(ativos, "03-x", 5, self.t0, consome=self.proj["consome"])
+
+    def test_plataforma_fora_do_ar_nao_bloqueia(self):
+        infra.registrar({}, self.proj, "d03", 6, self.t0)
+
+    def test_estado_declara_consome_da_d03(self):
+        p = next(x for x in estado.carregar()["projetos"] if x["chave"] == "03-mcp-regras-cdb")
+        self.assertEqual(p["consome"], ["00-plataforma-agentes"])
+
+
+if __name__ == "__main__":
+    unittest.main()

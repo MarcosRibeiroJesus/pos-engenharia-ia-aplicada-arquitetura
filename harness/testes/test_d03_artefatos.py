@@ -39,5 +39,25 @@ class TestArtefatosD03(unittest.TestCase):
         self.assertEqual(real, esperado, "plan.md mudou depois da aprovação (D-033)")
 
 
+class TestMatrizD03(unittest.TestCase):
+    """TH-MAT-01: todo RF/RNF da spec tem linha na matriz com tarefa e teste; `consome` declarado (Art. III)."""
+
+    def test_th_mat_01_matriz_cobre_spec_e_consome(self):
+        spec = (SPEC / "spec.md").read_text(encoding="utf-8")
+        matriz = (SPEC / "matriz.md").read_text(encoding="utf-8")
+        ids = [f"RF-{n:03d}" for n in range(1, 26)] + [f"RNF-{n:03d}" for n in range(1, 8)]
+        for rid in ids:
+            self.assertRegex(spec, rf"\b{rid}\b", f"{rid} ausente da spec")
+            linha = next((l for l in matriz.splitlines() if re.match(rf"\|\s*{rid}\b", l)), None)
+            self.assertIsNotNone(linha, f"{rid} sem linha na matriz")
+            cols = [c.strip() for c in linha.strip().strip("|").split("|")]
+            self.assertGreaterEqual(len(cols), 3, f"{rid}: faltam colunas")
+            self.assertRegex(cols[1], r"T\d{3}", f"{rid} sem tarefa")
+            self.assertTrue(cols[2], f"{rid} sem teste")
+        estado_json = json.loads((AQUI / "estado.json").read_text(encoding="utf-8"))
+        proj = next(p for p in estado_json["projetos"] if p["chave"] == CHAVE)
+        self.assertEqual(proj.get("consome"), ["00-plataforma-agentes"])
+
+
 if __name__ == "__main__":
     unittest.main()

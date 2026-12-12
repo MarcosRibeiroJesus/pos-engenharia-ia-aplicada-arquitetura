@@ -60,8 +60,22 @@ def validar_horas(horas: float) -> float:
     return horas
 
 
+FOLGA_CONSUMIDOR_H = 1  # ADR-0007 da plataforma: o consumidor expira pelo menos 1 h antes dela
+
+
+def checar_folga(ativos: dict, consome: list, expira: datetime) -> None:
+    """Projeto que consome outro (ex.: a plataforma) não pode sobreviver a ele; só confere o que está no ar."""
+    for dono in consome or []:
+        if dono in ativos:
+            limite = datetime.fromisoformat(ativos[dono]["expira_em"]) - timedelta(hours=FOLGA_CONSUMIDOR_H)
+            if expira > limite:
+                raise ValueError(f"{dono} expira em {ativos[dono]['expira_em']}: o prazo precisa ficar "
+                                 f"{FOLGA_CONSUMIDOR_H} h antes (até {limite.isoformat(timespec='minutes')})")
+
+
 def registrar(ativos: dict, p: dict, stack: str, horas: float, momento: datetime, run: str | None = None) -> dict:
     validar_horas(horas)
+    checar_folga(ativos, p.get("consome"), momento + timedelta(hours=horas))
     ativos[p["chave"]] = {
         "stack": stack,
         "destroy_workflow": p["destroy_workflow"],
@@ -73,7 +87,7 @@ def registrar(ativos: dict, p: dict, stack: str, horas: float, momento: datetime
     return ativos
 
 
-def estender(ativos: dict, chave: str, horas: float, momento: datetime) -> dict:
+def estender(ativos: dict, chave: str, horas: float, momento: datetime, consome: list | None = None) -> dict:
     validar_horas(horas)
     if chave not in ativos:
         raise ValueError(f"{chave} não está no ar")
@@ -82,6 +96,7 @@ def estender(ativos: dict, chave: str, horas: float, momento: datetime) -> dict:
     limite = datetime.fromisoformat(reg["aplicado_em"]) + timedelta(hours=PRAZO_MAXIMO_H)
     if novo > limite:
         raise ValueError(f"o prazo total não passa de {PRAZO_MAXIMO_H} h desde o apply")
+    checar_folga(ativos, consome, novo)
     reg["expira_em"], reg["avisado"] = novo.isoformat(timespec="minutes"), False
     reg.pop("destroy_disparado_em", None)
     return ativos
@@ -136,7 +151,7 @@ def main(argv: list[str]) -> int:
         if a.cmd == "registrar":
             registrar(ativos, projeto(a.projeto), a.stack, a.horas, agora(), a.run)
         elif a.cmd == "estender":
-            estender(ativos, a.projeto, a.horas, agora())
+            estender(ativos, a.projeto, a.horas, agora(), projeto(a.projeto).get("consome"))
         elif a.cmd == "remover":
             ativos.pop(a.projeto, None)
         elif a.cmd == "marcar-avisado":

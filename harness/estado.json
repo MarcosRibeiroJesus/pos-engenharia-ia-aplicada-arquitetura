@@ -126,6 +126,9 @@
       "retroativo": true,
       "pr": null,
       "cloud": "azure",
+      "consome": [
+        "00-plataforma-agentes"
+      ],
       "decisoes": [
         "D-006",
         "D-007",
