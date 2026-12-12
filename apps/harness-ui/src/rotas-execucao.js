@@ -167,11 +167,32 @@ export function criarRotasExecucao({ obterRaiz, estadoLocal, harnessHome, integr
     if (!existsSync(c.dirHarness)) throw new ErroRota('o projeto ainda não tem .harness/: inicialize com confirmação', 'nao_inicializado', 409);
   };
 
-  async function bloquear(c, tarefaId, motivo) {
+  /**
+   * Bloqueia a tarefa com o motivo gravado no disco, não só no evento ao vivo (quem recarrega a tela lê o disco).
+   * Falha ANTES de o agente iniciar (worktree, CLI, store) pega a tarefa ainda `pendente`/`reprovada`: segue o
+   * caminho da tabela da spec, `→ em_andamento` (harness, ao iniciar o agente; RF-115 continua valendo) e
+   * `→ bloqueada`, e audita uma linha `troca` com `para: null` e `resultado: "falhou"` (parada sem próximo agente).
+   */
+  async function bloquear(c, tarefaId, motivo, { categoria } = {}) {
+    const desde = () => new Date(agora()).toISOString();
     try {
-      const t = await c.tarefas.ler(tarefaId);
+      let t = await c.tarefas.ler(tarefaId);
+      const antesDoInicio = t.status === 'pendente' || t.status === 'reprovada';
+      if (antesDoInicio && t.responsavel) {
+        t = await c.tarefas.transicionar(tarefaId, 'em_andamento', { ator: 'harness', por: 'execucao', motivo: 'início da execução', responsavel: t.responsavel });
+      }
       if (t.status === 'em_andamento') {
-        await c.tarefas.transicionar(tarefaId, 'bloqueada', { ator: 'harness', por: 'execucao', motivo, bloqueio: { motivo, desde: new Date(agora()).toISOString() } });
+        // A linha de auditoria vem antes do estado visível: quem vê `bloqueada` já encontra o registro.
+        if (antesDoInicio) {
+          try {
+            await c.auditoria.acrescentar({
+              tipo: 'troca', tarefa: tarefaId, de: t.responsavel, para: null, motivo: motivo.slice(0, 200),
+              categoria_detectada: String(categoria ?? 'falha_no_inicio').slice(0, 60), versao_cli: null,
+              passos_concluidos: ['avisar'], resultado: 'falhou',
+            });
+          } catch { /* auditoria indisponível não impede gravar o bloqueio */ }
+        }
+        await c.tarefas.transicionar(tarefaId, 'bloqueada', { ator: 'harness', por: 'execucao', motivo, bloqueio: { motivo, desde: desde() } });
       }
     } catch { /* a tarefa pode ter mudado de estado por outro caminho */ }
     eventos.emitir('agente', { tarefa: tarefaId, situacao: 'bloqueada', motivo });
@@ -210,7 +231,7 @@ export function criarRotasExecucao({ obterRaiz, estadoLocal, harnessHome, integr
       try {
         await rodar(c, corrida, responsavel, retomada);
       } catch (e) {
-        await bloquear(c, tarefaId, `falha na execução: ${e?.codigo ?? e?.name ?? 'erro'}`);
+        await bloquear(c, tarefaId, `falha na execução: ${e?.codigo ?? e?.name ?? 'erro'}`, { categoria: e?.codigo ?? e?.name });
       }
     })();
     return corrida;

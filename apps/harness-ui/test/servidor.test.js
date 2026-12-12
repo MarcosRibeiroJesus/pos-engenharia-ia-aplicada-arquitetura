@@ -1532,3 +1532,49 @@ test('leitura: /api/execucao devolve o estado real de cada agente e as últimas 
   assert.equal(m.codex.ate, '2999-01-01T00:00:00.000Z');
   assert.equal(m.copilot.estado, 'indisponivel');
 });
+
+// --- T086 (achado de produção): agente que nem inicia deixa o bloqueio persistido, não só no evento ao vivo ---
+// Quem recarrega a tela lê a tarefa do disco: o motivo tem de estar em `bloqueio` e na auditoria.
+// Caminho só com transições da tabela da spec: pendente -> em_andamento (harness, ao iniciar) -> bloqueada.
+
+async function iniciarEsperandoBloqueio086(t, { adaptadores, execucao }) {
+  const ctx = await subirExecucao068(t, { adaptadores, execucao });
+  const vistos = [];
+  ctx.eventos.assinar((e) => vistos.push(e), { tipo: 'agente' });
+  assert.equal((await ctx.chamar('POST', '/api/execucao/agentes', { agentes: ['claude-code'] })).status, 200);
+  assert.equal((await ctx.chamar('POST', '/api/tarefas/T-001/delegar', { agente: 'claude-code' })).status, 200);
+  assert.equal((await ctx.chamar('POST', '/api/tarefas/T-001/iniciar', {})).status, 202);
+  await ctx.esperar('T-001', 'bloqueada');
+  return { ...ctx, vistos };
+}
+
+test('T086: worktree falha antes de o agente iniciar: a tarefa fica bloqueada com motivo persistido e linha na auditoria', async (t) => {
+  const ad = adaptadorFalso068();
+  const gitHarness = async (args) => {
+    if (args[0] === 'worktree') throw Object.assign(new Error('fatal: sintético'), { stderr: 'fatal: sintético' });
+    return { stdout: '' };
+  };
+  const { status, linhas, vistos } = await iniciarEsperandoBloqueio086(t, { adaptadores: { 'claude-code': ad }, execucao: { gitHarness } });
+  assert.equal(ad.chamadas.length, 0, 'o agente nunca foi iniciado');
+  const tarefa = await status();
+  assert.equal(tarefa.status, 'bloqueada');
+  assert.match(tarefa.bloqueio.motivo, /worktree_falhou/);
+  assert.ok(tarefa.bloqueio.desde);
+  assert.deepEqual(tarefa.historico.slice(-2).map((h) => [h.de, h.para]), [['pendente', 'em_andamento'], ['em_andamento', 'bloqueada']]);
+  const l = await linhas('troca');
+  assert.equal(l.length, 1);
+  assert.equal(l[0].tarefa, 'T-001');
+  assert.equal(l[0].para, null);
+  assert.equal(l[0].resultado, 'falhou');
+  assert.equal(l[0].categoria_detectada, 'worktree_falhou');
+  assert.match(l[0].motivo, /worktree_falhou/);
+  assert.ok(vistos.some((e) => e.dados?.situacao === 'bloqueada'), 'o aviso ao vivo continua');
+});
+
+test('T086: CLI do agente ausente: depois de iniciar, o GET da tarefa mostra bloqueada com o motivo', async (t) => {
+  const semCli = criarAdaptadorClaude068({ resolver: () => ({ ok: false, codigo: 'nao_encontrado', erro: 'claude não está no PATH', retentavel: false, detalhes: [] }) });
+  const { status } = await iniciarEsperandoBloqueio086(t, { adaptadores: { 'claude-code': semCli } });
+  const tarefa = await status();
+  assert.equal(tarefa.status, 'bloqueada');
+  assert.match(tarefa.bloqueio.motivo, /nao_encontrado/);
+});

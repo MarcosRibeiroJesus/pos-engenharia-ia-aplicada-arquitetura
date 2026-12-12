@@ -87,6 +87,53 @@ const EXT_NATIVAS = ['.exe', '.com'];
 // Versões antigas usam %~dp0 no lugar de %dp0%.
 const RE_ENTRADA_SHIM = /"(?:%dp0%|%~dp0)\\([^"%\r\n]+\.[cm]?js)"/gi;
 
+// Formato do npm.cmd e do npx.cmd que acompanham o Node no Windows (npm 10/11): a entrada
+// vem de SET "NPM_CLI_JS=..." e a execução é "%NODE_EXE%" "%NPM_CLI_JS%" %*. Não há
+// regex aqui: o conteúdo inteiro tem de ser IGUAL a este modelo (linha a linha, só
+// ignorando CRLF/LF e espaço no fim da linha). Qualquer comando, operador ou variável a
+// mais faz o shim ser recusado. A entrada usada é sempre <dir do shim>\node_modules\npm\
+// bin\<npm|npx>-cli.js, montada aqui, nunca lida de variável de ambiente.
+// O desvio do npm-prefix.js (npm instalado por cima com `npm i -g npm`) não é seguido:
+// segui-lo exigiria executar código para descobrir o caminho; usamos o npm do próprio Node.
+function modeloShimNpmCli(VAR, bin) {
+  return [
+    ':: Created by npm, please don\'t edit manually.',
+    '@ECHO OFF',
+    '',
+    'SETLOCAL',
+    '',
+    'SET "NODE_EXE=%~dp0\\node.exe"',
+    'IF NOT EXIST "%NODE_EXE%" (',
+    '  SET "NODE_EXE=node"',
+    ')',
+    '',
+    'SET "NPM_PREFIX_JS=%~dp0\\node_modules\\npm\\bin\\npm-prefix.js"',
+    `SET "${VAR}_CLI_JS=%~dp0\\node_modules\\npm\\bin\\${bin}-cli.js"`,
+    'FOR /F "delims=" %%F IN (\'CALL "%NODE_EXE%" "%NPM_PREFIX_JS%"\') DO (',
+    `  SET "NPM_PREFIX_${VAR}_CLI_JS=%%F\\node_modules\\npm\\bin\\${bin}-cli.js"`,
+    ')',
+    `IF EXIST "%NPM_PREFIX_${VAR}_CLI_JS%" (`,
+    `  SET "${VAR}_CLI_JS=%NPM_PREFIX_${VAR}_CLI_JS%"`,
+    ')',
+    '',
+    `"%NODE_EXE%" "%${VAR}_CLI_JS%" %*`,
+  ].join('\n');
+}
+const SHIMS_NPM_CLI = Object.freeze([
+  { modelo: modeloShimNpmCli('NPM', 'npm'), entrada: ['node_modules', 'npm', 'bin', 'npm-cli.js'] },
+  { modelo: modeloShimNpmCli('NPX', 'npx'), entrada: ['node_modules', 'npm', 'bin', 'npx-cli.js'] },
+]);
+
+function normalizarShim(conteudo) {
+  return conteudo.split(/\r?\n/).map((l) => l.replace(/[ \t]+$/, '')).join('\n').replace(/\n+$/, '');
+}
+
+function entradaShimNpmCli(conteudo) {
+  const normalizado = normalizarShim(conteudo);
+  const achado = SHIMS_NPM_CLI.find((s) => s.modelo === normalizado);
+  return achado ? win32.join(...achado.entrada) : null;
+}
+
 function falha(codigo, erro, detalhes) {
   return { ok: false, erro, codigo, retentavel: false, detalhes };
 }
@@ -100,7 +147,10 @@ function resolverShimNpm(caminhoShim, opts) {
   } catch (e) {
     return falha('nao_encontrado', `não foi possível ler o shim ${caminhoShim}`, [caminhoShim, e?.code || 'erro_leitura']);
   }
-  const entradas = [...new Set([...conteudo.matchAll(RE_ENTRADA_SHIM)].map((m) => m[1]))];
+  const entradaNpmCli = entradaShimNpmCli(conteudo);
+  const entradas = entradaNpmCli
+    ? [entradaNpmCli]
+    : [...new Set([...conteudo.matchAll(RE_ENTRADA_SHIM)].map((m) => m[1]))];
   if (entradas.length !== 1) {
     return falha('validacao', `'${caminhoShim}' não é um shim do npm reconhecido; .cmd só roda via shell, que é proibido`, [caminhoShim, 'shim_nao_suportado']);
   }

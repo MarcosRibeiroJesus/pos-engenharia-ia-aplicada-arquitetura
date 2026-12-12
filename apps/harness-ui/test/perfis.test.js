@@ -211,6 +211,108 @@ test('resolverPerfil: perfil cujo CLI é shim .cmd sai como node + entrada + arg
   assert.deepEqual(res.args, ['C:\\npm\\node_modules\\@sintetico\\agente-cli\\cli.js', 'copilot']);
 });
 
+// --- T086 (achado de produção): npm.cmd e npx.cmd do npm atual usam SET "NPM_CLI_JS=..." ---
+// Texto real do npm.cmd/npx.cmd instalado com o Node no Windows (npm 10/11). Não contém
+// caminho de usuário: o shim só referencia %~dp0.
+function shimNpmCli(VAR, bin) {
+  return [
+    ':: Created by npm, please don\'t edit manually.',
+    '@ECHO OFF',
+    '',
+    'SETLOCAL',
+    '',
+    'SET "NODE_EXE=%~dp0\\node.exe"',
+    'IF NOT EXIST "%NODE_EXE%" (',
+    '  SET "NODE_EXE=node"',
+    ')',
+    '',
+    'SET "NPM_PREFIX_JS=%~dp0\\node_modules\\npm\\bin\\npm-prefix.js"',
+    `SET "${VAR}_CLI_JS=%~dp0\\node_modules\\npm\\bin\\${bin}-cli.js"`,
+    'FOR /F "delims=" %%F IN (\'CALL "%NODE_EXE%" "%NPM_PREFIX_JS%"\') DO (',
+    `  SET "NPM_PREFIX_${VAR}_CLI_JS=%%F\\node_modules\\npm\\bin\\${bin}-cli.js"`,
+    ')',
+    `IF EXIST "%NPM_PREFIX_${VAR}_CLI_JS%" (`,
+    `  SET "${VAR}_CLI_JS=%NPM_PREFIX_${VAR}_CLI_JS%"`,
+    ')',
+    '',
+    `"%NODE_EXE%" "%${VAR}_CLI_JS%" %*`,
+    '',
+  ].join('\r\n');
+}
+const NPM_CMD = shimNpmCli('NPM', 'npm');
+const NPX_CMD = shimNpmCli('NPX', 'npx');
+const NPM_CLI = 'C:\\nodejs\\node_modules\\npm\\bin\\npm-cli.js';
+const NPX_CLI = 'C:\\nodejs\\node_modules\\npm\\bin\\npx-cli.js';
+
+function resolverNoNodejs(comando, arquivos) {
+  return resolverExecutavel(comando, {
+    platform: 'win32',
+    env: { PATH: 'C:\\nodejs', PATHEXT: '.COM;.EXE;.BAT;.CMD' },
+    execPath: NODE_FALSO,
+    ...fsFalso(arquivos),
+  });
+}
+
+test('resolverExecutavel: npm.cmd no formato NPM_CLI_JS vira node <npm-cli.js>, e `npm test` vira node <npm-cli.js> test', async () => {
+  const { tokenizarComando } = await import('../src/testes-confirmados.js');
+  const argv = tokenizarComando('npm test');
+  const r = resolverNoNodejs(argv[0], { 'C:\\nodejs\\npm.cmd': NPM_CMD, [NPM_CLI]: '// sintetico' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.comando, NODE_FALSO);
+  assert.equal(r.shell, false);
+  assert.equal(r.origem, 'shim-npm');
+  assert.deepEqual([...r.args, ...argv.slice(1)], [NPM_CLI, 'test']);
+});
+
+test('resolverExecutavel: npx.cmd no formato NPX_CLI_JS vira node <npx-cli.js>', () => {
+  const r = resolverNoNodejs('npx', { 'C:\\nodejs\\npx.cmd': NPX_CMD, [NPX_CLI]: '// sintetico' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.args, [NPX_CLI]);
+  assert.equal(r.shell, false);
+});
+
+test('resolverExecutavel: npm.cmd com LF (sem CR) também é reconhecido', () => {
+  const r = resolverNoNodejs('npm', { 'C:\\nodejs\\npm.cmd': NPM_CMD.replace(/\r\n/g, '\n'), [NPM_CLI]: '' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+});
+
+test('resolverExecutavel: npm.cmd adulterado é recusado (comando extra, &, variável estranha, entrada trocada)', () => {
+  const linhaExec = '"%NODE_EXE%" "%NPM_CLI_JS%" %*';
+  const adulterados = {
+    comando_extra: NPM_CMD.replace(linhaExec, `calc.exe\r\n${linhaExec}`),
+    e_comercial: NPM_CMD.replace(linhaExec, `${linhaExec} & calc.exe`),
+    variavel_estranha: NPM_CMD.replace(linhaExec, '"%NODE_EXE%" "%USERPROFILE%\\x.js" %*'),
+    entrada_por_variavel: NPM_CMD.replace(
+      'SET "NPM_CLI_JS=%~dp0\\node_modules\\npm\\bin\\npm-cli.js"',
+      'SET "NPM_CLI_JS=%APPDATA%\\mal\\npm-cli.js"',
+    ),
+    entrada_trocada: NPM_CMD.replace(
+      'SET "NPM_CLI_JS=%~dp0\\node_modules\\npm\\bin\\npm-cli.js"',
+      'SET "NPM_CLI_JS=%~dp0\\node_modules\\outro\\cli.js"',
+    ),
+    mistura_npm_npx: NPM_CMD.replace(linhaExec, '"%NODE_EXE%" "%NPX_CLI_JS%" %*'),
+    linha_final_extra: `${NPM_CMD}del /q *\r\n`,
+  };
+  for (const [nome, conteudo] of Object.entries(adulterados)) {
+    assert.notEqual(conteudo, NPM_CMD, `${nome}: a adulteração não mudou o fixture`);
+    const r = resolverNoNodejs('npm', {
+      'C:\\nodejs\\npm.cmd': conteudo,
+      [NPM_CLI]: '',
+      'C:\\nodejs\\node_modules\\outro\\cli.js': '',
+    });
+    assert.equal(r.ok, false, nome);
+    assert.equal(r.codigo, 'validacao', nome);
+    assert.equal(r.shell, undefined, nome);
+    assert.equal(r.detalhes[1], 'shim_nao_suportado', nome);
+  }
+});
+
+test('resolverExecutavel: npm.cmd reconhecido cujo npm-cli.js não existe devolve nao_encontrado', () => {
+  const r = resolverNoNodejs('npm', { 'C:\\nodejs\\npm.cmd': NPM_CMD });
+  assert.equal(r.ok, false);
+  assert.equal(r.codigo, 'nao_encontrado');
+});
+
 test('varredura: nenhum arquivo de src/** usa shell: true', () => {
   const raiz = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
   const achados = [];
