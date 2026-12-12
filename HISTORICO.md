@@ -6,6 +6,10 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-12 · D-100 · Seguir sem perguntar "posso continuar?" quando o projeto já está definido · fonte: Marcos
+- Pedido do Marcos no chat: "Se eu já respondi o grill-me, crie uma regra no harness que sempre siga sem me perguntar com o projeto já definido, perguntas como pode continuar?". Regra: com o projeto definido e as perguntas de esclarecimento respondidas, nenhum agente pergunta se pode continuar, prosseguir ou seguir para a próxima etapa; segue direto. Perguntas de decisão real do dono (escopo, produto, orçamento, merge, publicação, aprovação do plano) continuam, no formato da D-041. Atualiza a D-041 no ponto das perguntas de confirmação. Boa prática: gate programático em vez de instrução em texto, e humano no ciclo só onde há decisão; evita interromper o dono com confirmação vazia.
+**Aplicado em:** `DECISOES.md` (delta "Sem pedir ok"); `.claude/hooks/gate_pergunta.py` (nega pergunta de continuação), teste em `harness/testes/`, `CLAUDE.md` (Perguntas ao dono) e `AGENTS.md` §2, branch `harness/d100-seguir-sem-perguntar` (PR a abrir).
+
 ### 2026-12-12 · D-099 · 01-doom: telemetria sem ingestão pública (P8=A) e Guardrail só com a base (P9=A) · fonte: Marcos
 - **D01-P8 (múltipla escolha no chat):** "A: sem ingestão". O operador envia o arquivo de telemetria exportado com a própria CLI e credenciais; o Pages mostra relatórios pós-partida já gerados; nenhum endpoint público na AWS. Boa prática: segurança por padrão com superfície mínima; evita a conta pagando abuso de endpoint anônimo.
 - **D01-P9:** "A: nenhum extra". O Guardrail do produto usa só a base da plataforma (coerente com P8=A: só o operador alimenta o modelo). Boa prática: controle proporcional à exposição.
