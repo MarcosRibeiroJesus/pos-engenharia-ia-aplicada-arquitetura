@@ -10,7 +10,7 @@ const AGENTES_PADRAO = [
 ];
 
 // Tabela de referência em USD por 1M de tokens (usada apenas como 'estimativa de referência'
-// quando o provedor não expõe API de billing para assinatura pessoal).
+// quando o provedor não expõe API de billing para conta individual).
 const PRECOS_REF_1M = [
   { match: /opus/i, input: 15, cache_write: 18.75, cache_read: 1.5, output: 75 },
   { match: /sonnet/i, input: 3, cache_write: 3.75, cache_read: 0.3, output: 15 },

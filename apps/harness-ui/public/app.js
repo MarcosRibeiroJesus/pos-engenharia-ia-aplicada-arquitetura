@@ -6,6 +6,11 @@
     token: '',
     perfis: [],
     harness: { raiz: '', projetos: [], tarefas: [] },
+    github: { conectado: false, metodo: null, usuario: null },
+    workspaces: { ativoId: null, ativo: null, repositorios: [] },
+    ghReposCache: [],
+    ghSelecionados: new Set(),
+    deviceFlow: null,
     abas: new Map(), // id -> { info, pane, term, fit, ws, naoLido }
     ativaId: null,
   };
@@ -14,6 +19,10 @@
     btnInicio: document.getElementById('btn-inicio'),
     tabStrip: document.getElementById('tab-strip'),
     btnNovaAba: document.getElementById('btn-nova-aba'),
+    selectWorkspaceAtivo: document.getElementById('select-workspace-ativo'),
+    btnGithubModal: document.getElementById('btn-github-modal'),
+    ghDot: document.getElementById('gh-dot'),
+    ghLabel: document.getElementById('gh-label'),
     linkPainelIa: document.getElementById('link-painel-ia'),
     tabToolbar: document.getElementById('tab-toolbar'),
     metaAgente: document.getElementById('meta-agente'),
@@ -24,6 +33,8 @@
     btnLimparTerm: document.getElementById('btn-limpar-term'),
     btnFecharAtiva: document.getElementById('btn-fechar-ativa'),
     emptyState: document.getElementById('empty-state'),
+    workspacesGrid: document.getElementById('workspaces-grid'),
+    btnAbrirGhHome: document.getElementById('btn-abrir-gh-home'),
     quickCards: document.getElementById('quick-cards'),
     terminalsContainer: document.getElementById('terminals-container'),
     statusConexao: document.getElementById('status-conexao'),
@@ -38,6 +49,7 @@
     modal: document.getElementById('modal-nova-aba'),
     formModal: document.getElementById('form-modal'),
     modalPerfisRapidos: document.getElementById('modal-perfis-rapidos'),
+    modalWorkspace: document.getElementById('modal-workspace'),
     modalPerfil: document.getElementById('modal-perfil'),
     modalProjeto: document.getElementById('modal-projeto'),
     modalTarefa: document.getElementById('modal-tarefa'),
@@ -45,6 +57,36 @@
     modalComPrompt: document.getElementById('modal-com-prompt'),
     btnFecharModal: document.getElementById('btn-fechar-modal'),
     btnCancelarModal: document.getElementById('btn-cancelar-modal'),
+    modalGithub: document.getElementById('modal-github'),
+    btnFecharGh: document.getElementById('btn-fechar-gh'),
+    ghConnectedBar: document.getElementById('gh-connected-bar'),
+    ghAvatar: document.getElementById('gh-avatar'),
+    ghUserLogin: document.getElementById('gh-user-login'),
+    ghUserMetodo: document.getElementById('gh-user-metodo'),
+    btnRecarregarRepos: document.getElementById('btn-recarregar-repos'),
+    btnDesconectarGh: document.getElementById('btn-desconectar-gh'),
+    ghAuthPanel: document.getElementById('gh-auth-panel'),
+    btnConectarGhCli: document.getElementById('btn-conectar-gh-cli'),
+    btnLoginGhWeb: document.getElementById('btn-login-gh-web'),
+    inputGhToken: document.getElementById('input-gh-token'),
+    btnSalvarGhToken: document.getElementById('btn-salvar-gh-token'),
+    inputGhClientId: document.getElementById('input-gh-client-id'),
+    btnIniciarDevice: document.getElementById('btn-iniciar-device'),
+    deviceFlowBox: document.getElementById('device-flow-box'),
+    deviceUserCode: document.getElementById('device-user-code'),
+    deviceLink: document.getElementById('device-link'),
+    btnConfirmarDevice: document.getElementById('btn-confirmar-device'),
+    ghReposPanel: document.getElementById('gh-repos-panel'),
+    inputBuscaRepos: document.getElementById('input-busca-repos'),
+    btnMarcarVisiveis: document.getElementById('btn-marcar-visiveis'),
+    btnLimparSelecao: document.getElementById('btn-limpar-selecao'),
+    ghReposList: document.getElementById('gh-repos-list'),
+    checkInitSdd: document.getElementById('check-init-sdd'),
+    labelContagemRepos: document.getElementById('label-contagem-repos'),
+    btnIncluirSelecionados: document.getElementById('btn-incluir-selecionados'),
+    inputPastaLocal: document.getElementById('input-pasta-local'),
+    checkInitLocal: document.getElementById('check-init-local'),
+    btnIncluirLocal: document.getElementById('btn-incluir-local'),
     toast: document.getElementById('toast'),
   };
 
@@ -53,7 +95,7 @@
     el.toast.textContent = texto;
     el.toast.classList.remove('hidden');
     clearTimeout(timerToast);
-    timerToast = setTimeout(() => el.toast.classList.add('hidden'), 3500);
+    timerToast = setTimeout(() => el.toast.classList.add('hidden'), 3800);
   }
 
   async function api(caminho, opts = {}, tentouRenovar = false) {
@@ -73,7 +115,7 @@
     return json;
   }
 
-  function preencherSelect(select, opcoes, opcaoVazia = null) {
+  function preencherSelect(select, opcoes, opcaoVazia = null, valorSelecionado = null) {
     select.textContent = '';
     if (opcaoVazia !== null) {
       const opt = document.createElement('option');
@@ -86,16 +128,119 @@
       opt.value = item.value;
       opt.textContent = item.label;
       if (item.disabled) opt.disabled = true;
+      if (valorSelecionado !== null && item.value === valorSelecionado) opt.selected = true;
       select.appendChild(opt);
     }
   }
 
+  function atualizarTopoGitHubEWorkspaces() {
+    const conectado = Boolean(estado.github?.conectado && estado.github?.usuario?.login);
+    el.ghDot.classList.toggle('online', conectado);
+    el.ghLabel.textContent = conectado ? `@${estado.github.usuario.login}` : 'Conectar GitHub';
+
+    const repos = estado.workspaces?.repositorios || [];
+    if (repos.length === 0) {
+      preencherSelect(el.selectWorkspaceAtivo, [{ value: '', label: '(Nenhum repo incluído)' }]);
+      preencherSelect(el.modalWorkspace, [{ value: '', label: `(Padrão: ${estado.harness.raiz || '.'})` }]);
+    } else {
+      const opcoes = repos.map((r) => ({ value: r.id, label: r.nomeCompleto }));
+      preencherSelect(el.selectWorkspaceAtivo, opcoes, null, estado.workspaces.ativoId);
+      preencherSelect(el.modalWorkspace, opcoes, null, estado.workspaces.ativoId);
+    }
+
+    el.statusRaiz.textContent = estado.workspaces?.ativo?.caminhoLocal || estado.harness.raiz || '';
+  }
+
+  function renderizarWorkspacesHome() {
+    el.workspacesGrid.textContent = '';
+    const repos = estado.workspaces?.repositorios || [];
+
+    if (repos.length === 0) {
+      const banner = document.createElement('div');
+      banner.className = 'ws-empty-banner';
+
+      const texto = document.createElement('div');
+      const h = document.createElement('strong');
+      h.textContent = 'Nenhum projeto incluído no Harness ainda';
+      const p = document.createElement('p');
+      p.textContent = 'Conecte sua conta do GitHub para escolher um ou mais repositórios. Nas próximas inicializações eles já ficarão prontos aqui.';
+      texto.append(h, p);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-primary';
+      btn.textContent = 'Conectar GitHub e escolher projetos';
+      btn.addEventListener('click', () => abrirModalGithub());
+
+      banner.append(texto, btn);
+      el.workspacesGrid.appendChild(banner);
+      return;
+    }
+
+    for (const r of repos) {
+      const ehAtivo = r.id === estado.workspaces.ativoId;
+      const card = document.createElement('div');
+      card.className = `ws-card${ehAtivo ? ' active' : ''}`;
+
+      const top = document.createElement('div');
+      top.className = 'ws-card-top';
+
+      const nome = document.createElement('div');
+      nome.className = 'ws-name';
+      nome.textContent = r.nomeCompleto;
+
+      const pill = document.createElement('span');
+      pill.className = `pill ${r.temSdd ? 'pill-status running' : 'pill-muted'}`;
+      pill.textContent = r.temSdd ? `SDD (${r.projetosSdd} proj)` : 'Sem SDD';
+
+      top.append(nome, pill);
+
+      const pathDiv = document.createElement('div');
+      pathDiv.className = 'ws-path';
+      pathDiv.textContent = r.caminhoLocal;
+      pathDiv.title = r.caminhoLocal;
+
+      const acoes = document.createElement('div');
+      acoes.className = 'ws-actions';
+
+      const btnUsar = document.createElement('button');
+      btnUsar.type = 'button';
+      btnUsar.className = ehAtivo ? 'btn-primary' : 'btn-small';
+      btnUsar.textContent = ehAtivo ? 'Repositório ativo' : 'Selecionar';
+      btnUsar.disabled = ehAtivo;
+      btnUsar.addEventListener('click', () => ativarWorkspace(r.id));
+      acoes.appendChild(btnUsar);
+
+      if (!r.temSdd) {
+        const btnBoot = document.createElement('button');
+        btnBoot.type = 'button';
+        btnBoot.className = 'btn-small';
+        btnBoot.textContent = 'Inicializar SDD';
+        btnBoot.addEventListener('click', () => bootstrapWorkspace(r.id));
+        acoes.appendChild(btnBoot);
+      }
+
+      const btnRem = document.createElement('button');
+      btnRem.type = 'button';
+      btnRem.className = 'btn-small btn-danger';
+      btnRem.textContent = 'Remover';
+      btnRem.title = 'Remove da lista do Harness (não apaga arquivos em disco)';
+      btnRem.addEventListener('click', () => removerWorkspace(r.id));
+      acoes.appendChild(btnRem);
+
+      card.append(top, pathDiv, acoes);
+      el.workspacesGrid.appendChild(card);
+    }
+  }
+
   function renderizarCardsEFormularios() {
+    atualizarTopoGitHubEWorkspaces();
+    renderizarWorkspacesHome();
+
     el.quickCards.textContent = '';
     el.modalPerfisRapidos.textContent = '';
 
     for (const p of estado.perfis) {
-      // Card da tela inicial
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'agent-card';
@@ -127,15 +272,15 @@
       card.addEventListener('click', () => abrirNovaAba({ perfilId: p.id }));
       el.quickCards.appendChild(card);
 
-      // Botão rápido no modal
       const rapido = document.createElement('button');
       rapido.type = 'button';
       rapido.className = 'btn-small';
       rapido.disabled = !p.disponivel;
       rapido.textContent = `+ ${p.nome}`;
       rapido.addEventListener('click', () => {
+        const wsId = el.modalWorkspace.value;
         el.modal.close();
-        abrirNovaAba({ perfilId: p.id });
+        abrirNovaAba({ perfilId: p.id, workspaceId: wsId });
       });
       el.modalPerfisRapidos.appendChild(rapido);
     }
@@ -156,10 +301,161 @@
 
     preencherSelect(el.homePerfil, opcoesPerfis);
     preencherSelect(el.modalPerfil, opcoesPerfis);
-    preencherSelect(el.homeProjeto, opcoesProjetos, '(Raiz do repositório)');
-    preencherSelect(el.modalProjeto, opcoesProjetos, '(Raiz do repositório)');
+    preencherSelect(el.homeProjeto, opcoesProjetos, '(Raiz do repositório ativo)');
+    preencherSelect(el.modalProjeto, opcoesProjetos, '(Raiz do repositório escolhido)');
     preencherSelect(el.homeTarefa, opcoesTarefas);
     preencherSelect(el.modalTarefa, opcoesTarefas);
+  }
+
+  async function ativarWorkspace(id) {
+    if (!id) return;
+    try {
+      const res = await api('/api/workspaces/ativar', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      });
+      estado.workspaces = res.workspaces;
+      estado.harness = res.harness;
+      renderizarCardsEFormularios();
+      avisar(`Repositório ativo: ${id}`);
+    } catch (e) {
+      avisar(`Erro ao trocar repositório: ${e.message}`);
+    }
+  }
+
+  async function bootstrapWorkspace(id) {
+    try {
+      const res = await api('/api/workspaces/bootstrap', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      });
+      estado.workspaces = res.workspaces;
+      estado.harness = res.harness;
+      renderizarCardsEFormularios();
+      avisar(`Estrutura SDD inicializada em ${id}`);
+    } catch (e) {
+      avisar(`Erro ao inicializar SDD: ${e.message}`);
+    }
+  }
+
+  async function removerWorkspace(id) {
+    if (!id.includes('/')) return;
+    try {
+      const res = await api(`/api/workspaces/${id}`, { method: 'DELETE' });
+      estado.workspaces = res.workspaces;
+      estado.harness = res.harness;
+      renderizarCardsEFormularios();
+      avisar(`Removido da lista: ${id}`);
+    } catch (e) {
+      avisar(`Erro ao remover: ${e.message}`);
+    }
+  }
+
+  // Modal GitHub & Seleção de Múltiplos Repositórios
+  function renderizarEstadoModalGitHub() {
+    const conectado = Boolean(estado.github?.conectado && estado.github?.usuario?.login);
+    el.ghConnectedBar.classList.toggle('hidden', !conectado);
+    el.ghAuthPanel.classList.toggle('hidden', conectado);
+    el.ghReposPanel.classList.toggle('hidden', !conectado);
+
+    if (conectado) {
+      const login = estado.github.usuario.login;
+      el.ghAvatar.textContent = login.slice(0, 2).toUpperCase();
+      el.ghUserLogin.textContent = `@${login}${estado.github.usuario.nome ? ` (${estado.github.usuario.nome})` : ''}`;
+      const mapaMetodo = { gh: 'GitHub CLI (gh)', oauth: 'OAuth Device Flow', token: 'Token local seguro' };
+      el.ghUserMetodo.textContent = `Conectado via ${mapaMetodo[estado.github.metodo] || estado.github.metodo}`;
+    }
+    atualizarContagemSelecionados();
+  }
+
+  function atualizarContagemSelecionados() {
+    const n = estado.ghSelecionados.size;
+    el.labelContagemRepos.textContent = `${n} projeto(s) selecionado(s)`;
+    el.btnIncluirSelecionados.disabled = n === 0;
+  }
+
+  function renderizarListaReposGitHub() {
+    const busca = el.inputBuscaRepos.value.trim().toLowerCase();
+    el.ghReposList.textContent = '';
+    const visiveis = estado.ghReposCache.filter(
+      (r) => !busca || r.nomeCompleto.toLowerCase().includes(busca) || (r.descricao || '').toLowerCase().includes(busca),
+    );
+
+    if (visiveis.length === 0) {
+      const vazio = document.createElement('div');
+      vazio.className = 'gh-repo-item';
+      vazio.textContent = 'Nenhum repositório encontrado para este filtro.';
+      el.ghReposList.appendChild(vazio);
+      return;
+    }
+
+    for (const r of visiveis) {
+      const row = document.createElement('label');
+      row.className = 'gh-repo-item';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = estado.ghSelecionados.has(r.id);
+      cb.addEventListener('change', () => {
+        if (cb.checked) estado.ghSelecionados.add(r.id);
+        else estado.ghSelecionados.delete(r.id);
+        atualizarContagemSelecionados();
+      });
+
+      const meta = document.createElement('div');
+      meta.className = 'gh-repo-meta';
+
+      const nome = document.createElement('strong');
+      nome.textContent = r.nomeCompleto;
+
+      const desc = document.createElement('div');
+      desc.className = 'gh-repo-desc';
+      desc.textContent = r.descricao || 'Sem descrição';
+
+      meta.append(nome, desc);
+
+      const badgeVis = document.createElement('span');
+      badgeVis.className = 'pill pill-muted';
+      badgeVis.textContent = r.privado ? 'Privado' : 'Público';
+
+      row.append(cb, meta, badgeVis);
+
+      if (r.jaIncluido) {
+        const badgeInc = document.createElement('span');
+        badgeInc.className = 'pill pill-status running';
+        badgeInc.textContent = 'Já incluído';
+        row.appendChild(badgeInc);
+      }
+
+      el.ghReposList.appendChild(row);
+    }
+  }
+
+  async function carregarRepositoriosGitHub() {
+    if (!estado.github?.conectado) return;
+    el.ghReposList.textContent = 'Carregando seus repositórios do GitHub...';
+    try {
+      const res = await api('/api/github/repos');
+      estado.ghReposCache = res.repositorios || [];
+      renderizarListaReposGitHub();
+    } catch (e) {
+      el.ghReposList.textContent = `Erro ao carregar repositórios: ${e.message}`;
+    }
+  }
+
+  async function abrirModalGithub() {
+    el.modalGithub.showModal();
+    if (!estado.github?.conectado) {
+      try {
+        const res = await api('/api/github/status?auto=1');
+        estado.github = res.status;
+        atualizarTopoGitHubEWorkspaces();
+      } catch { /* segue desconectado */ }
+    }
+    renderizarEstadoModalGitHub();
+    if (estado.github?.conectado) {
+      await carregarRepositoriosGitHub();
+    }
   }
 
   function renderizarBarraAbas() {
@@ -372,7 +668,7 @@
     atualizarToolbarAtiva();
   }
 
-  async function abrirNovaAba({ perfilId, projeto = '', tarefa = 'codigo', titulo = '', comPrompt = false }) {
+  async function abrirNovaAba({ perfilId, workspaceId = '', projeto = '', tarefa = 'codigo', titulo = '', comPrompt = false, comandoInicial = '' }) {
     try {
       let promptInicial = null;
       if (comPrompt) {
@@ -381,19 +677,43 @@
         );
         promptInicial = resPrompt.prompt;
       }
+
+      const wsLista = estado.workspaces?.repositorios || [];
+      const wsEscolhido = workspaceId
+        ? wsLista.find((w) => w.id === workspaceId)
+        : estado.workspaces?.ativo;
+
       const projObj = projeto ? (estado.harness.projetos || []).find((p) => p.chave === projeto) : null;
+      const baseDir = wsEscolhido?.caminhoLocal || undefined;
+      const cwd = projObj?.pasta && baseDir ? `${baseDir}/${projObj.pasta}` : (projObj?.pasta || baseDir);
+      const sufixoRepo = wsEscolhido ? ` · ${wsEscolhido.repo}` : '';
+      const tituloAuto = titulo || (wsEscolhido && !projeto ? `${perfilId}${sufixoRepo}` : undefined);
+
       const { terminal } = await api('/api/terminais', {
         method: 'POST',
         body: JSON.stringify({
           perfilId,
-          projeto: projeto || null,
-          cwd: projObj?.pasta || undefined,
-          titulo: titulo || undefined,
+          projeto: projeto || (wsEscolhido ? wsEscolhido.nomeCompleto : null),
+          cwd,
+          titulo: tituloAuto,
           promptInicial,
         }),
       });
-      montarAba(terminal);
+      const item = montarAba(terminal);
       ativarAba(terminal.id);
+
+      if (comandoInicial) {
+        const enviarQuandoAbrir = () => {
+          if (item.ws && item.ws.readyState === WebSocket.OPEN) {
+            item.ws.send(JSON.stringify({ tipo: 'entrada', dados: `${comandoInicial}\r` }));
+          } else {
+            item.ws?.addEventListener('open', () => {
+              item.ws.send(JSON.stringify({ tipo: 'entrada', dados: `${comandoInicial}\r` }));
+            }, { once: true });
+          }
+        };
+        enviarQuandoAbrir();
+      }
     } catch (e) {
       avisar(`Erro ao abrir terminal: ${e.message}`);
     }
@@ -425,11 +745,192 @@
     }
   }
 
-  // Eventos de UI
+  // Eventos principais
   el.btnInicio.addEventListener('click', () => mostrarInicio());
   el.btnNovaAba.addEventListener('click', () => el.modal.showModal());
   el.btnFecharModal.addEventListener('click', () => el.modal.close());
   el.btnCancelarModal.addEventListener('click', () => el.modal.close());
+
+  el.selectWorkspaceAtivo.addEventListener('change', () => {
+    if (el.selectWorkspaceAtivo.value) ativarWorkspace(el.selectWorkspaceAtivo.value);
+  });
+
+  el.btnGithubModal.addEventListener('click', () => abrirModalGithub());
+  el.btnAbrirGhHome.addEventListener('click', () => abrirModalGithub());
+  el.btnFecharGh.addEventListener('click', () => el.modalGithub.close());
+
+  el.btnConectarGhCli.addEventListener('click', async () => {
+    try {
+      const res = await api('/api/github/conectar-gh', { method: 'POST', body: '{}' });
+      estado.github = res.status;
+      atualizarTopoGitHubEWorkspaces();
+      renderizarEstadoModalGitHub();
+      await carregarRepositoriosGitHub();
+      avisar(`Conectado ao GitHub como @${res.status.usuario.login}`);
+    } catch (e) {
+      avisar(e.message);
+    }
+  });
+
+  el.btnLoginGhWeb.addEventListener('click', () => {
+    el.modalGithub.close();
+    abrirNovaAba({
+      perfilId: 'shell',
+      titulo: 'GitHub Auth Web',
+      comandoInicial: 'gh auth login --web -h github.com',
+    });
+    avisar('Conclua o login no terminal aberto e depois clique em "Conectar com GitHub CLI".');
+  });
+
+  el.btnSalvarGhToken.addEventListener('click', async () => {
+    const token = el.inputGhToken.value.trim();
+    if (!token) return avisar('Informe o token do GitHub');
+    try {
+      const res = await api('/api/github/token', {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+      });
+      el.inputGhToken.value = '';
+      estado.github = res.status;
+      atualizarTopoGitHubEWorkspaces();
+      renderizarEstadoModalGitHub();
+      await carregarRepositoriosGitHub();
+      avisar(`Conectado ao GitHub como @${res.status.usuario.login}`);
+    } catch (e) {
+      avisar(e.message);
+    }
+  });
+
+  el.btnIniciarDevice.addEventListener('click', async () => {
+    try {
+      const clientId = el.inputGhClientId.value.trim();
+      const dados = await api('/api/github/device/iniciar', {
+        method: 'POST',
+        body: JSON.stringify({ clientId }),
+      });
+      estado.deviceFlow = dados;
+      el.deviceUserCode.textContent = dados.userCode;
+      el.deviceLink.href = dados.verificationUri;
+      el.deviceFlowBox.classList.remove('hidden');
+    } catch (e) {
+      avisar(e.message);
+    }
+  });
+
+  el.btnConfirmarDevice.addEventListener('click', async () => {
+    if (!estado.deviceFlow) return;
+    try {
+      const res = await api('/api/github/device/confirmar', {
+        method: 'POST',
+        body: JSON.stringify({
+          clientId: estado.deviceFlow.clientId,
+          deviceCode: estado.deviceFlow.deviceCode,
+        }),
+      });
+      if (res.pendente) {
+        avisar('Autorização ainda pendente no GitHub — conclua no navegador e clique novamente.');
+        return;
+      }
+      el.deviceFlowBox.classList.add('hidden');
+      estado.github = res;
+      atualizarTopoGitHubEWorkspaces();
+      renderizarEstadoModalGitHub();
+      await carregarRepositoriosGitHub();
+      avisar(`Conectado ao GitHub como @${res.usuario.login}`);
+    } catch (e) {
+      avisar(e.message);
+    }
+  });
+
+  el.btnRecarregarRepos.addEventListener('click', () => carregarRepositoriosGitHub());
+
+  el.btnDesconectarGh.addEventListener('click', async () => {
+    try {
+      const res = await api('/api/github/auth', { method: 'DELETE' });
+      estado.github = res.status;
+      estado.ghReposCache = [];
+      estado.ghSelecionados.clear();
+      atualizarTopoGitHubEWorkspaces();
+      renderizarEstadoModalGitHub();
+      avisar('Conta do GitHub desconectada.');
+    } catch (e) {
+      avisar(e.message);
+    }
+  });
+
+  el.inputBuscaRepos.addEventListener('input', () => renderizarListaReposGitHub());
+
+  el.btnMarcarVisiveis.addEventListener('click', () => {
+    const busca = el.inputBuscaRepos.value.trim().toLowerCase();
+    for (const r of estado.ghReposCache) {
+      if (!busca || r.nomeCompleto.toLowerCase().includes(busca) || (r.descricao || '').toLowerCase().includes(busca)) {
+        estado.ghSelecionados.add(r.id);
+      }
+    }
+    renderizarListaReposGitHub();
+    atualizarContagemSelecionados();
+  });
+
+  el.btnLimparSelecao.addEventListener('click', () => {
+    estado.ghSelecionados.clear();
+    renderizarListaReposGitHub();
+    atualizarContagemSelecionados();
+  });
+
+  el.btnIncluirSelecionados.addEventListener('click', async () => {
+    const escolhidos = estado.ghReposCache.filter((r) => estado.ghSelecionados.has(r.id));
+    if (escolhidos.length === 0) return;
+    const textoOriginal = el.btnIncluirSelecionados.textContent;
+    el.btnIncluirSelecionados.disabled = true;
+    el.btnIncluirSelecionados.textContent = 'Clonando e configurando...';
+    try {
+      const res = await api('/api/workspaces/incluir', {
+        method: 'POST',
+        body: JSON.stringify({
+          repositorios: escolhidos.map((r) => ({
+            owner: r.owner,
+            repo: r.repo,
+            privado: r.privado,
+            descricao: r.descricao,
+          })),
+          inicializarSdd: el.checkInitSdd.checked,
+        }),
+      });
+      estado.workspaces = res.workspaces;
+      estado.harness = res.harness;
+      estado.ghSelecionados.clear();
+      renderizarCardsEFormularios();
+      el.modalGithub.close();
+      avisar(`${escolhidos.length} projeto(s) incluído(s) no Harness!`);
+    } catch (e) {
+      avisar(`Erro ao incluir repositórios: ${e.message}`);
+    } finally {
+      el.btnIncluirSelecionados.textContent = textoOriginal;
+      atualizarContagemSelecionados();
+    }
+  });
+
+  el.btnIncluirLocal.addEventListener('click', async () => {
+    const caminho = el.inputPastaLocal.value.trim();
+    if (!caminho) return avisar('Informe o caminho da pasta local');
+    try {
+      const res = await api('/api/workspaces/local', {
+        method: 'POST',
+        body: JSON.stringify({
+          caminho,
+          inicializarSdd: el.checkInitLocal.checked,
+        }),
+      });
+      el.inputPastaLocal.value = '';
+      estado.workspaces = res.workspaces;
+      estado.harness = res.harness;
+      renderizarCardsEFormularios();
+      el.modalGithub.close();
+      avisar('Repositório local incluído no Harness!');
+    } catch (e) {
+      avisar(`Erro ao vincular pasta: ${e.message}`);
+    }
+  });
 
   el.formHome.addEventListener('submit', (ev) => {
     ev.preventDefault();
@@ -448,6 +949,7 @@
     el.modal.close();
     abrirNovaAba({
       perfilId: el.modalPerfil.value,
+      workspaceId: el.modalWorkspace.value,
       projeto: el.modalProjeto.value,
       tarefa: el.modalTarefa.value,
       titulo: el.modalTitulo.value.trim(),
@@ -488,8 +990,9 @@
       estado.token = dados.token;
       estado.perfis = dados.perfis || [];
       estado.harness = dados.harness || estado.harness;
+      estado.github = dados.github || estado.github;
+      estado.workspaces = dados.workspaces || estado.workspaces;
       if (dados.painelIaUrl) el.linkPainelIa.href = dados.painelIaUrl;
-      el.statusRaiz.textContent = estado.harness.raiz || '';
 
       renderizarCardsEFormularios();
 
@@ -503,11 +1006,171 @@
         renderizarBarraAbas();
         atualizarToolbarAtiva();
       }
+      // Primeiro acesso: primeiro escolhe os agentes e a forma de conexão; o GitHub abre depois.
+      if (!dados.agentes?.configurado) {
+        abrirModalAgentes(1);
+      } else if (estado.abas.size === 0 && (estado.workspaces?.repositorios || []).length === 0) {
+        abrirModalGithub();
+      }
     } catch (e) {
       el.statusConexao.textContent = `Falha ao conectar: ${e.message}`;
       avisar(`Erro na inicialização: ${e.message}`);
     }
   }
+
+  // ---- Agentes: escolha dos agentes e forma de conexão (primeiro acesso e depois, pelo botão Agentes)
+  const agentesEstado = { dados: null };
+  const escaparHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function mostrarPasso(n) {
+    document.getElementById('agentes-passo-1').classList.toggle('hidden', n !== 1);
+    document.getElementById('agentes-passo-2').classList.toggle('hidden', n !== 2);
+  }
+
+  function renderizarSelecaoAgentes() {
+    const lista = document.getElementById('agentes-lista-selecao');
+    const marcados = new Set(agentesEstado.dados?.selecionados || []);
+    lista.innerHTML = (agentesEstado.dados?.agentes || []).map((a) => `
+      <label class="agente-cartao">
+        <input type="checkbox" value="${escaparHtml(a.id)}" ${marcados.has(a.id) ? 'checked' : ''} />
+        <span><strong>${escaparHtml(a.nome)}</strong></span>
+      </label>`).join('');
+  }
+
+  function renderizarConexoesAgentes() {
+    const area = document.getElementById('agentes-conexoes');
+    const selecionados = (agentesEstado.dados?.agentes || []).filter((a) => a.selecionado);
+    if (selecionados.length === 0) {
+      area.innerHTML = '<p class="agentes-texto">Nenhum agente selecionado. Volte e escolha ao menos um.</p>';
+      return;
+    }
+    area.innerHTML = selecionados.map((a) => {
+      const metodos = a.metodos.map((m, i) => `
+        <label class="agente-metodo">
+          <input type="radio" name="metodo-${escaparHtml(a.id)}" value="${escaparHtml(m.id)}" ${i === 0 ? 'checked' : ''} />
+          ${escaparHtml(m.rotulo)}${m.verificado ? '' : ' <em class="aviso-verificacao">(confirmar na documentação do agente)</em>'}
+        </label>`).join('');
+      const status = a.conexao
+        ? `<div class="agente-status">Conectado: ${escaparHtml(a.conexao.metodo)} <button class="btn-small" type="button" data-desconectar="${escaparHtml(a.id)}">Desconectar</button></div>`
+        : '<div class="agente-status">Ainda não conectado</div>';
+      return `
+        <div class="agente-cartao-grande" data-agente="${escaparHtml(a.id)}">
+          <h3>${escaparHtml(a.nome)}</h3>
+          ${status}
+          <div class="agente-metodos">${metodos}</div>
+          <input type="password" class="agente-chave" autocomplete="off" placeholder="Cole a chave ou o token (quando a forma pedir)" />
+          <div class="agente-acoes">
+            <button class="btn-small" type="button" data-salvar="${escaparHtml(a.id)}">Salvar conexão</button>
+            <button class="btn-small" type="button" data-login="${escaparHtml(a.id)}">Abrir login no terminal</button>
+          </div>
+          <p class="agentes-texto" data-ajuda="${escaparHtml(a.id)}"></p>
+        </div>`;
+    }).join('');
+    area.querySelectorAll('[data-salvar]').forEach((b) => b.addEventListener('click', () => salvarConexaoAgente(b.dataset.salvar)));
+    area.querySelectorAll('[data-login]').forEach((b) => b.addEventListener('click', () => abrirLoginAgente(b.dataset.login)));
+    area.querySelectorAll('[data-desconectar]').forEach((b) => b.addEventListener('click', () => desconectarAgente(b.dataset.desconectar)));
+    area.querySelectorAll('.agente-metodos input[type=radio]').forEach((r) => r.addEventListener('change', () => atualizarAjudaAgente(r.name.replace('metodo-', ''))));
+    selecionados.forEach((a) => atualizarAjudaAgente(a.id));
+  }
+
+  function metodoEscolhido(agenteId) {
+    const agente = agentesEstado.dados.agentes.find((a) => a.id === agenteId);
+    const marcado = document.querySelector(`input[name="metodo-${CSS.escape(agenteId)}"]:checked`);
+    return agente?.metodos.find((m) => m.id === marcado?.value) || null;
+  }
+
+  function atualizarAjudaAgente(agenteId) {
+    const metodo = metodoEscolhido(agenteId);
+    const cartao = document.querySelector(`[data-agente="${CSS.escape(agenteId)}"]`);
+    if (!cartao || !metodo) return;
+    cartao.querySelector('.agente-chave').style.display = metodo.tipo === 'terminal' ? 'none' : '';
+    cartao.querySelector('[data-login]').style.display = metodo.temLogin || metodo.tipo === 'terminal' || metodo.tipo === 'terminal-e-chave' ? '' : 'none';
+    cartao.querySelector('[data-ajuda]').textContent = metodo.instrucao;
+  }
+
+  async function abrirModalAgentes(passo = 1) {
+    const dialogo = document.getElementById('modal-agentes');
+    if (!dialogo.open) dialogo.showModal();
+    try {
+      const r = await api('/api/agentes');
+      agentesEstado.dados = r.agentes;
+    } catch (e) {
+      avisar(`Não foi possível carregar os agentes: ${e.message}`);
+      return;
+    }
+    renderizarSelecaoAgentes();
+    renderizarConexoesAgentes();
+    mostrarPasso(passo);
+  }
+
+  async function avancarSelecaoAgentes() {
+    const ids = Array.from(document.querySelectorAll('#agentes-lista-selecao input:checked')).map((c) => c.value);
+    if (ids.length === 0) {
+      avisar('Escolha ao menos um agente para continuar.');
+      return;
+    }
+    try {
+      const r = await api('/api/agentes/selecao', { method: 'POST', body: JSON.stringify({ ids }) });
+      agentesEstado.dados = r.agentes;
+      renderizarConexoesAgentes();
+      mostrarPasso(2);
+    } catch (e) {
+      avisar(e.message);
+    }
+  }
+
+  async function salvarConexaoAgente(agenteId) {
+    const metodo = metodoEscolhido(agenteId);
+    const cartao = document.querySelector(`[data-agente="${CSS.escape(agenteId)}"]`);
+    const chave = cartao.querySelector('.agente-chave').value;
+    try {
+      const r = await api('/api/agentes/conexao', {
+        method: 'POST',
+        body: JSON.stringify({ agente: agenteId, metodo: metodo.id, chave }),
+      });
+      agentesEstado.dados = r.agentes;
+      cartao.querySelector('.agente-chave').value = '';
+      renderizarConexoesAgentes();
+      avisar(`${metodo.rotulo}: conexão salva.`);
+    } catch (e) {
+      avisar(e.message);
+    }
+  }
+
+  async function abrirLoginAgente(agenteId) {
+    const metodo = metodoEscolhido(agenteId);
+    try {
+      const r = await api('/api/agentes/login', {
+        method: 'POST',
+        body: JSON.stringify({ agente: agenteId, metodo: metodo.id }),
+      });
+      montarAba(r.terminal);
+      ativarAba(r.terminal.id);
+      document.getElementById('modal-agentes').close();
+      avisar('Terminal de login aberto. Conclua o login nele e, se a forma pedir, cole o token aqui.');
+    } catch (e) {
+      avisar(e.message);
+    }
+  }
+
+  async function desconectarAgente(agenteId) {
+    try {
+      const r = await api(`/api/agentes/conexao/${encodeURIComponent(agenteId)}`, { method: 'DELETE' });
+      agentesEstado.dados = r.agentes;
+      renderizarConexoesAgentes();
+    } catch (e) {
+      avisar(e.message);
+    }
+  }
+
+  document.getElementById('btn-agentes-modal').addEventListener('click', () => abrirModalAgentes());
+  document.getElementById('btn-fechar-agentes').addEventListener('click', () => document.getElementById('modal-agentes').close());
+  document.getElementById('btn-agentes-avancar').addEventListener('click', () => avancarSelecaoAgentes());
+  document.getElementById('btn-agentes-voltar').addEventListener('click', () => mostrarPasso(1));
+  document.getElementById('btn-agentes-concluir').addEventListener('click', () => {
+    document.getElementById('modal-agentes').close();
+    if (agentesEstado.dados?.configurado && (estado.workspaces?.repositorios || []).length === 0) abrirModalGithub();
+  });
 
   iniciar();
 })();
