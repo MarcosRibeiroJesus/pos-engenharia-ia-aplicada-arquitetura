@@ -1,0 +1,52 @@
+name: 03-mcp-regras-cdb · CI
+
+# CI de código da D03 (T010; Art. III, RNF-002, RNF-004). Só o que não precisa de credencial:
+# Vitest e Terraform (fmt, validate e test com mock provider). Sem OIDC, sem conta e sem chamada
+# a modelo: o componente com Claude é testado com respostas gravadas.
+on:
+  pull_request:
+    paths:
+      - "modulos/03-mcp/arquitetura/**"
+      - "harness/**"
+      - ".github/workflows/03-mcp-regras-cdb-ci.yml"
+
+permissions:
+  contents: read
+
+env:
+  M: modulos/03-mcp/arquitetura
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+      - name: Vitest
+        working-directory: ${{ env.M }}
+        run: |
+          set -euo pipefail
+          if [ -f package.json ]; then
+            npm ci
+            npm test
+          else
+            echo "package.json ainda não existe (T012); nada a rodar"
+          fi
+      - name: Terraform fmt, validate e test
+        working-directory: ${{ env.M }}/infra/terraform
+        run: |
+          set -euo pipefail
+          if [ -f versions.tf ]; then
+            terraform fmt -check -recursive
+            # o backend s3 é parcial: sem -backend=false o init pediria bucket e credencial
+            terraform init -backend=false -input=false
+            terraform validate
+            terraform test
+          else
+            echo "infra/terraform ainda não existe (T011); nada a rodar"
+          fi

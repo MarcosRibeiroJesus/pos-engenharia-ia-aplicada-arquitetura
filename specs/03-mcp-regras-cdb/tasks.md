@@ -30,7 +30,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha.
   - **Depende de:** T001.
 
 ## Fase 1 · Regras da constituição como testes, workflows e esqueleto Terraform
-- [ ] T010 [engenheiro-terraform] Workflows de apply, destroy e CI da D03 a partir dos modelos · Art. III, Art. V, RNF-002, RNF-004 · TH-WF-01, `estado.py validar`
+- [x] T010 [engenheiro-terraform] Workflows de apply, destroy e CI da D03 a partir dos modelos · Art. III, Art. V, RNF-002, RNF-004 · TH-WF-01, `estado.py validar`
   - **Teste vermelho:** `TH-WF-01` em `harness/testes/test_workflows_03_mcp.py` reprova se `.github/workflows/03-mcp-regras-cdb-apply.yml`, `03-mcp-regras-cdb-destroy.yml` ou `03-mcp-regras-cdb-ci.yml` não existirem, se apply/destroy divergirem da estrutura de `harness/modelos/apply.yml` e `destroy.yml` (`prazo_horas` ≤ 23, `confirm_stack`, ambiente `aws-lab-destroy`, OIDC só no job, verificação de sobras pela tag `project=03-mcp-regras-cdb` e `harness/infra.py`), se as actions não usarem o mesmo SHA do repositório, ou se o workflow de CI citar `bedrock` ou `Converse`.
   - **Arquivos:** `.github/workflows/03-mcp-regras-cdb-apply.yml`, `.github/workflows/03-mcp-regras-cdb-destroy.yml`, `.github/workflows/03-mcp-regras-cdb-ci.yml`, `harness/testes/test_workflows_03_mcp.py`.
   - **Aceite:** `test_workflows.py` e `test_workflows_03_mcp.py` verdes; `03-mcp-regras-cdb-ci.yml` roda Vitest (`npm test`) e `terraform fmt -check`, `validate` e `test` sem credencial da AWS.
