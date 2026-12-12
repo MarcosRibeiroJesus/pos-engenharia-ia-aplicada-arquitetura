@@ -1,6 +1,6 @@
 # Versão do harness
 
-**Versão atual: 0.7.0** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
+**Versão atual: 0.7.2** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
 
 ## Critérios para a 1.0 (estável e testada)
 | # | Critério | Como se prova | Situação |
@@ -15,6 +15,8 @@
 | 8 | Documentação | README do harness com instalação em no máximo 5 passos | pendente |
 
 ## Histórico
+- **0.7.2:** (independente do PR #83 da D-100, que usa 0.7.1)
+  - PR ao concluir (D-101): hook `Stop` `.claude/hooks/gate_pr_aberto.py` bloqueia o fim da resposta quando o plano do projeto está 100% `[x]` (exceto `[DONO]`) sem PR aberto ou com commits sem push; fora de projeto, quando há commits sem push ou sem PR e o último não é `wip` (`gh` ausente ou com falha só cobre o caso de push). Nunca trava a sessão (erro sai sem bloquear; `stop_hook_active` evita laço). Regra em `CLAUDE.md` e `AGENTS.md` §4. Testes em `.claude/hooks/test_gate_pr_aberto.py`. Critério 2 (gates estáveis) afetado: regra de entrega que era convenção virou gate programático.
 - **0.7.0:**
   - destroy automático padrão de 6 h após a subida (decisão do dono); o teto de 24 h (D-024) continua valendo para `estender` e para o máximo do apply. `harness/infra.py` e o modelo `harness/modelos/apply.yml` mudam. O workflow real `.github/workflows/*-apply.yml` ainda tem 24 e precisa ser ajustado por revisão humana (as regras proíbem agentes de alterar `.github/workflows/`).
   - hook de 230 mil tokens (D-076) passa a salvar o estado da sessão em `harness/handoff/<sessao>.json` (gitignorado) e a pedir ao dono que decida fechar ou continuar. A memória compartilhada não é escrita pelo hook: só a orquestração grava nela.
