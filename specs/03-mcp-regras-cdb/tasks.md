@@ -35,7 +35,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha.
   - **Arquivos:** `.github/workflows/03-mcp-regras-cdb-apply.yml`, `.github/workflows/03-mcp-regras-cdb-destroy.yml`, `.github/workflows/03-mcp-regras-cdb-ci.yml`, `harness/testes/test_workflows_03_mcp.py`.
   - **Aceite:** `test_workflows.py` e `test_workflows_03_mcp.py` verdes; `03-mcp-regras-cdb-ci.yml` roda Vitest (`npm test`) e `terraform fmt -check`, `validate` e `test` sem credencial da AWS.
   - **Depende de:** T001.
-- [ ] T011 [engenheiro-terraform] Esqueleto Terraform da D03 com tags, prefixo, região `us-east-1` e state remoto com lock · Art. VI, RNF-003, RNF-006 · TT-TAG-01, TT-PRE-01, TT-REG-01
+- [x] T011 [engenheiro-terraform] Esqueleto Terraform da D03 com tags, prefixo, região `us-east-1` e state remoto com lock · Art. VI, RNF-003, RNF-006 · TT-TAG-01, TT-PRE-01, TT-REG-01
   - **Teste vermelho:** `M/infra/terraform/tests/tags.tftest.hcl` (a partir de `harness/modelos/tags.tftest.hcl`) afirma `project = "03-mcp-regras-cdb"`, `module` em kebab e `managed-by = "terraform"`; `tests/regiao.tftest.hcl` afirma `var.regiao == "us-east-1"` e `versions.tf` com `backend "s3" { use_lockfile = true }`; `tests/prefixo.tftest.hcl` reprova fixture com nome fora de `^03-mcp-regras-cdb-` e fora das exceções do ADR-0006.
   - **Arquivos:** `M/infra/terraform/{versions.tf,providers.tf,variables.tf,main.tf,outputs.tf,terraform.tfvars.example}`, `M/infra/terraform/tests/{tags.tftest.hcl,regiao.tftest.hcl,prefixo.tftest.hcl}`.
   - **Aceite:** `terraform fmt -check`, `terraform validate`, `terraform test`, `tflint` e `checkov` verdes; `TH-COST-01` confirma que o default de `var.teto_diario_usd` em `variables.tf` é `0.50` (igual ao `harness/estado.json`).

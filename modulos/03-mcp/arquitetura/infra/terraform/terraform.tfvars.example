@@ -1,0 +1,3 @@
+projeto         = "03-mcp-regras-cdb"
+regiao          = "us-east-1"
+teto_diario_usd = 0.50
