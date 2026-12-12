@@ -11,7 +11,7 @@ D-085 pôs o commit da troca no branch `harness/<tarefa>`. Se o agente trabalhas
 3. **Handoff com a tarefa:** `.harness/handoff.md` é gravado no worktree da tarefa e entra no commit da troca, viajando com o branch; o próximo agente o lê ali. A tela mostra o handoff da tarefa ativa.
 4. **Sem commit automático no branch do usuário:** mudanças do plano de controle ficam como alterações não comitadas no checkout principal; a interface mostra e oferece "comitar `.harness/`" como ação explícita.
 5. **Caminhos do harness no worktree são somente leitura para o agente:** antes de cada commit no worktree, alterações em `.harness/tasks/`, `.harness/auditoria/`, `.harness/plan/aprovacao.json` e `.harness/config.json` são revertidas e auditadas (`edicao_fora_da_api`).
-6. **Limpeza:** o worktree é removido (`git worktree remove`) quando a tarefa é `cancelada`, ou após a integração do branch, cuja política está **[PENDENTE: MA-P8]**. O branch nunca é apagado pelo harness.
+6. **Limpeza:** o worktree é removido (`git worktree remove`) quando a tarefa é `cancelada`, ou após a integração do branch, que é feita por PR aberto pelo harness com `gh pr create` depois de `concluida` (D-090); o worktree sai quando o PR é mergeado ou fechado. O branch nunca é apagado pelo harness.
 
 ## Alternativas rejeitadas
 - **`git switch` no checkout do usuário:** muda o branch sob os pés de quem edita e exige árvore limpa.

@@ -1,7 +1,7 @@
 # Spec: harness multiagente com projeto ativo, memória `.harness/` e orquestração no navegador
 
 - **Projeto:** `sdd-harness-multiagente` · **Base:** `specs/sdd-harness-npm/` (v0.8.0, branch `harness/pacote-npm-generico`) · **Versão alvo:** `0.9.0`
-- **Fase:** esclarecer (MA-P1, MA-P2, MA-P4 e MA-P5 respondidas em 2026-12-11: D-085 a D-088; MA-P3 e MA-P6 abertas, não bloqueiam o plano)
+- **Fase:** esclarecer (MA-P1, MA-P2, MA-P4 e MA-P5 respondidas em 2026-12-11: D-085 a D-088; MA-P3, MA-P7 e MA-P8 respondidas: D-089 a D-091; só MA-P6 aberta)
 - **Status:** esclarecida em parte: as ambiguidades técnicas foram decididas abaixo; as de produto e escopo estão em `## Perguntas ao dono`
 - **Artigos da constituição:** I, II, III, IV, V, VII, VIII
 
@@ -283,7 +283,7 @@ Tarefas CCAR-F exercitadas:
 - Dois agentes de execução ao mesmo tempo no mesmo projeto: na 0.9, um por vez, mais a sessão principal (D-088).
 - Sincronizar `.harness/` entre máquinas além do git normal; push e pull continuam do usuário; a troca automática não faz push (D-085).
 - Agentes além dos quatro do catálogo (D-082); um novo exige spec própria.
-- Guardar a transcrição da sessão principal em `.harness/` [PENDENTE: MA-P3].
+- Guardar a transcrição da sessão principal em `.harness/`: a conversa fica só no estado local; a memória guarda fatos e decisões com fonte (D-091).
 - Publicação da 0.9.0 no npm [PENDENTE: MA-P6].
 - Notificação fora do navegador (celular, e-mail).
 
@@ -307,7 +307,7 @@ D-080 (pacote público genérico, base v0.8.0), D-081 (chat pelo `claude -p --re
 |---|---|---|---|---|
 | MA-P1 · **Respondida (D-085):** (b) branch `harness/<tarefa>`, sem push | Na troca automática (D-084), em que branch o harness comita, e ele faz push? | RF-118 (passo `commit`), H4.b | (a) commit no branch atual, sem push: simples, mas outra máquina não vê o trabalho; (b) commit num branch de trabalho do harness (`harness/<tarefa>`), sem push: protege o branch principal, deixa branches para limpar; (c) como (b), com push: continuidade entre máquinas, mas escreve no remoto do usuário sem ação dele | (b): não toca o branch principal e não escreve no remoto sem ação do usuário |
 | MA-P2 · **Respondida (D-086):** (a) privado por padrão | Visibilidade padrão do repositório criado pelo `gh repo create` | RF-102, H1.c | (a) privado por padrão, mudável na hora: seguro, um clique a mais para quem quer público; (b) sem padrão, o usuário sempre escolhe: explícito, um passo a mais; (c) público por padrão: rápido, risco de expor `.harness/` | (a): nada público por padrão (Art. IV) |
-| MA-P3 | A transcrição da sessão principal entra em `.harness/` (versionada)? | H5.a, RNF-101 | (a) não: só fatos e decisões viram memória, a conversa fica no CLI local; menos risco, perde o texto completo; (b) sim, resumida por sessão: rastro legível, mais tokens e risco de dado sensível; (c) sim, completa: tudo versionado, maior risco e repositório pesado | (a): a memória por fato preserva o que importa sem versionar a conversa |
+| MA-P3 · **Respondida (D-091):** (a) não | A transcrição da sessão principal entra em `.harness/` (versionada)? | H5.a, RNF-101 | (a) não: só fatos e decisões viram memória, a conversa fica no CLI local; menos risco, perde o texto completo; (b) sim, resumida por sessão: rastro legível, mais tokens e risco de dado sensível; (c) sim, completa: tudo versionado, maior risco e repositório pesado | (a): a memória por fato preserva o que importa sem versionar a conversa |
 | MA-P4 · **Respondida (D-087):** (a) só Claude Code na 0.9 | O papel `principal` pode ser de outro agente além do Claude Code? | RF-123, H5.d, risco "cota do principal" | (a) só Claude Code na 0.9, coerente com D-081; se a cota acabar, a validação espera; (b) qualquer agente, com motor de chat por adaptador: continuidade total, escopo bem maior; (c) Claude Code principal e um segundo par como "reserva" só para validar: meio-termo, exige validação por outro CLI | (a): mantém o escopo da 0.9 e a D-081; a reserva pode vir numa spec seguinte |
 | MA-P5 · **Respondida (D-088):** (a) um por vez | Na 0.9, mais de um agente de execução pode trabalhar ao mesmo tempo no mesmo projeto? | fora de escopo, RNF-102, tela de agentes | (a) não, um por vez por projeto, mais a sessão principal: simples, sem conflito de arquivos; (b) sim, em worktrees separados: mais rápido, exige isolamento e merge | (a): o pedido fala em "um de cada vez ou alternando", e o lock fica simples |
 | MA-P6 | A 0.9.0 será publicada no npm ao fim do projeto? | só a fase publicar | (a) sim, pelo workflow OIDC da base; (b) só depois de uso local por um período; (c) decidir na fase verificar | (c): a spec e o plano não dependem disso |

@@ -2,14 +2,14 @@
 
 - **Spec:** `specs/sdd-harness-multiagente/spec.md` (commit e022cb7) · **Status:** rascunho, aguardando aprovação do dono (D-033)
 - **Base:** `specs/sdd-harness-npm/` (v0.8.0) · **Versão alvo:** `0.9.0` · **Decisões do dono aplicadas:** D-080 (pacote público genérico), D-081 (chat por `claude -p --resume`), D-082 (quatro adaptadores), D-083 (`.harness/` só nos projetos do pacote), D-084 (troca automática auditada), D-085 (commit da troca em `harness/<tarefa>`, sem push), D-086 (repositório novo privado por padrão), D-087 (só o Claude Code é principal na 0.9), D-088 (um agente de execução por vez por projeto)
-- **Pendentes que o plano não decide:** MA-P3 (transcrição em `.harness/`), MA-P6 (publicação no npm), MA-P7 e MA-P8 (novas, em `## Perguntas ao dono`)
+- **Pendentes que o plano não decide:** MA-P6 (publicação no npm). MA-P3, MA-P7 e MA-P8 foram respondidas em 2026-12-11 (D-089 a D-091)
 - **Sem AWS, sem Terraform, sem nuvem.** É um pacote Node.js local: CLI, servidor HTTP em `127.0.0.1` e interface estática. As seções AWS do template (Floci, Budgets, destroy, cloud comparativa) não se aplicam e estão marcadas assim.
 
 ## Verificação da constituição
 | Artigo | Como o plano cumpre | Risco |
 |---|---|---|
 | I · SDD | Este plano vem da spec esclarecida; nada de código antes de `tasks.md` e do gate `sdd-analisar`. As fases F1..F8 viram tarefas com teste vermelho primeiro. | O projeto ainda não está em `harness/estado.json` neste worktree (ver "Pendências de harness"). |
-| II · Decisões do dono | D-080..D-088 aplicadas sem reabrir; MA-P3 e MA-P6 seguem pendentes e o plano funciona com qualquer resposta; MA-P7 e MA-P8 entram como perguntas, com o comportamento afetado marcado `[PENDENTE]`. | Nenhum. |
+| II · Decisões do dono | D-080..D-091 aplicadas sem reabrir; só MA-P6 (publicação) segue pendente e não afeta o plano. | Nenhum. |
 | III · Testes primeiro | `node:test` em toda a suíte; teste de contrato único para os quatro adaptadores; motor do chat e CLIs por respostas gravadas (RNF-105); matriz requisito → teste em `matriz.md`. A F1 grava as saídas reais antes de escrever qualquer classificador. | Cota esgotada real é difícil de provocar: fixture sintética fica marcada `origem: "sintetica"` e aparece como lacuna no relatório (ADR-0002). |
 | IV · Segurança por padrão | Herda RNF-001 (localhost, `Host`, `Origin`, `X-Harness-Token`); `execFile`/`spawn` sem shell, inclusive no Windows (ADR-0002); detector de segredos antes de qualquer escrita em `.harness/` (ADR-0004); sessão principal só leitura e sem rede (ADR-0001); comandos de teste só da lista confirmada pelo usuário (ADR-0005); repositório novo privado (D-086). | Permissões dos agentes de execução headless dependem de MA-P7. |
 | V · Custo consciente | Custo de nuvem US$ 0: sem chave de API (D-081), o motor remove `ANTHROPIC_API_KEY` do ambiente do processo filho; no máximo 2 retentativas por chamada; nenhum laço do motor sem ação do usuário ou evento de tarefa (RNF-107). `teto_diario_usd` não se aplica. | Consumo do limite de uso do plano do usuário (estimativa por ação na seção "Custo"). |
@@ -107,8 +107,8 @@ Todos em `apps/harness-ui/src/` (copiados para o `dist/` pelo `build-dist.js`), 
 - **Plano de controle:** `.harness/` do checkout principal do projeto (o caminho registrado). Só o harness escreve ali, pela API do `harness-store`. O harness **não comita** no branch do usuário: a tela mostra "alterações em `.harness/` não comitadas" e oferece "comitar `.harness/`" como ação explícita.
 - **Trabalho da tarefa:** worktree em `<SDD_HARNESS_HOME>/projetos/<id>/worktrees/<tarefa>`, branch `harness/<tarefa>` criado a partir do `HEAD` do usuário. O agente roda ali; o commit da troca (D-085) e o handoff da tarefa ficam nesse branch, sem push.
 - **Mudança indevida:** antes de cada commit no worktree, alterações em `.harness/tasks/`, `.harness/auditoria/`, `.harness/plan/aprovacao.json` e `.harness/config.json` feitas pelo agente são descartadas e auditadas (`edicao_fora_da_api`); o estado oficial está no plano de controle.
-- **Integração do branch `harness/<tarefa>` depois de `concluida`:** `[PENDENTE: MA-P8]`. Até a resposta, o branch fica disponível para o usuário integrar.
-- **Estado local:** `sessao.json` (`session_id`), `agentes-estado.json` (indisponibilidade), `execucao.json` (agente em execução, pid, intenção de troca em curso), `chat.jsonl` (histórico exibido na tela; fica fora do repositório, então não depende de MA-P3).
+- **Integração do branch `harness/<tarefa>` depois de `concluida` (D-090):** depois da validação, o harness faz push do branch `harness/<tarefa>` e abre um PR com `gh pr create` para o branch de origem, com o resumo da validação no corpo. Nunca faz merge. A troca automática continua sem push (D-085); o push só acontece aqui, depois de `concluida`.
+- **Estado local:** `sessao.json` (`session_id`), `agentes-estado.json` (indisponibilidade), `execucao.json` (agente em execução, pid, intenção de troca em curso), `chat.jsonl` (histórico exibido na tela; fica fora do repositório, conforme D-091).
 
 ## Fluxos principais
 
@@ -257,7 +257,7 @@ Fronteiras: navegador ↔ servidor local; servidor ↔ CLIs (processos filhos); 
 | Elevation: comando de teste proposto pelo modelo executa código arbitrário | Gate só roda comandos de `testes_padrao` ou confirmados pelo usuário; sem shell; operadores de shell recusados | `gate-conclusao.test.js` |
 | Elevation: injeção de comando nos CLIs (Windows `.cmd`) | `execFile`/`spawn` sem shell; resolução do shim para `node <entrada.js>` | `perfis.test.js`, contrato dos adaptadores |
 | Path traversal em contexto e fatos | Caminhos resolvidos e conferidos dentro do projeto; `slug` por regex | `sessao-principal.test.js`, `memoria.test.js` |
-| Agente de execução com permissões amplas | Perfil de permissão por adaptador `[PENDENTE: MA-P7]` | contrato dos adaptadores (argv por perfil) |
+| Agente de execução com permissões amplas | Perfil restrito por padrão em todo adaptador (escrita só no worktree, shell só para git e para os testes permitidos); o perfil amplo só por projeto, numa ação explícita do usuário, auditada (D-089) | contrato dos adaptadores (argv por perfil) |
 
 ## Custo
 | Componente | Custo de 24 h (US$) | Fonte |
@@ -313,12 +313,12 @@ F2 e F1 podem correr em paralelo; F4 em paralelo com F5 e F6 depois de F3. As ro
 | Cota do principal esgota | validação e planejamento param | tarefas ficam em `em_validacao` com aviso e horário; sem principal alternativo (D-087) |
 | `rename` no Windows falha com arquivo aberto | escrita perdida | retentativa curta; o temporário é apagado em qualquer falha |
 | Worktree e caminho longo no Windows | falha de checkout | worktrees sob `<SDD_HARNESS_HOME>` (caminho curto), erro claro com sugestão de `core.longpaths` |
-| Agente de execução com rede e credencial do `gh` faz push | escrita no remoto sem ação do usuário | o harness nunca faz push (D-085); o perfil de permissão depende de MA-P7 |
+| Agente de execução com rede e credencial do `gh` faz push | escrita no remoto sem ação do usuário | o agente de execução nunca faz push (perfil restrito, D-089); só o harness faz push, e só do branch da tarefa depois de `concluida` (D-090) |
 
 ## Perguntas ao dono
 | id | pergunta | bloqueia | opções | recomendação |
 |---|---|---|---|---|
-| MA-P7 | Qual o nível de permissão padrão dos agentes de execução quando rodam sem interface (cada CLI exige aprovar ferramentas antes; no modo headless isso vira flag)? | F6 (argv de `iniciar` por adaptador) | (a) restrito por padrão (escrita só no worktree, shell só para git e comandos de teste), com modo amplo ligado por projeto numa ação explícita: seguro, o agente pode parar pedindo permissão em tarefas incomuns; (b) sempre restrito, sem modo amplo: mais simples e seguro, algumas tarefas não andam sem intervenção; (c) amplo por padrão (`--allow-all-tools`, `--dangerously-skip-permissions` e equivalentes): menos atrito, o agente pode rodar qualquer comando e acessar a rede | (a): menor privilégio por padrão, com saída explícita para quem precisa |
-| MA-P8 | Depois de `concluida`, o que acontece com o branch `harness/<tarefa>`? | F7 (passo pós-conclusão) | (a) nada: o usuário integra (merge ou PR) quando quiser; simples e sem escrita no branch dele, deixa branches acumulando; (b) merge local fast-forward no branch de origem, sem push: fluxo contínuo, escreve no branch do usuário; (c) abrir PR com `gh pr create`: revisão no GitHub, faz push (contraria o espírito da D-085) | (a): coerente com "sem escrita no branch do usuário sem ação dele"; a tela lista os branches prontos para integrar |
-| MA-P3 | (já aberta na spec) Transcrição da sessão principal em `.harness/` | só a exportação; o histórico local da tela não depende | ver spec | ver spec |
+| MA-P7 · **Respondida (D-089):** (a) restrito, amplo por projeto | Qual o nível de permissão padrão dos agentes de execução quando rodam sem interface (cada CLI exige aprovar ferramentas antes; no modo headless isso vira flag)? | F6 (argv de `iniciar` por adaptador) | (a) restrito por padrão (escrita só no worktree, shell só para git e comandos de teste), com modo amplo ligado por projeto numa ação explícita: seguro, o agente pode parar pedindo permissão em tarefas incomuns; (b) sempre restrito, sem modo amplo: mais simples e seguro, algumas tarefas não andam sem intervenção; (c) amplo por padrão (`--allow-all-tools`, `--dangerously-skip-permissions` e equivalentes): menos atrito, o agente pode rodar qualquer comando e acessar a rede | (a): menor privilégio por padrão, com saída explícita para quem precisa |
+| MA-P8 · **Respondida (D-090):** (c) PR com `gh pr create` | Depois de `concluida`, o que acontece com o branch `harness/<tarefa>`? | F7 (passo pós-conclusão) | (a) nada: o usuário integra (merge ou PR) quando quiser; simples e sem escrita no branch dele, deixa branches acumulando; (b) merge local fast-forward no branch de origem, sem push: fluxo contínuo, escreve no branch do usuário; (c) abrir PR com `gh pr create`: revisão no GitHub, faz push (contraria o espírito da D-085) | (a): coerente com "sem escrita no branch do usuário sem ação dele"; a tela lista os branches prontos para integrar |
+| MA-P3 · **Respondida (D-091):** (a) não, só fatos e decisões | (já aberta na spec) Transcrição da sessão principal em `.harness/` | só a exportação; o histórico local da tela não depende | ver spec | ver spec |
 | MA-P6 | (já aberta na spec) Publicação da 0.9.0 no npm | só a fase publicar | ver spec | ver spec |

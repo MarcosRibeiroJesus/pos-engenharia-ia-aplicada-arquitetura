@@ -13,7 +13,7 @@ Claude Code, Codex, Antigravity e Copilot têm CLIs diferentes em flags, formato
 5. **Timeout por execução** (configurável): estourou, o processo é encerrado e classificado `desconhecido`.
 6. **Fixtures com proveniência:** `test/fixtures/cli/<agente>/<cenario>.json` traz `origem: "real"|"sintetica"`, `versaoCli`, argv esperado, saída, código e classificação esperada. O teste de contrato exige `ok`, `cota_esgotada`, `auth` e `desconhecido` para cada agente; falta reprova. Fixture `sintetica` é permitida, mas o relatório da fase verificar a lista como lacuna até existir a gravação real.
 7. **Captura contínua:** saídas classificadas como `desconhecido` em uso real ficam no estado local (`<HOME>/projetos/<id>/capturas/`, `0600`, sanitizadas) para virar fixture.
-8. **Permissões do agente headless:** cada adaptador tem perfis de argv (restrito e amplo); o padrão depende de **[PENDENTE: MA-P7]**.
+8. **Permissões do agente headless:** cada adaptador tem perfis de argv (restrito e amplo); o padrão é o restrito; o amplo só por projeto, numa ação explícita e auditada (D-089).
 9. **Versão registrada:** `versao()` entra em cada linha de troca.
 
 ## Alternativas rejeitadas
