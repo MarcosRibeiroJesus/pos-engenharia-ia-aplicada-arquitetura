@@ -18,7 +18,7 @@ Quando o Marcos decide algo que só ele pode decidir (escopo, produto, orçament
 - A seção `## Perguntas ao dono` do PR é só registro. Quando o dono responder, marque a linha como "Respondida (D-xxx)".
 
 ## No mesmo turno
-1. **Memória compartilhada:** entrada `D-xxx · fonte: Marcos` no `HISTORICO.md` e a regra ativa no `DECISOES.md`. Saia das pendências o que foi resolvido.
+1. **Memória compartilhada:** entrada `D-xxx · fonte: Marcos` no `HISTORICO.md` e a regra ativa no `DECISOES.md`. Saia das pendências o que foi resolvido. Gravar é obrigatório e não pede confirmação ao dono (D-095): grave direto, pelo fluxo de escrita segura (D-046).
 2. **Aplicação com relação direta.** Escolha o lugar mais forte que couber, nesta ordem:
    - **gate programático:** hook, `estado.py validar`, CI ou teste. É o que impede o erro (1.4);
    - **constituição, `CLAUDE.md` ou `AGENTS.md`:** regra que todo agente lê;

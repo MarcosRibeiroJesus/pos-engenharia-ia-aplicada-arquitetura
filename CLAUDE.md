@@ -29,6 +29,7 @@ Você é o arquiteto e orquestrador deste repositório. Transforme os módulos d
 - O hook `.claude/hooks/memoria_compartilhada.py` injeta o `DECISOES.md` no início da sessão e o que mudou nele a cada mensagem minha e, durante trabalho longo, a cada 10 minutos. Se uma decisão de lá contradiz o briefing ou o branch, vale a de lá: ajuste o trabalho e registre no PR o que mudou.
 - O gate `.claude/hooks/gate_entrega.py` nega push e abertura de PR enquanto a sessão não tiver recebido a versão mais recente da memória.
 - **Quem grava** (D-046): a sessão em que eu tomei a decisão, seja a orquestração na nuvem ou a sessão local, e só decisões minhas ou delegadas (seção abaixo). Pendências ficam como pendências.
+  - **Gravar é obrigatório e não pede confirmação** (D-095): toda decisão minha ou delegada é gravada na memória compartilhada no mesmo turno, sem perguntar se pode gravar.
   - Fluxo de escrita: `git fetch` → edição sobre o topo atual → commit → push sem `--force`.
   - Se o push for recusado, busque de novo e refaça a edição sobre o novo topo. Nunca reenvie o arquivo inteiro calculado sobre a versão velha, porque isso apaga a decisão gravada por outra sessão.
   - A orquestração na nuvem audita (`memoria.py auditar`) e mantém o Monday.
