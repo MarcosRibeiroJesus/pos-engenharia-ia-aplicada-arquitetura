@@ -223,6 +223,27 @@ export function criarRotasExecucao({ obterRaiz, estadoLocal, harnessHome, integr
     return Promise.all(ordem.map(async (agente, i) => ({ agente, ordem: i + 1, modelo: await c.modeloDe(agente), selecionado: true })));
   }
 
+  /** Estado real de cada agente escolhido (H6.c): lê `agentes-estado.json`, a mesma fonte da seleção e da troca. */
+  async function estadoDosAgentes(c) {
+    const est = (await estadoLocal.carregar(c.projetoId, ARQ_ESTADO)) ?? {};
+    const marcas = est.indisponiveis ?? {};
+    return (await agentesEscolhidos(c)).map((a) => {
+      const m = ehObjeto(marcas[a.agente]) ? marcas[a.agente] : null;
+      if (!m) return { ...a, estado: 'conectado' };
+      const ate = typeof m.ate === 'string' ? Date.parse(m.ate) : Number.NaN;
+      if (ate <= agora()) return { ...a, estado: 'conectado' }; // o prazo passou
+      if (m.motivo === 'cota_esgotada') return { ...a, estado: 'cota_esgotada', ate: Number.isNaN(ate) ? null : m.ate };
+      return { ...a, estado: 'indisponivel', motivo: typeof m.motivo === 'string' ? m.motivo : 'sem_previsao' };
+    });
+  }
+
+  /** Últimas trocas e redirecionamentos da auditoria (só leitura, no máximo 20). */
+  async function ultimasTrocas(c) {
+    const { eventos: lista } = await c.auditoria.ler();
+    return lista.filter((e) => e.tipo === 'troca' || e.tipo === 'redirecionamento').slice(-20)
+      .map((e) => ({ id: e.id, tipo: e.tipo, tarefa: e.tarefa, de: e.de ?? null, para: e.para ?? null, motivo: e.motivo ?? null, resultado: e.resultado ?? null, ...(e.disponivelEm ? { disponivelEm: e.disponivelEm } : {}) }));
+  }
+
   async function estadoPerfil(c) {
     const est = (await estadoLocal.carregar(c.projetoId, ARQ_ESTADO)) ?? {};
     return { habilitado: est.perfil_amplo?.habilitado === true, ...(est.perfil_amplo?.em ? { em: est.perfil_amplo.em } : {}), aviso: AVISO_PERFIL_AMPLO };
@@ -287,7 +308,7 @@ export function criarRotasExecucao({ obterRaiz, estadoLocal, harnessHome, integr
     try {
       if (metodo === 'GET' && rota === '/api/execucao') {
         const c = contexto();
-        enviarJson(res, 200, { agentes: await agentesEscolhidos(c), perfilAmplo: await estadoPerfil(c), emExecucao: c.executor.emExecucao() });
+        enviarJson(res, 200, { agentes: await estadoDosAgentes(c), trocas: await ultimasTrocas(c), perfilAmplo: await estadoPerfil(c), emExecucao: c.executor.emExecucao() });
         return true;
       }
       if (metodo === 'GET' && rota === '/api/execucao/agentes') {

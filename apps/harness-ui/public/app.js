@@ -213,9 +213,33 @@ const HarnessTelas = (() => {
     return { rota, corpo: {} };
   }
 
+  function situacaoDoAgente(a) {
+    if (a?.estado === 'conectado') return 'conectado';
+    if (a?.estado === 'cota_esgotada') return a.ate ? `cota esgotada até ${a.ate}` : 'cota esgotada, sem previsão de volta';
+    if (a?.estado === 'indisponivel') return `indisponível (${a.motivo ?? 'sem motivo'})`;
+    return 'estado desconhecido';
+  }
+
+  /** Últimas trocas da auditoria, da mais nova para a mais antiga (o servidor manda as 20 últimas em ordem). */
+  function modeloTrocas(lista) {
+    const base = Array.isArray(lista) ? lista : [];
+    const itens = base.map((t) => `${t.tarefa}: ${par(t.de) ?? '?'} para ${par(t.para) ?? 'ninguém'} · ${t.motivo ?? '-'} · ${t.resultado ?? '-'}`).reverse();
+    return { ...estadoDaTela({ itens }), itens };
+  }
+
+  function modeloHandoff(resp) {
+    if (!resp || resp.existe !== true || typeof resp.texto !== 'string') return { ...estadoDaTela({ itens: [] }), texto: '', avisos: [] };
+    const avisos = [...(resp.truncado ? ['texto cortado no limite de leitura'] : []), ...(resp.redigido ? ['segredo redigido pelo servidor'] : [])];
+    return { ...estadoDaTela({ itens: [1] }), texto: resp.texto, avisos };
+  }
+
+  function rotaDoFato(slug) {
+    return typeof slug === 'string' && /^[a-z0-9-]{3,60}$/.test(slug) ? `/api/harness/memoria/${slug}` : null;
+  }
+
   function modeloAgentes(resp) {
     const lista = Array.isArray(resp?.agentes) ? resp.agentes : [];
-    const itens = lista.map((a) => ({ agente: a.agente, modelo: a.modelo ?? null, ordem: a.ordem, rotulo: `${a.ordem}. ${par(a) ?? a.agente}` }));
+    const itens = lista.map((a) => ({ agente: a.agente, modelo: a.modelo ?? null, ordem: a.ordem, rotulo: `${a.ordem}. ${par(a) ?? a.agente}`, situacao: situacaoDoAgente(a) }));
     return { ...estadoDaTela({ itens }), itens, emExecucao: resp?.emExecucao ?? null, perfilAmplo: resp?.perfilAmplo?.habilitado === true };
   }
 
@@ -285,7 +309,7 @@ const HarnessTelas = (() => {
     modeloProjetos, corpoAtivarGithub, corpoAtivarLocal, corpoProjetoNovo,
     modeloSessao, indicadorPrincipal, ACOES_SESSAO, requisicaoSessao, resumoQuebra, resumoRevisao, textoAprovacao,
     modeloTarefas, estadoInicialAoVivo, aplicarEvento, passagemDaTarefa, acoesDaTarefa, requisicaoTarefa,
-    modeloAgentes, corpoOrdemAgentes, corpoPerfilAmplo, urlEventos,
+    modeloAgentes, modeloTrocas, modeloHandoff, rotaDoFato, corpoOrdemAgentes, corpoPerfilAmplo, urlEventos,
     modeloMemoria, modeloDesvios, modeloPlano, modeloHarness,
   });
 })();
@@ -1539,7 +1563,7 @@ const HarnessTelas = (() => {
   renderizadores.set('sessao', carregarSessao);
 
   // ---- T084 · Tarefas e agentes (eventos ao vivo em /ws/eventos, RF-128) ----
-  const tarefasUi = { ao_vivo: T.estadoInicialAoVivo([]), agentes: null, carregando: false, erro: null, ultimo: '', canal: 'desligado', socket: null, timerReconexao: null };
+  const tarefasUi = { ao_vivo: T.estadoInicialAoVivo([]), agentes: null, handoff: null, carregando: false, erro: null, ultimo: '', canal: 'desligado', socket: null, timerReconexao: null };
 
   async function carregarTarefas() {
     tarefasUi.carregando = true;
@@ -1549,6 +1573,7 @@ const HarnessTelas = (() => {
       const [lista, exec] = await Promise.all([api('/api/harness/tarefas'), api('/api/execucao')]);
       tarefasUi.ao_vivo = { ...T.estadoInicialAoVivo(lista.tarefas), avisos: tarefasUi.ao_vivo.avisos, ultimoId: tarefasUi.ao_vivo.ultimoId };
       tarefasUi.agentes = exec;
+      tarefasUi.handoff = await api('/api/harness/handoff').catch(() => null);
     } catch (e) {
       tarefasUi.erro = e.message;
     }
@@ -1635,6 +1660,10 @@ const HarnessTelas = (() => {
         for (const t of g.itens) area.append(cartaoTarefa(t, agentes));
       }
     }
+    const ho = T.modeloHandoff(tarefasUi.handoff);
+    raiz.append(h('h3', {}, 'Handoff atual'));
+    if (ho.fase === 'vazio') raiz.append(h('p', { class: 'tela-nota', id: 'tarefas-handoff' }, 'Nenhum handoff gravado ainda.'));
+    else raiz.append(h('div', { id: 'tarefas-handoff' }, ho.avisos.map((a) => h('p', { class: 'tela-nota' }, a)), h('pre', { class: 'doc-texto' }, ho.texto)));
     raiz.append(h('p', { class: 'tela-nota', id: 'tarefas-ultimo', role: 'status' }, tarefasUi.ultimo));
   }
 
@@ -1645,11 +1674,17 @@ const HarnessTelas = (() => {
     if (!desenharEstado(bloco, agentes.fase === 'vazio' && tarefasUi.carregando ? T.estadoDaTela({ carregando: true }) : agentes, 'Nenhum agente escolhido para este projeto.')) return;
     agentes.itens.forEach((a, i) => {
       bloco.append(h('div', { class: 'cartao' },
-        h('div', { class: 'cartao-corpo' }, h('strong', {}, a.rotulo)),
+        h('div', { class: 'cartao-corpo' }, h('strong', {}, a.rotulo), h('span', { class: `pill ${a.situacao === 'conectado' ? 'pill-ativo' : 'pill-muted'}`, 'data-situacao': a.agente }, a.situacao)),
         h('div', { class: 'tela-barra' },
           h('button', { class: 'btn-small', type: 'button', 'aria-label': `Subir ${a.agente}`, disabled: i === 0, onclick: () => postarExecucao('/api/execucao/agentes', T.corpoOrdemAgentes(tarefasUi.agentes.agentes, i, -1), 'Ordem atualizada.') }, '↑'),
           h('button', { class: 'btn-small', type: 'button', 'aria-label': `Descer ${a.agente}`, disabled: i === agentes.itens.length - 1, onclick: () => postarExecucao('/api/execucao/agentes', T.corpoOrdemAgentes(tarefasUi.agentes.agentes, i, 1), 'Ordem atualizada.') }, '↓'))));
     });
+    const trocas = T.modeloTrocas(tarefasUi.agentes?.trocas);
+    bloco.append(h('h4', { class: 'grupo-titulo' }, 'Últimas trocas (auditoria)'));
+    const listaTrocas = h('ul', { class: 'avisos-troca', id: 'agentes-trocas' });
+    if (trocas.fase === 'vazio') listaTrocas.append(h('li', { class: 'tela-nota' }, 'Nenhuma troca registrada.'));
+    for (const linha of trocas.itens) listaTrocas.append(h('li', {}, linha));
+    bloco.append(listaTrocas);
     bloco.append(h('p', { class: 'tela-nota' }, agentes.emExecucao ? `Em execução: ${agentes.emExecucao}` : 'Nenhum agente em execução.'));
 
     const aviso = tarefasUi.agentes?.perfilAmplo?.aviso;
@@ -1700,7 +1735,7 @@ const HarnessTelas = (() => {
   renderizadores.set('tarefas', carregarTarefas);
 
   // ---- T085 · Memória e plano ----
-  const memoriaUi = { harness: null, plano: null, carregando: false, erro: null };
+  const memoriaUi = { harness: null, plano: null, handoff: null, corpos: new Map(), carregando: false, erro: null };
 
   async function carregarMemoria() {
     memoriaUi.carregando = true;
@@ -1709,6 +1744,8 @@ const HarnessTelas = (() => {
     try {
       memoriaUi.harness = await api('/api/harness');
       memoriaUi.plano = memoriaUi.harness.inicializado ? await api('/api/harness/plano') : null;
+      memoriaUi.handoff = memoriaUi.harness.inicializado ? await api('/api/harness/handoff').catch(() => null) : null;
+      memoriaUi.corpos = new Map();
     } catch (e) {
       memoriaUi.erro = e.message;
     }
@@ -1722,15 +1759,36 @@ const HarnessTelas = (() => {
       texto ? h('pre', { class: 'doc-texto' }, texto) : h('p', { class: 'tela-nota' }, vazio));
   }
 
+  /** Busca o corpo do fato só ao abrir o bloco; o texto entra por textContent (nunca como HTML). */
+  async function carregarCorpoFato(slug, destino) {
+    const rota = T.rotaDoFato(slug);
+    if (!rota) { destino.textContent = 'Slug inválido.'; return; }
+    if (memoriaUi.corpos.has(slug)) { destino.textContent = memoriaUi.corpos.get(slug); return; }
+    destino.textContent = 'Carregando…';
+    try {
+      const r = await api(rota);
+      const texto = r.redigido ? `${r.texto}\n[segredo redigido pelo servidor]` : r.texto;
+      memoriaUi.corpos.set(slug, texto);
+      destino.textContent = texto;
+    } catch (e) {
+      destino.textContent = `Não foi possível ler o fato: ${e.message}`;
+    }
+  }
+
   function desenharFatos(titulo, fatos) {
     return [
       h('h3', {}, `${titulo} (${fatos.length})`),
-      // Só a linha do índice: o servidor ainda não expõe o corpo de cada fato (desvio registrado no relatório).
-      ...fatos.map((f) => h('details', { class: 'doc', 'data-fato': f.slug },
-        h('summary', {}, f.titulo),
-        h('p', { class: 'tela-nota' }, `${f.tipo} · ${f.data}`),
-        h('p', { class: 'tela-nota' }, f.resumo || 'Sem resumo no índice.'),
-        h('p', { class: 'tela-nota' }, `Arquivo: memory/${f.slug}.md`))),
+      ...fatos.map((f) => {
+        const corpo = h('pre', { class: 'doc-texto', 'data-corpo': f.slug });
+        const bloco = h('details', { class: 'doc', 'data-fato': f.slug },
+          h('summary', {}, f.titulo),
+          h('p', { class: 'tela-nota' }, `${f.tipo} · ${f.data}`),
+          h('p', { class: 'tela-nota' }, f.resumo || 'Sem resumo no índice.'),
+          h('p', { class: 'tela-nota' }, `Arquivo: memory/${f.slug}.md`),
+          corpo);
+        bloco.addEventListener('toggle', () => { if (bloco.open) carregarCorpoFato(f.slug, corpo); });
+        return bloco;
+      }),
     ];
   }
 
@@ -1765,7 +1823,12 @@ const HarnessTelas = (() => {
       h('details', { class: 'doc' },
         h('summary', {}, plano.revisao.resumo),
         plano.revisao.linhas.length ? h('ul', {}, plano.revisao.linhas.map((l) => h('li', { class: 'tela-nota' }, l))) : h('p', { class: 'tela-nota' }, 'Sem itens de revisão.')),
-      h('p', { class: 'tela-nota' }, 'Handoff atual: o servidor ainda não expõe o handoff; a passagem da tarefa ativa aparece na tela Tarefas e agentes.'),
+      (() => {
+        const ho = T.modeloHandoff(memoriaUi.handoff);
+        return ho.fase === 'vazio'
+          ? h('p', { class: 'tela-nota', id: 'memoria-handoff' }, 'Handoff atual: nenhum handoff gravado ainda.')
+          : h('details', { class: 'doc', id: 'memoria-handoff' }, h('summary', {}, 'Handoff atual'), ho.avisos.map((a) => h('p', { class: 'tela-nota' }, a)), h('pre', { class: 'doc-texto' }, ho.texto));
+      })(),
     );
 
     if (mem.fase === 'vazio') {

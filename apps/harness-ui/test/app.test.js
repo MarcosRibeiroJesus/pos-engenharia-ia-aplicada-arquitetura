@@ -306,3 +306,44 @@ describe('T085 tela Memória e plano (H6.d, RF-127, RF-108)', () => {
     assert.equal(T.modeloHarness(null).fase, 'vazio');
   });
 });
+
+describe('rotas de leitura das telas (H6.c, H6.d)', () => {
+  test('agentes: situação real por agente (conectado, cota esgotada até, indisponível)', () => {
+    const resp = { agentes: [
+      { agente: 'claude-code', ordem: 1, modelo: 'sonnet', estado: 'conectado' },
+      { agente: 'codex', ordem: 2, modelo: 'gpt', estado: 'cota_esgotada', ate: '2026-12-12T20:00:00.000Z' },
+      { agente: 'copilot', ordem: 3, modelo: null, estado: 'cota_esgotada', ate: null },
+      { agente: 'antigravity', ordem: 4, modelo: null, estado: 'indisponivel', motivo: 'desconhecido' },
+      { agente: 'x', ordem: 5, modelo: null },
+    ] };
+    assert.deepEqual(T.modeloAgentes(resp).itens.map((a) => a.situacao), [
+      'conectado', 'cota esgotada até 2026-12-12T20:00:00.000Z', 'cota esgotada, sem previsão de volta', 'indisponível (desconhecido)', 'estado desconhecido']);
+  });
+
+  test('trocas recentes viram linhas de texto, da mais nova para a mais antiga', () => {
+    const m = T.modeloTrocas([
+      { id: 'a', tipo: 'troca', tarefa: 'T-001', de: { agente: 'claude-code', modelo: 'sonnet' }, para: { agente: 'codex', modelo: 'gpt' }, motivo: 'cota_esgotada', resultado: 'trocado' },
+      { id: 'b', tipo: 'troca', tarefa: 'T-002', de: { agente: 'codex', modelo: 'gpt' }, para: null, motivo: 'cota_esgotada', resultado: 'parado' },
+    ]);
+    assert.equal(m.fase, 'pronto');
+    assert.equal(m.itens[0], 'T-002: codex · gpt para ninguém · cota_esgotada · parado');
+    assert.equal(m.itens[1], 'T-001: claude-code · sonnet para codex · gpt · cota_esgotada · trocado');
+    assert.equal(T.modeloTrocas([]).fase, 'vazio');
+    assert.equal(T.modeloTrocas(undefined).fase, 'vazio');
+  });
+
+  test('handoff: vazio sem arquivo, aviso quando cortado ou redigido', () => {
+    assert.equal(T.modeloHandoff({ existe: false }).fase, 'vazio');
+    assert.equal(T.modeloHandoff(null).fase, 'vazio');
+    const m = T.modeloHandoff({ existe: true, texto: '## Falta\nx', truncado: true, redigido: true });
+    assert.equal(m.fase, 'pronto');
+    assert.equal(m.texto, '## Falta\nx');
+    assert.deepEqual(m.avisos, ['texto cortado no limite de leitura', 'segredo redigido pelo servidor']);
+    assert.deepEqual(T.modeloHandoff({ existe: true, texto: 't' }).avisos, []);
+  });
+
+  test('rota do corpo do fato só para slug válido', () => {
+    assert.equal(T.rotaDoFato('usa-sqlite'), '/api/harness/memoria/usa-sqlite');
+    for (const ruim of ['../x', 'a/b', 'AB', 'ab', 'x.md', '', null, undefined, 'a'.repeat(61)]) assert.equal(T.rotaDoFato(ruim), null, String(ruim));
+  });
+});

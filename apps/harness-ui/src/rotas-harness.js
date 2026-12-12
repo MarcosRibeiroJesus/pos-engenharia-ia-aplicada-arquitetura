@@ -5,7 +5,8 @@
 // `.harness/`: só `POST /api/harness/inicializar` com `confirmar: true` cria.
 // Erros estruturados viram 4xx coerentes; só o que não é erro do domínio vira 500 genérico.
 import { existsSync, promises as fs } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
+import { detectarSegredos, PADROES } from './harness-store/segredos.js';
 import { criarStore } from './harness-store/index.js';
 import { chavesDuplicadas, ehInterno, validarArquivo } from './harness-store/contrato.js';
 import { criarAuditoria, CAMINHO_AUDITORIA } from './auditoria.js';
@@ -37,6 +38,17 @@ const STATUS_POR_CODIGO = {
   agente_nao_selecionado: 409, nada_em_execucao: 409, sem_worktree: 409, sem_projeto_ativo: 409,
   worktree_falhou: 503,
 };
+
+const LIMITE_LEITURA = 64 * 1024;
+
+/** Texto para a tela: segredo detectado vira `[REDIGIDO]`; se sobrar achado, o conteúdo inteiro é omitido. */
+export function protegerTexto(texto) {
+  if (detectarSegredos(texto).length === 0) return { texto };
+  let limpo = texto;
+  for (const p of PADROES) if (p.regex) limpo = limpo.replace(p.regex, '[REDIGIDO]');
+  if (detectarSegredos(limpo).length > 0) return { texto: '[conteúdo omitido: contém segredo]', redigido: true };
+  return { texto: limpo, redigido: true };
+}
 
 export class ErroRota extends Error {
   constructor(mensagem, codigo, status) {
@@ -114,6 +126,8 @@ export const ROTAS = Object.freeze([
   rota('GET', '/api/harness'),
   rota('GET', '/api/harness/plano'),
   rota('GET', '/api/harness/tarefas'),
+  rota('GET', '/api/harness/handoff'),
+  rota('GET', '/api/harness/memoria/usa-sqlite', /^\/api\/harness\/memoria\/[a-z0-9-]{3,60}$/),
   rota('POST', '/api/harness/inicializar'),
   rota('POST', '/api/harness/config'),
   rota('POST', '/api/harness/memoria'),
@@ -206,6 +220,31 @@ export function criarRotasHarness({ obterRaiz, git, agora, integracao = {} } = {
         const c = contexto();
         exigirInicializado(c);
         enviarJson(res, 200, { tarefas: await c.tarefas.listar() });
+        return true;
+      }
+      // Leitura do corpo de um fato (H6.d): o slug passa por lista de permissão estreita (a mesma do registro),
+      // o caminho resolvido tem de ficar em `memory/` e o texto sai com limite de tamanho e sem segredo.
+      if (metodo === 'GET' && (m = /^\/api\/harness\/memoria\/([a-z0-9-]{3,60})$/.exec(rota))) {
+        const c = contexto();
+        exigirInicializado(c);
+        const pasta = resolve(c.dirHarness, 'memory');
+        const alvo = resolve(pasta, `${m[1]}.md`);
+        if (!alvo.startsWith(pasta + sep)) throw new ErroRota('slug inválido', 'validacao', 400);
+        const texto = await c.store.ler(`memory/${m[1]}.md`);
+        if (texto === null) throw new ErroRota('fato não encontrado', 'nao_encontrado', 404);
+        if (Buffer.byteLength(texto, 'utf8') > LIMITE_LEITURA) throw new ErroRota('fato maior que o limite de leitura', 'grande_demais', 413);
+        enviarJson(res, 200, { slug: m[1], ...protegerTexto(texto) });
+        return true;
+      }
+      // Handoff atual (H6.c e H6.d): o arquivo único `.harness/handoff.md` que a máquina de troca grava.
+      if (metodo === 'GET' && rota === '/api/harness/handoff') {
+        const c = contexto();
+        exigirInicializado(c);
+        const texto = await c.store.ler('handoff.md');
+        if (texto === null) { enviarJson(res, 200, { existe: false }); return true; }
+        const cortado = Buffer.byteLength(texto, 'utf8') > LIMITE_LEITURA;
+        const base = cortado ? Buffer.from(texto, 'utf8').subarray(0, LIMITE_LEITURA).toString('utf8') : texto;
+        enviarJson(res, 200, { existe: true, ...(cortado ? { truncado: true } : {}), ...protegerTexto(base) });
         return true;
       }
       if (metodo !== 'POST') return false;

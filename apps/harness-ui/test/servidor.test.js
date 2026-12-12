@@ -1457,3 +1457,78 @@ test('T081: todo execFile/spawn de harness-ui/src e de packages/sdd-harness usa 
   assert.ok(chamadas >= 15, `chamadas a processo encontradas: ${chamadas} (varredura vazia não vale)`);
   assert.deepEqual(erros, []);
 });
+
+// ---- Rotas de leitura das telas (H6.c, H6.d, RF-108, RF-127): corpo de fato, handoff, estado dos agentes ----
+test('leitura: corpo de um fato da memória por slug validado, 404 se não existe, limite de tamanho', async (t) => {
+  const { chamar, projeto } = await subirHarness(t);
+  await chamar('POST', '/api/harness/inicializar', { confirmar: true });
+  const fato = { slug: 'usa-sqlite', titulo: 'Usa SQLite', tipo: 'decisao', fonte: 'conversa', data: '2026-12-12', autor: 'usuario', corpo: 'corpo do fato aqui' };
+  assert.equal((await chamar('POST', '/api/harness/memoria', fato)).status, 200);
+  const ok = await chamar('GET', '/api/harness/memoria/usa-sqlite');
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.slug, 'usa-sqlite');
+  assert.ok(ok.json.texto.includes('corpo do fato aqui'));
+  assert.equal((await chamar('GET', '/api/harness/memoria/nao-existe')).status, 404);
+  for (const ruim of ['..%2F..%2Fconfig', '..', 'a%2Fb', 'A-B-C', 'ab', '%2Fetc%2Fpasswd', 'x.md']) {
+    const r = await chamar('GET', `/api/harness/memoria/${ruim}`);
+    assert.ok(r.status >= 400 && r.status < 500, `${ruim}: ${r.status}`);
+    assert.ok(!r.body.includes('"mode"') && !r.body.includes('autor'), ruim);
+  }
+  writeFileSync(join(projeto, '.harness', 'memory', 'enorme-fato.md'), 'x'.repeat(300 * 1024));
+  assert.equal((await chamar('GET', '/api/harness/memoria/enorme-fato')).status, 413);
+  assert.equal((await chamar('GET', '/api/harness/memoria/usa-sqlite', undefined, { token: false })).status, 200, 'GET segue a regra de leitura da T081');
+});
+
+test('leitura: handoff atual com limite e segredo redigido; sem handoff devolve existe:false', async (t) => {
+  const { chamar, projeto } = await subirHarness(t);
+  assert.equal((await chamar('GET', '/api/harness/handoff')).status, 409);
+  await chamar('POST', '/api/harness/inicializar', { confirmar: true });
+  rmSync(join(projeto, '.harness', 'handoff.md'), { force: true });
+  const vazio = await chamar('GET', '/api/harness/handoff');
+  assert.equal(vazio.status, 200);
+  assert.equal(vazio.json.existe, false);
+  writeFileSync(join(projeto, '.harness', 'handoff.md'), '## Falta\nterminar. chave AKIAIOSFODNN7EXAMPLE fim\n');
+  const r = await chamar('GET', '/api/harness/handoff');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.existe, true);
+  assert.equal(r.json.redigido, true);
+  assert.ok(!r.body.includes('AKIAIOSFODNN7EXAMPLE'));
+  assert.ok(r.json.texto.includes('terminar'));
+  writeFileSync(join(projeto, '.harness', 'handoff.md'), 'y'.repeat(300 * 1024));
+  const grande = await chamar('GET', '/api/harness/handoff');
+  assert.equal(grande.status, 200);
+  assert.equal(grande.json.truncado, true);
+  assert.ok(grande.json.texto.length <= 64 * 1024);
+});
+
+test('leitura: /api/execucao devolve o estado real de cada agente e as últimas trocas da auditoria (H6.c)', async (t) => {
+  const claude = adaptadorFalso068({ categoria: 'cota_esgotada' });
+  const codex = adaptadorFalso068();
+  const { chamar, esperar, estadoLocal } = await subirExecucao068(t, { adaptadores: { 'claude-code': claude, codex } });
+  await chamar('POST', '/api/execucao/agentes', { agentes: ['claude-code', 'codex', 'copilot'] });
+  const antes = await chamar('GET', '/api/execucao');
+  assert.deepEqual(antes.json.agentes.map((a) => a.estado), ['conectado', 'conectado', 'conectado']);
+  assert.deepEqual(antes.json.trocas, []);
+  await chamar('POST', '/api/tarefas/T-001/delegar', { agente: 'claude-code' });
+  await chamar('POST', '/api/tarefas/T-001/iniciar', {});
+  await esperar('T-001', 'em_validacao');
+  const depois = await chamar('GET', '/api/execucao');
+  const porAgente = Object.fromEntries(depois.json.agentes.map((a) => [a.agente, a]));
+  assert.equal(porAgente['claude-code'].estado, 'cota_esgotada');
+  assert.equal(porAgente.codex.estado, 'conectado');
+  assert.equal(depois.json.trocas.length, 1);
+  assert.equal(depois.json.trocas[0].tipo, 'troca');
+  assert.equal(depois.json.trocas[0].de.agente, 'claude-code');
+  assert.equal(depois.json.trocas[0].para.agente, 'codex');
+  // disponível de novo quando o prazo passou; marca sem previsão segue indisponível
+  await estadoLocal.salvar('local/proj-068', 'agentes-estado.json', { indisponiveis: {
+    'claude-code': { ate: '2000-01-01T00:00:00.000Z', motivo: 'cota_esgotada' },
+    codex: { ate: '2999-01-01T00:00:00.000Z', motivo: 'cota_esgotada' },
+    copilot: { ate: null, motivo: 'desconhecido' },
+  } });
+  const m = Object.fromEntries((await chamar('GET', '/api/execucao')).json.agentes.map((a) => [a.agente, a]));
+  assert.equal(m['claude-code'].estado, 'conectado');
+  assert.equal(m.codex.estado, 'cota_esgotada');
+  assert.equal(m.codex.ate, '2999-01-01T00:00:00.000Z');
+  assert.equal(m.copilot.estado, 'indisponivel');
+});
