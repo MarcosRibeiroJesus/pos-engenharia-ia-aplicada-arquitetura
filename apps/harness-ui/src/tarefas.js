@@ -145,6 +145,18 @@ export function criarTarefas({ store, plano, agora = Date.now, auditar, dirHarne
       });
     },
 
+    /** Define o responsável sem mudar o status (T068): só pendente, reprovada ou em_andamento (troca de agente). */
+    delegar(id, responsavel) {
+      if (!ehIdTarefa(id)) throw new ErroTarefa('id de tarefa inválido', 'id_invalido');
+      return gravar(id, async (atual) => {
+        if (!atual) throw new ErroTarefa(`tarefa ${id} não encontrada`, 'nao_encontrada');
+        if (!['pendente', 'reprovada', 'em_andamento'].includes(atual.status)) {
+          throw new ErroTarefa(`não é possível delegar tarefa ${atual.status}`, 'transicao_invalida');
+        }
+        return { tarefa: { ...copia(atual), responsavel: copia(responsavel) }, gravar: true };
+      });
+    },
+
     /** Lê a tarefa com autocorreção (RF-125). */
     async ler(id) {
       if (!ehIdTarefa(id)) throw new ErroTarefa('id de tarefa inválido', 'id_invalido');

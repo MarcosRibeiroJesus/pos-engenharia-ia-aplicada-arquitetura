@@ -31,9 +31,13 @@ const STATUS_POR_CODIGO = {
   sem_responsavel: 409, sem_handoff: 409, transicao_invalida: 409, ator_nao_permitido: 409, ja_existe: 409,
   slug_existente: 409, validacao_insuficiente: 409, plano_alterado: 409, apontadores_corrompidos: 409,
   escrita_falhou: 503,
+  comando_recusado: 400, confirmacao_obrigatoria: 400, agente_invalido: 400,
+  sem_config: 409, teste_nao_confirmado: 409, agente_ocupado: 409, sem_adaptador: 409, caminho_longo: 409,
+  agente_nao_selecionado: 409, nada_em_execucao: 409, sem_worktree: 409, sem_projeto_ativo: 409,
+  worktree_falhou: 503,
 };
 
-class ErroRota extends Error {
+export class ErroRota extends Error {
   constructor(mensagem, codigo, status) {
     super(mensagem);
     this.name = 'ErroRota';
@@ -71,7 +75,7 @@ function lerTexto(req) {
 
 const ehObjeto = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-async function lerCorpo(req) {
+export async function lerCorpo(req) {
   const texto = await lerTexto(req);
   if (texto.trim() === '') return { texto, corpo: {} };
   let corpo;

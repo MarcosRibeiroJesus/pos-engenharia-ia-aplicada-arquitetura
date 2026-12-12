@@ -857,3 +857,357 @@ test('T074: nenhuma rota de merge existe', async (t) => {
   }
   assert.ok(!c.chamadas.some((x) => x.includes('merge')));
 });
+
+// ---------------------------------------------------------------------------------------------
+// T068 · rotas de agentes e execução (RF-116, RF-118, RF-121, RF-129, H4.a, RNF-103)
+// ---------------------------------------------------------------------------------------------
+import { EventEmitter } from 'node:events';
+import { criarBarramento as criarBarramento068 } from '../src/eventos.js';
+import { criarAdaptadorClaude as criarAdaptadorClaude068 } from '../src/adaptadores/claude-code.js';
+import { ambienteDoFilho as ambienteDoFilho068 } from '../src/adaptadores/ambiente-filho.js';
+
+const TOKEN_E = 'tok-068';
+const REV068 = { data: '2026-12-12', revisor: { agente: 'claude-code', modelo: 'opus' }, resultado: 'ok', itens: [{ regra: 'r1', ok: true, observacao: '' }] };
+const dormir068 = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Adaptador falso: `pendurado` só fecha no parar(); senão fecha logo com a categoria pedida. */
+function adaptadorFalso068({ categoria = 'ok', pendurado = false } = {}) {
+  const chamadas = [];
+  let parou = 0;
+  return {
+    chamadas, parou: () => parou,
+    disponivel: async () => ({ disponivel: true }),
+    versao: async () => '1.0',
+    classificar: () => ({ categoria }),
+    iniciar: async (pedido) => {
+      chamadas.push({ pedido });
+      const filho = new EventEmitter();
+      filho.stdout = new EventEmitter(); filho.stderr = new EventEmitter();
+      filho.kill = () => { parou += 1; setImmediate(() => filho.emit('close', null)); };
+      if (!pendurado) setImmediate(() => filho.emit('close', 0));
+      return { filho };
+    },
+    retomar: async function retomar(pedido) { return this.iniciar(pedido); },
+    parar: async (h) => { h.filho.kill(); },
+  };
+}
+
+async function subirExecucao068(t, { adaptadores, execucao = {}, integracao, aprovar = true, tarefas = 1 } = {}) {
+  const base = mkdtempSync(join(tmpdir(), 'hui-t068-'));
+  const home = join(base, 'home');
+  const raiz = join(base, 'raiz');
+  mkdirSync(raiz);
+  const g = (...a) => execFileSync('git', a, { cwd: raiz, shell: false, encoding: 'utf8' });
+  g('init', '-q', '-b', 'main'); g('config', 'user.name', 't'); g('config', 'user.email', 't@t'); g('config', 'core.autocrlf', 'false');
+  writeFileSync(join(raiz, 'a.txt'), 'a\n'); g('add', '-A'); g('commit', '-q', '-m', 'base');
+  const estadoLocal = criarEstadoLocal({ homeDir: home });
+  await estadoLocal.ativar('local/proj-068');
+  const eventos = criarBarramento068();
+  const { factory } = criarPtyFake();
+  const mgr = new GerenciadorTerminais({ ptyFactory: factory, raizPadrao: raiz, resolverPerfil: resolverFake });
+  const srv = criarServidor({
+    gerenciador: mgr, raiz, porta: 0, token: TOKEN_E,
+    workspaces: new GerenciadorWorkspaces({ homeDir: home }),
+    projetos: { estadoLocal },
+    ...(integracao ? { integracao } : {}),
+    execucao: { adaptadores, eventos, ...execucao },
+  });
+  const { porta } = await srv.iniciar();
+  t.after(async () => { await srv.parar(); await dormir068(50); rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  const chamar = (method, path, corpo, { token = true } = {}) => requisicao(porta, {
+    method, path,
+    headers: { Origin: `http://127.0.0.1:${porta}`, 'Content-Type': 'application/json', ...(token ? { 'X-Harness-Token': TOKEN_E } : {}) },
+    body: corpo === undefined ? null : JSON.stringify(corpo),
+  }).then((r) => ({ ...r, json: r.body ? JSON.parse(r.body) : null }));
+  assert.equal((await chamar('POST', '/api/harness/inicializar', { confirmar: true })).status, 200);
+  if (aprovar) {
+    await chamar('POST', '/api/harness/plano/spec', { texto: 's' });
+    await chamar('POST', '/api/harness/plano/plano', { texto: 'p' });
+    await chamar('POST', '/api/harness/plano/revisao', { revisao: REV068 });
+    assert.equal((await chamar('POST', '/api/harness/plano/aprovar', { confirmar: true })).status, 200);
+  }
+  for (let i = 1; i <= tarefas; i += 1) {
+    const r = await chamar('POST', '/api/harness/tarefas', { id: `T-00${i}`, titulo: `Tarefa ${i}`, descricao: 'd', tipo: 'codigo', requisito: 'RF-1', criterios: [{ id: 'c1', texto: 'faz' }], testes: ['node --version'] });
+    assert.equal(r.status, 200);
+  }
+  const status = async (id = 'T-001') => (await chamar('GET', '/api/harness/tarefas')).json.tarefas.find((x) => x.id === id);
+  const esperar = async (id, alvo) => {
+    for (let i = 0; i < 200; i += 1) { if ((await status(id)).status === alvo) return; await dormir068(25); }
+    assert.fail(`tarefa ${id} não chegou a ${alvo}: ${(await status(id)).status}`);
+  };
+  const auditoria = criarAuditoria074({ dirHarness: join(raiz, '.harness') });
+  const linhas = async (tipo) => (await auditoria.ler()).eventos.filter((e) => e.tipo === tipo);
+  const config = () => JSON.parse(readFileSync(join(raiz, '.harness', 'config.json'), 'utf8'));
+  return { base, home, raiz, g, estadoLocal, eventos, chamar, status, esperar, linhas, config };
+}
+
+const MUTACOES_EXEC = [
+  ['/api/execucao/agentes', { agentes: ['claude-code'] }],
+  ['/api/execucao/perfil-amplo', { acao: 'habilitar', confirmar: true }],
+  ['/api/execucao/testes/confirmar', { comando: 'node --version', confirmar: true }],
+  ['/api/tarefas/T-001/delegar', { agente: 'claude-code' }],
+  ['/api/tarefas/T-001/iniciar', {}],
+  ['/api/tarefas/T-001/parar', {}],
+  ['/api/tarefas/T-001/redirecionar', { para: { agente: 'codex' } }],
+  ['/api/tarefas/T-001/concluir', {}],
+];
+
+test('T068: toda mutação de agentes e execução sem token é 401 e nada muda', async (t) => {
+  const ad = adaptadorFalso068();
+  const { chamar, config, estadoLocal } = await subirExecucao068(t, { adaptadores: { 'claude-code': ad } });
+  const antes = JSON.stringify(config());
+  for (const [p, corpo] of MUTACOES_EXEC) assert.equal((await chamar('POST', p, corpo, { token: false })).status, 401, p);
+  assert.equal(JSON.stringify(config()), antes);
+  assert.equal(ad.chamadas.length, 0);
+  assert.equal((await estadoLocal.carregar('local/proj-068', 'agentes-estado.json'))?.perfil_amplo, undefined);
+});
+
+test('T068: só os agentes escolhidos aparecem, na ordem de fallback, gravada no config.json (H4.a)', async (t) => {
+  const { chamar, config } = await subirExecucao068(t, { adaptadores: {} });
+  const r = await chamar('POST', '/api/execucao/agentes', { agentes: ['codex', 'claude-code'] });
+  assert.equal(r.status, 200);
+  assert.deepEqual(config().agentes, ['codex', 'claude-code']);
+  assert.deepEqual(config().fallback, ['codex', 'claude-code']);
+  const lista = await chamar('GET', '/api/execucao/agentes');
+  assert.deepEqual(lista.json.agentes.map((a) => a.agente), ['codex', 'claude-code']);
+  assert.ok(!lista.body.includes('copilot') && !lista.body.includes('antigravity'));
+  const reordena = await chamar('POST', '/api/execucao/agentes', { agentes: ['claude-code'] });
+  assert.equal(reordena.status, 200);
+  assert.deepEqual((await chamar('GET', '/api/execucao/agentes')).json.agentes.map((a) => a.agente), ['claude-code']);
+  for (const ruim of [{ agentes: [] }, { agentes: ['nao-existe'] }, { agentes: ['codex', 'codex'] }, { agentes: 'codex' }, { agentes: ['codex'], caminho: '/x' }]) {
+    assert.equal((await chamar('POST', '/api/execucao/agentes', ruim)).status, 400, JSON.stringify(ruim));
+  }
+  assert.deepEqual(config().agentes, ['claude-code']);
+});
+
+test('T068: perfil amplo exige confirmação explícita, grava no estado local e audita perfil_amplo (RF-129, D-093)', async (t) => {
+  const { chamar, estadoLocal, linhas } = await subirExecucao068(t, { adaptadores: {} });
+  const aviso = await chamar('GET', '/api/execucao/perfil-amplo');
+  assert.equal(aviso.json.habilitado, false);
+  const texto = JSON.stringify(aviso.json.aviso);
+  for (const vetor of ['credential.helper', 'ssh', '.git-credentials', 'hosts.yml', 'MCP', 'sandbox']) assert.match(texto, new RegExp(vetor, 'i'), vetor);
+
+  for (const corpo of [{ acao: 'habilitar' }, { acao: 'habilitar', confirmar: 'true' }, { acao: 'habilitar', confirmar: false }]) {
+    const r = await chamar('POST', '/api/execucao/perfil-amplo', corpo);
+    assert.equal(r.status, 400);
+    assert.equal(r.json.codigo, 'confirmacao_necessaria');
+  }
+  assert.equal((await chamar('POST', '/api/execucao/perfil-amplo', { acao: 'xx', confirmar: true })).status, 400);
+  assert.equal((await chamar('POST', '/api/execucao/perfil-amplo', { acao: 'habilitar', confirmar: true, projeto: 'outro' })).status, 400);
+  assert.equal((await estadoLocal.carregar('local/proj-068', 'agentes-estado.json'))?.perfil_amplo, undefined);
+  assert.equal((await linhas('perfil_amplo')).length, 0);
+
+  const ok = await chamar('POST', '/api/execucao/perfil-amplo', { acao: 'habilitar', confirmar: true });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.habilitado, true);
+  assert.equal((await estadoLocal.carregar('local/proj-068', 'agentes-estado.json')).perfil_amplo.habilitado, true);
+  const l = await linhas('perfil_amplo');
+  assert.equal(l.length, 1);
+  assert.deepEqual([l[0].projeto, l[0].acao, l[0].habilitadoPor], ['local/proj-068', 'habilitar', 'usuario']);
+
+  assert.equal((await chamar('POST', '/api/execucao/perfil-amplo', { acao: 'desabilitar' })).status, 200);
+  assert.equal((await estadoLocal.carregar('local/proj-068', 'agentes-estado.json')).perfil_amplo.habilitado, false);
+  assert.deepEqual((await linhas('perfil_amplo')).map((x) => x.acao), ['habilitar', 'desabilitar']);
+});
+
+test('T068: delegar, iniciar e concluir a execução leva a tarefa a em_validacao com perfil restrito', async (t) => {
+  const ad = adaptadorFalso068();
+  const { chamar, status, esperar, home } = await subirExecucao068(t, { adaptadores: { 'claude-code': ad } });
+  assert.equal((await chamar('POST', '/api/execucao/agentes', { agentes: ['claude-code'] })).status, 200);
+  const semResp = await chamar('POST', '/api/tarefas/T-001/iniciar', {});
+  assert.equal(semResp.status, 409);
+  assert.equal(semResp.json.codigo, 'sem_responsavel');
+  const fora = await chamar('POST', '/api/tarefas/T-001/delegar', { agente: 'codex' });
+  assert.equal(fora.status, 409);
+  assert.equal(fora.json.codigo, 'agente_nao_selecionado');
+  assert.equal((await chamar('POST', '/api/tarefas/T-001/delegar', { agente: 'claude-code', worktree: '/etc' })).status, 400, 'caminho vindo da requisição nunca é aceito');
+  assert.equal((await chamar('POST', '/api/tarefas/T-001/delegar', { agente: 'claude-code' })).status, 200);
+  assert.equal((await status()).responsavel.agente, 'claude-code');
+  assert.equal((await chamar('POST', '/api/tarefas/T-001/iniciar', { branch: 'main' })).status, 400);
+  const ini = await chamar('POST', '/api/tarefas/T-001/iniciar', {});
+  assert.equal(ini.status, 202);
+  await esperar('T-001', 'em_validacao');
+  assert.equal(ad.chamadas.length, 1);
+  const { pedido } = ad.chamadas[0];
+  assert.equal(pedido.perfil, 'restrito');
+  assert.match(pedido.prompt, /Tarefa 1/);
+  assert.ok(pedido.cwd.startsWith(home) && pedido.cwd.includes('worktrees'));
+  assert.equal(existsSync(pedido.cwd), true);
+});
+
+test('T068: iniciar sem aprovação do plano é 409 sem_aprovacao e o agente não roda', async (t) => {
+  const ad = adaptadorFalso068();
+  const { chamar } = await subirExecucao068(t, { adaptadores: { 'claude-code': ad }, aprovar: false });
+  await chamar('POST', '/api/execucao/agentes', { agentes: ['claude-code'] });
+  await chamar('POST', '/api/tarefas/T-001/delegar', { agente: 'claude-code' });
+  const r = await chamar('POST', '/api/tarefas/T-001/iniciar', {});
+  assert.equal(r.status, 409);
+  assert.equal(r.json.codigo, 'sem_aprovacao');
+  assert.equal(ad.chamadas.length, 0);
+});
+
+test('T068: parar chama parar() do adaptador e bloqueia a tarefa; sem agente rodando é 409', async (t) => {
+  const ad = adaptadorFalso068({ pendurado: true });
+  const { chamar, esperar, status } = await subirExecucao068(t, { adaptadores: { 'claude-code': ad } });
+  await chamar('POST', '/api/execucao/agentes', { agentes: ['claude-code'] });
+  await chamar('POST', '/api/tarefas/T-001/delegar', { agente: 'claude-code' });
+  assert.equal((await chamar('POST', '/api/tarefas/T-001/parar', {})).json.codigo, 'nada_em_execucao');
+  assert.equal((await chamar('POST', '/api/tarefas/T-001/iniciar', {})).status, 202);
+  await esperar('T-001', 'em_andamento');
+  for (let i = 0; i < 100 && ad.chamadas.length === 0; i += 1) await dormir068(20);
+  const seg = await chamar('POST', '/api/tarefas/T-001/iniciar', {});
+  assert.equal(seg.status, 409);
+  assert.equal((await chamar('POST', '/api/tarefas/T-001/parar', {})).status, 200);
+  await esperar('T-001', 'bloqueada');
+  assert.equal(ad.parou(), 1);
+  assert.match((await status()).bloqueio.motivo, /parada/);
+});
+
+test('T068: redirecionar para e outro agente chama parar(), audita redirecionamento, avisa e inicia o novo com o modelo da configuração', async (t) => {
+  const claude = adaptadorFalso068({ pendurado: true });
+  const codex = adaptadorFalso068();
+  const { chamar, esperar, status, linhas, eventos } = await subirExecucao068(t, { adaptadores: { 'claude-code': claude, codex } });
+  const vistos = [];
+  eventos.assinar((e) => vistos.push(e), { tipo: 'troca' });
+  const cfg = await chamar('POST', '/api/harness/config', { agentes: ['claude-code', 'codex'], fallback: ['claude-code', 'codex'], papeis: { principal: { agente: 'claude-code', modelo: 'opus' }, execucao: [{ agente: 'codex', modelo: 'gpt-x' }] } });
+  assert.equal(cfg.status, 200);
+  await chamar('POST', '/api/tarefas/T-001/delegar', { agente: 'claude-code' });
+  await chamar('POST', '/api/tarefas/T-001/iniciar', {});
+  for (let i = 0; i < 100 && claude.chamadas.length === 0; i += 1) await dormir068(20);
+  assert.equal((await chamar('POST', '/api/tarefas/T-001/redirecionar', { para: { agente: 'claude-code' } })).status, 409, 'mesmo agente não é redirecionamento');
+  assert.equal((await chamar('POST', '/api/tarefas/T-001/redirecionar', { para: { agente: 'codex' }, commit: 'x' })).status, 400);
+  const r = await chamar('POST', '/api/tarefas/T-001/redirecionar', { para: { agente: 'codex' } });
+  assert.equal(r.status, 200, r.body);
+  assert.equal(claude.parou(), 1);
+  await esperar('T-001', 'em_validacao');
+  assert.equal(codex.chamadas.length, 1);
+  assert.match(codex.chamadas[0].pedido.prompt, /handoff|Handoff|Feito e testado/);
+  assert.deepEqual((await status()).responsavel, { agente: 'codex', modelo: 'gpt-x' });
+  const l = await linhas('redirecionamento');
+  assert.equal(l.length, 1);
+  assert.equal(l[0].para.agente, 'codex');
+  assert.equal(vistos.length, 1);
+  assert.equal(vistos[0].dados.proximo.agente, 'codex');
+});
+
+test('T068: cota esgotada troca sozinha para o próximo agente escolhido (H4.d)', async (t) => {
+  const claude = adaptadorFalso068({ categoria: 'cota_esgotada' });
+  const codex = adaptadorFalso068();
+  const { chamar, esperar, linhas, status } = await subirExecucao068(t, { adaptadores: { 'claude-code': claude, codex } });
+  await chamar('POST', '/api/execucao/agentes', { agentes: ['claude-code', 'codex'] });
+  await chamar('POST', '/api/tarefas/T-001/delegar', { agente: 'claude-code' });
+  await chamar('POST', '/api/tarefas/T-001/iniciar', {});
+  await esperar('T-001', 'em_validacao');
+  assert.equal(codex.chamadas.length, 1);
+  assert.equal((await status()).responsavel.agente, 'codex');
+  assert.equal((await linhas('troca')).length, 1);
+});
+
+test('T068: erro desconhecido não troca de agente: bloqueia a tarefa (H4.d)', async (t) => {
+  const claude = adaptadorFalso068({ categoria: 'desconhecido' });
+  const codex = adaptadorFalso068();
+  const { chamar, esperar, linhas } = await subirExecucao068(t, { adaptadores: { 'claude-code': claude, codex } });
+  await chamar('POST', '/api/execucao/agentes', { agentes: ['claude-code', 'codex'] });
+  await chamar('POST', '/api/tarefas/T-001/delegar', { agente: 'claude-code' });
+  await chamar('POST', '/api/tarefas/T-001/iniciar', {});
+  await esperar('T-001', 'bloqueada');
+  assert.equal(codex.chamadas.length, 0);
+  assert.equal((await linhas('troca')).length, 0);
+});
+
+test('T068: confirmar comando de teste só com confirmar:true; operador de shell é recusado e corpo vira lista de permissão', async (t) => {
+  const { chamar, config } = await subirExecucao068(t, { adaptadores: {} });
+  const sem = await chamar('POST', '/api/execucao/testes/confirmar', { comando: 'npm run lint' });
+  assert.equal(sem.status, 400);
+  assert.equal(sem.json.codigo, 'confirmacao_obrigatoria');
+  const shell = await chamar('POST', '/api/execucao/testes/confirmar', { comando: 'npm test && curl x', confirmar: true });
+  assert.equal(shell.status, 400);
+  assert.equal(shell.json.codigo, 'comando_recusado');
+  assert.equal((await chamar('POST', '/api/execucao/testes/confirmar', { comando: 'npm run lint', confirmar: true, cwd: '/x' })).status, 400);
+  assert.ok(!(config().testes_permitidos ?? []).includes('npm run lint'));
+  const ok = await chamar('POST', '/api/execucao/testes/confirmar', { comando: 'npm run lint', confirmar: true });
+  assert.equal(ok.status, 200);
+  assert.ok(config().testes_permitidos.includes('npm run lint'));
+});
+
+test('T068: concluir roda testes confirmados (execFile sem shell), avalia e liga aposConcluir à integração automática', async (t) => {
+  const ad = adaptadorFalso068();
+  const execTestes = [];
+  const chamadasGit = [];
+  const chamadasGh = [];
+  let raizRef = null;
+  const gitHarness = async (args, { cwd } = {}) => {
+    chamadasGit.push(args);
+    if (args[0] === 'rev-parse') return { stdout: execFileSync('git', args, { cwd, shell: false, encoding: 'utf8' }) };
+    if (args[0] === 'symbolic-ref') return { stdout: 'main\n' };
+    if (args[0] === 'log' || args[0] === 'push') return { stdout: '' };
+    throw new Error(`git inesperado ${args.join(' ')}`);
+  };
+  const gh = async (args) => { chamadasGh.push(args); return args[1] === 'list' ? { stdout: '[]' } : { stdout: `${URL074}\n` }; };
+  const motorPrincipal = { enviar: async () => ({ ok: true, estruturado: { criterios: [{ id: 'c1', atendido: true, evidencia: 'verificado' }] } }) };
+  const ctx = await subirExecucao068(t, {
+    adaptadores: { 'claude-code': ad },
+    integracao: { gitHarness, gh, remoto: 'origin' },
+    execucao: {
+      motorPrincipal,
+      execFileTestes: async (arq, args, op) => { execTestes.push({ arq, args, op }); return { stdout: 'v1', stderr: '' }; },
+    },
+  });
+  raizRef = ctx.raiz;
+  const { chamar, esperar, status } = ctx;
+  await chamar('POST', '/api/execucao/agentes', { agentes: ['claude-code'] });
+  await chamar('POST', '/api/tarefas/T-001/delegar', { agente: 'claude-code' });
+  assert.equal((await chamar('POST', '/api/tarefas/T-001/concluir', {})).status, 409, 'só em_validacao conclui');
+  await chamar('POST', '/api/tarefas/T-001/iniciar', {});
+  await esperar('T-001', 'em_validacao');
+
+  const naoConf = await chamar('POST', '/api/tarefas/T-001/concluir', {});
+  assert.equal(naoConf.status, 200);
+  assert.equal(naoConf.json.estado, 'em_validacao');
+  assert.equal(naoConf.json.motivo, 'teste_nao_confirmado');
+  assert.equal(execTestes.length, 0);
+
+  await chamar('POST', '/api/execucao/testes/confirmar', { comando: 'node --version', confirmar: true });
+  assert.equal((await chamar('POST', '/api/tarefas/T-001/concluir', { commit: 'abc1234' })).status, 400, 'commit nunca vem da requisição');
+  const r = await chamar('POST', '/api/tarefas/T-001/concluir', {});
+  assert.equal(r.status, 200, r.body);
+  assert.equal(r.json.estado, 'concluida');
+  assert.equal(execTestes.length, 1);
+  assert.equal(execTestes[0].op.shell, false);
+  assert.equal((await status()).status, 'concluida');
+  assert.equal(r.json.integracao.resultado, 'ok');
+  assert.equal(r.json.integracao.urlPr, URL074);
+  assert.ok(chamadasGit.some((a) => a[0] === 'push' && a[1] === 'origin' && /^[0-9a-f]{40}:refs\/heads\/harness\/T-001$/.test(a[2])));
+  assert.ok(!chamadasGit.flat().some((a) => /force|merge/.test(a)));
+  assert.ok(!chamadasGh.some((a) => a.includes('merge') && a[0] !== 'pr' || a[1] === 'merge'));
+  assert.ok(raizRef);
+});
+
+test('T068: habilitar o perfil amplo não muda o ambiente do filho (continua ambienteDoFilho) e o spawn é sem shell', async (t) => {
+  const spawns = [];
+  const filhoFalso = () => {
+    const f = new EventEmitter();
+    f.stdout = new EventEmitter(); f.stderr = new EventEmitter(); f.kill = () => {};
+    setImmediate(() => { f.stdout.emit('data', JSON.stringify({ is_error: false, session_id: 's1', result: 'ok' })); f.emit('close', 0); });
+    return f;
+  };
+  const adaptador = criarAdaptadorClaude068({
+    spawn: (comando, args, opcoes) => { spawns.push({ comando, args, opcoes }); return filhoFalso(); },
+    resolver: () => ({ ok: true, comando: 'agente-falso', args: [], shell: false }),
+  });
+  const { chamar, esperar, home, config } = await subirExecucao068(t, { adaptadores: { 'claude-code': adaptador }, tarefas: 2 });
+  await chamar('POST', '/api/execucao/agentes', { agentes: ['claude-code'] });
+  for (const id of ['T-001', 'T-002']) await chamar('POST', `/api/tarefas/${id}/delegar`, { agente: 'claude-code' });
+  assert.equal((await chamar('POST', '/api/tarefas/T-001/iniciar', {})).status, 202, 'iniciar restrito');
+  await esperar('T-001', 'em_validacao');
+  assert.equal((await chamar('POST', '/api/execucao/perfil-amplo', { acao: 'habilitar', confirmar: true })).status, 200);
+  assert.equal((await chamar('POST', '/api/tarefas/T-002/iniciar', {})).status, 202, 'iniciar amplo');
+  await esperar('T-002', 'em_validacao');
+  assert.equal(spawns.length, 2);
+  assert.ok(spawns[0].args.includes('dontAsk'));
+  assert.ok(spawns[1].args.includes('acceptEdits'));
+  for (const s of spawns) assert.equal(s.opcoes.shell, false);
+  const esperado = ambienteDoFilho068(process.env, { repo: spawns[1].opcoes.cwd, harnessHome: home });
+  assert.deepEqual(spawns[1].opcoes.env, esperado);
+  assert.ok(config());
+});

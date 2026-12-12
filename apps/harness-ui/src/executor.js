@@ -32,8 +32,9 @@ export async function gitPadrao(args, { cwd } = {}) {
 }
 
 /** Execução padrão do agente: inicia pelo adaptador e junta a saída do filho. */
-export async function rodarAgentePadrao({ adaptador, pedido, retomar = false }) {
+export async function rodarAgentePadrao({ adaptador, pedido, retomar = false, aoIniciar }) {
   const handle = await (retomar ? adaptador.retomar(pedido) : adaptador.iniciar(pedido));
+  aoIniciar?.(handle);
   const { filho } = handle;
   return new Promise((resolve, reject) => {
     let stdout = '';
@@ -66,6 +67,7 @@ export function criarExecutor(opcoes = {}) {
   const maxRetentativas = opcoes.maxRetentativas ?? 2;
   const recuoBaseMs = opcoes.recuoBaseMs ?? 1000;
   let emExecucao = null;
+  let corrente = null; // { tarefaId, adaptador, handle } do agente em execução, para parar()
 
   const worktreeDe = (tarefaId) => join(harnessHome, 'projetos', projetoId, 'worktrees', tarefaId);
 
@@ -121,7 +123,7 @@ export function criarExecutor(opcoes = {}) {
       let classe;
       for (;;) {
         tentativas += 1;
-        const saida = await rodar({ adaptador, pedido, retomar: Boolean(sessaoId) });
+        const saida = await rodar({ adaptador, pedido, retomar: Boolean(sessaoId), aoIniciar: (handle) => { corrente = { tarefaId, adaptador, handle }; } });
         classe = adaptador.classificar(saida);
         if (classe.categoria !== 'transitorio' || tentativas > maxRetentativas) break;
         await esperar(recuoBaseMs * 2 ** (tentativas - 1));
@@ -130,8 +132,16 @@ export function criarExecutor(opcoes = {}) {
       return { categoria: classe.categoria, detalhe: classe.detalhe, sessaoId: classe.sessaoId, tentativas, worktree: wt, branch: `harness/${tarefaId}`, descartados };
     } finally {
       emExecucao = null;
+      corrente = null;
     }
   }
 
-  return { executar, ocupado: () => emExecucao !== null, worktreeDe };
+  /** Para o agente em execução (parar() do adaptador). `false` se não há nenhum. */
+  async function parar() {
+    if (!corrente) return false;
+    await corrente.adaptador.parar(corrente.handle);
+    return true;
+  }
+
+  return { executar, parar, ocupado: () => emExecucao !== null, emExecucao: () => emExecucao, worktreeDe };
 }

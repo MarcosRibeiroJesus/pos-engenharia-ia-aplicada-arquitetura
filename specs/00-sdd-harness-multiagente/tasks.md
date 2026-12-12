@@ -184,7 +184,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/maquina-troca.test.js` e `AT/eventos.test.js` (parte do barramento interno): evento emitido dentro de 5 s; redirecionamento chama `parar()` e grava a linha de auditoria.
   - **Aceite:** teste verde.
   - **Depende de:** T066.
-- [ ] T068 [engenheiro-claude] Rotas de agentes e execução (escolher agentes e ordem, delegar, redirecionar, iniciar, parar, perfil amplo por projeto com confirmação) · RF-116, RF-118, RF-121, RF-129, H4.a, RNF-103
+- [x] T068 [engenheiro-claude] Rotas de agentes e execução (escolher agentes e ordem, delegar, redirecionar, iniciar, parar, perfil amplo por projeto com confirmação) · RF-116, RF-118, RF-121, RF-129, H4.a, RNF-103
   - **Teste vermelho:** `AT/servidor.test.js` (casos novos): só os agentes escolhidos aparecem; perfil amplo exige confirmação explícita, fica gravado no estado local e grava a linha `perfil_amplo` na auditoria (RF-129); mutação sem token recusada; `execFile` e `spawn` sempre com `shell: false`; habilitar o perfil amplo não muda o ambiente do filho (continua `ambienteDoFilho()`).
   - **Aceite:** teste verde; o texto do aviso de habilitação do perfil amplo e a exigência ou não de sandbox seguem a D-093 (MA-P9): sem sandbox na 0.9; o aviso de habilitação lista os vetores residuais do ADR-0007 e a habilitação fica auditada.
   - **Depende de:** T067, T043.

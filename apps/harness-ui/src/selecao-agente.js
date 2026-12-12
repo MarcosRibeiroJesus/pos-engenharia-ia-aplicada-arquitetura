@@ -9,7 +9,7 @@ const ACAO = Object.freeze({ cota_esgotada: 'trocar', transitorio: 'retentar' })
 
 /**
  * @param {{ projetoId:string, estadoLocal:object, tarefas:object,
- *   selecionados:()=>string[]|Promise<string[]>, modeloDe?:(agente:string)=>string,
+ *   selecionados:()=>string[]|Promise<string[]>, modeloDe?:(agente:string)=>string|Promise<string>,
  *   agora?:()=>number }} opcoes
  */
 export function criarSelecaoAgente({ projetoId, estadoLocal, tarefas, selecionados, modeloDe = () => 'padrao', agora = Date.now } = {}) {
@@ -32,7 +32,7 @@ export function criarSelecaoAgente({ projetoId, estadoLocal, tarefas, selecionad
           continue;
         }
       }
-      return { agente, modelo: modeloDe(agente) };
+      return { agente, modelo: await modeloDe(agente) };
     }
     const primeiro = volta.sort()[0];
     const motivo = `sem_agente_disponivel: ${primeiro ? `o primeiro agente volta em ${primeiro}` : 'sem previsão de retorno'}`;

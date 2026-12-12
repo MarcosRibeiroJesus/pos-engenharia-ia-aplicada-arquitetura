@@ -13,6 +13,7 @@ import { GerenciadorAgentes } from './agentes.js';
 import { criarRotasHarness } from './rotas-harness.js';
 import { criarRotasProjetos } from './rotas-projetos.js';
 import { criarRotasSessao } from './rotas-sessao.js';
+import { criarRotasExecucao } from './rotas-execucao.js';
 import { criarEstadoLocal } from './estado-projeto.js';
 
 const requireLocal = createRequire(import.meta.url);
@@ -98,6 +99,7 @@ export function criarServidor({
   projetos = {},
   sessao = {},
   integracao = {},
+  execucao = {},
 }) {
   const gh = conectorGithub || new ConectorGitHub();
   const ag = agentes || new GerenciadorAgentes();
@@ -126,6 +128,8 @@ export function criarServidor({
     ...(sessao.motor ? { motor: sessao.motor } : {}),
     ...(sessao.criarMotor ? { criarMotor: sessao.criarMotor } : {}),
   });
+  // Agentes e execução (T068): adaptadores, git, motor e barramento injetáveis; o mesmo `integracao` serve ao aposConcluir.
+  const rotasExecucao = criarRotasExecucao({ obterRaiz: obterRaizAtiva, estadoLocal, harnessHome: wsRepos.homeDir, integracao, execucao });
   const rotasProjetos = criarRotasProjetos({
     workspaces: wsRepos,
     estadoLocal,
@@ -265,6 +269,8 @@ export function criarServidor({
     }
 
     if ((rota === '/api/harness' || rota.startsWith('/api/harness/') || rota.startsWith('/api/tarefas/')) && await rotasHarness({ req, res, rota, metodo, enviarJson })) return;
+
+    if ((rota === '/api/execucao' || rota.startsWith('/api/execucao/') || /^\/api\/tarefas\/[^/]+\/(delegar|iniciar|parar|redirecionar|concluir)$/.test(rota)) && await rotasExecucao({ req, res, rota, metodo, enviarJson })) return;
 
     if ((rota === '/api/sessao' || rota.startsWith('/api/sessao/')) && await rotasSessao({ req, res, rota, metodo, enviarJson })) return;
 
@@ -556,6 +562,7 @@ export function criarServidor({
 
   return {
     token,
+    eventos: rotasExecucao.eventos, // barramento interno: o WebSocket de eventos (T080) assina aqui
     iniciar() {
       return new Promise((ok, erro) => {
         servidor.once('error', erro);
