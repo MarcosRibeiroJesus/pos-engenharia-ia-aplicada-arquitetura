@@ -95,7 +95,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Depende de:** T034.
 
 ## Fase 4 · Projetos (F4, em paralelo com F5 e F6 depois da F3)
-- [ ] T040 [P] [engenheiro-claude] `A/projetos.js` (fontes): lista normalizada de repositórios da API da base e de `gh repo list --json` · RF-101
+- [x] T040 [P] [engenheiro-claude] `A/projetos.js` (fontes): lista normalizada de repositórios da API da base e de `gh repo list --json` · RF-101
   - **Teste vermelho:** `AT/projetos.test.js`: a API da base e o `gh` gravado (T011) devolvem a mesma lista normalizada; falha de uma fonte não esconde a outra.
   - **Aceite:** teste verde; `gh` injetável.
   - **Depende de:** T011, T036.
@@ -117,7 +117,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/motor-chat.test.js`: contrato da interface com o motor gravado em cada um dos quatro casos de erro.
   - **Aceite:** teste verde.
   - **Depende de:** T011.
-- [ ] T051 [engenheiro-claude] `A/motor-chat/motor-cli.js`: `claude -p --output-format json`, `--resume` a partir do 2º envio, `--json-schema` quando há esquema, fila serial por projeto, ambiente filtrado sem `ANTHROPIC_API_KEY`, ferramentas só de leitura (flags confirmadas na T011), confere que o `session_id` devolvido é o enviado · RF-122, RNF-107, D-081
+- [x] T051 [engenheiro-claude] `A/motor-chat/motor-cli.js`: `claude -p --output-format json`, `--resume` a partir do 2º envio, `--json-schema` quando há esquema, fila serial por projeto, ambiente filtrado sem `ANTHROPIC_API_KEY`, ferramentas só de leitura (flags confirmadas na T011), confere que o `session_id` devolvido é o enviado · RF-122, RNF-107, D-081
   - **Teste vermelho:** `AT/motor-chat.contrato.test.js` com executável falso gravado: 2º envio usa o `session_id` do 1º; `--json-schema` presente com esquema; filho sem `ANTHROPIC_API_KEY` mesmo com ela no pai; duas mensagens do mesmo projeto não rodam em paralelo; `session_id` trocado gera aviso e grava o novo.
   - **Aceite:** teste verde; nenhuma chamada sem ação do usuário ou evento de tarefa.
   - **Depende de:** T013, T050.
@@ -190,7 +190,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Depende de:** T067, T043.
 
 ## Fase 7 · Gate de conclusão (F7)
-- [ ] T070 [engenheiro-seguranca] Comandos de teste confirmados (`testes_permitidos`): lista confirmada pelo usuário, operador de shell recusado, comando novo exige confirmação, execução por `execFile` · ADR-0005, RF-124, Art. IV
+- [x] T070 [engenheiro-seguranca] Comandos de teste confirmados (`testes_permitidos`): lista confirmada pelo usuário, operador de shell recusado, comando novo exige confirmação, execução por `execFile` · ADR-0005, RF-124, Art. IV
   - **Teste vermelho:** `AT/gate-conclusao.test.js` (comandos): `npm test && curl ...`, `;`, `|`, `$(`, crase e redirecionamento recusados; comando fora da lista confirmada não roda; comando novo exige confirmação.
   - **Aceite:** teste verde.
   - **Depende de:** T034.
