@@ -232,7 +232,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/servidor.test.js` (varredura): a lista de rotas é percorrida por reflexão do roteador e cada mutação sem token devolve 401 ou 403; uma varredura de código reprova `shell: true`.
   - **Aceite:** teste verde.
   - **Depende de:** T068, T074, T080.
-- [ ] T082 [P] [desenvolvedor-site] Tela Projeto (listar, buscar, escolher GitHub, local ou novo; mostra o ativo e se tem `.harness/`) · RF-127, H6.a
+- [x] T082 [P] [desenvolvedor-site] Tela Projeto (listar, buscar, escolher GitHub, local ou novo; mostra o ativo e se tem `.harness/`) · RF-127, H6.a
   - **Teste vermelho:** `AT/app.test.js` (funções puras de `public/app.js`): estados vazio, carregando e erro da tela; navegação sem recarregar.
   - **Aceite:** teste verde; JS e CSS locais (CSP da base), tema escuro fixo, sem fonte nem script externo.
   - **Depende de:** T043, T081.

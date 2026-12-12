@@ -1,9 +1,73 @@
+/* @puro:inicio */
+// Parte pura das telas do Harness (T082 a T085): sem DOM, rede nem relógio, testada por node:test
+// em test/app.test.js. O texto que vem do servidor nunca vira HTML: quem desenha usa só textContent.
+const HarnessTelas = (() => {
+  const TELAS = Object.freeze(['projeto', 'sessao', 'tarefas', 'memoria']);
+
+  const hashDaTela = (tela) => `#/${tela}`;
+  function telaDoHash(hash) {
+    const nome = String(hash ?? '').replace(/^#\/?/, '');
+    return TELAS.includes(nome) ? nome : 'projeto';
+  }
+
+  /** Estado de qualquer tela: carregando vence, depois erro, depois vazio. */
+  function estadoDaTela({ carregando = false, erro = null, itens = null } = {}) {
+    if (carregando) return { fase: 'carregando', mensagem: 'Carregando…' };
+    if (erro) return { fase: 'erro', mensagem: String(erro) };
+    if (!Array.isArray(itens) || itens.length === 0) return { fase: 'vazio', mensagem: '' };
+    return { fase: 'pronto', mensagem: '' };
+  }
+
+  // ---- T082 · Projeto (H6.a) ----
+  const NOME_PROJETO = /^[A-Za-z0-9_.-]{1,100}$/;
+  const RESERVADO_WINDOWS = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+
+  function modeloProjetos(resp, busca = '') {
+    const ativoId = resp?.ativoId ?? null;
+    const q = String(busca ?? '').trim().toLowerCase();
+    const todos = Array.isArray(resp?.projetos) ? resp.projetos : [];
+    const itens = todos
+      .filter((p) => !q || String(p.id).toLowerCase().includes(q))
+      .map((p) => ({
+        id: String(p.id),
+        origem: p.origem === 'github' ? 'github' : 'local',
+        caminho: p.caminho ?? null,
+        ativo: p.id === ativoId,
+        harness: p.temHarness ? 'com .harness/' : 'sem .harness/',
+      }));
+    const avisos = (Array.isArray(resp?.erros) ? resp.erros : []).map((e) => `${e.fonte}: ${e.mensagem}`);
+    return { ...estadoDaTela({ itens }), itens, avisos, ativoId };
+  }
+
+  function corpoAtivarGithub(id) {
+    const [owner, repo, ...resto] = String(id ?? '').split('/');
+    return owner && repo && resto.length === 0 ? { owner, repo } : null;
+  }
+  const ehCaminhoAbsoluto = (c) => /^([A-Za-z]:[\\/]|\\\\|\/)/.test(c);
+  function corpoAtivarLocal(caminho) {
+    const c = String(caminho ?? '').trim();
+    return c && ehCaminhoAbsoluto(c) ? { caminho: c } : null;
+  }
+  function corpoProjetoNovo(nome, criarNoGithub) {
+    const n = String(nome ?? '');
+    if (!NOME_PROJETO.test(n) || /^\.+$/.test(n) || n.startsWith('-') || RESERVADO_WINDOWS.test(n)) return null;
+    return criarNoGithub ? { nome: n, github: { criar: true } } : { nome: n };
+  }
+
+  return Object.freeze({
+    TELAS, hashDaTela, telaDoHash, estadoDaTela,
+    modeloProjetos, corpoAtivarGithub, corpoAtivarLocal, corpoProjetoNovo,
+  });
+})();
+/* @puro:fim */
+
 (() => {
   const { Terminal } = window;
   const { FitAddon } = window.FitAddon;
 
   const estado = {
     token: '',
+    telaAtual: null,
     perfis: [],
     harness: { raiz: '', projetos: [], tarefas: [] },
     github: { conectado: false, metodo: null, usuario: null },
@@ -510,6 +574,7 @@
   }
 
   function atualizarToolbarAtiva() {
+    if (estado.telaAtual) return; // uma das telas do Harness está à frente
     const item = estado.ativaId ? estado.abas.get(estado.ativaId) : null;
     el.btnInicio.classList.toggle('active', !item);
     if (!item) {
@@ -554,6 +619,7 @@
   }
 
   function mostrarInicio() {
+    sairDasTelas();
     estado.ativaId = null;
     for (const item of estado.abas.values()) {
       item.pane.classList.remove('active');
@@ -564,6 +630,7 @@
 
   function ativarAba(id) {
     if (!estado.abas.has(id)) return;
+    sairDasTelas();
     estado.ativaId = id;
     for (const [abaId, item] of estado.abas.entries()) {
       const ehAtiva = abaId === id;
@@ -983,6 +1050,170 @@
     }
   });
 
+  // ---- Telas do Harness (T082 a T085, RF-127) ----
+  // Navegação por hash, sem recarregar. Todo texto do servidor entra por textContent (nó de texto).
+  const T = HarnessTelas;
+
+  function h(tag, props = {}, ...filhos) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (v === false || v === null || v === undefined) continue;
+      if (k === 'class') e.className = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? '' : String(v));
+    }
+    for (const f of filhos.flat()) {
+      if (f === null || f === undefined || f === false) continue;
+      e.append(f instanceof Node ? f : document.createTextNode(String(f)));
+    }
+    return e;
+  }
+
+  const painelTela = (nome) => document.getElementById(`tela-${nome}`);
+  const limpar = (e) => { e.textContent = ''; return e; };
+
+  /** Desenha carregando, erro ou vazio no lugar do conteúdo; devolve true quando a tela está pronta. */
+  function desenharEstado(raiz, modelo, textoVazio) {
+    if (modelo.fase === 'pronto') return true;
+    const classe = { carregando: 'estado-carregando', erro: 'estado-erro', vazio: 'estado-vazio' }[modelo.fase];
+    raiz.append(h('p', { class: `estado-tela ${classe}`, role: modelo.fase === 'erro' ? 'alert' : 'status' },
+      modelo.fase === 'vazio' ? textoVazio : modelo.mensagem));
+    return false;
+  }
+
+  const renderizadores = new Map(); // tela -> () => Promise<void>
+
+  function sairDasTelas() {
+    if (!estado.telaAtual) return;
+    estado.telaAtual = null;
+    document.getElementById('telas').classList.add('hidden');
+    for (const b of document.querySelectorAll('.nav-tela')) b.classList.toggle('active', b.dataset.tela === 'terminais');
+  }
+
+  function mostrarTela(nome) {
+    if (nome === 'terminais') {
+      sairDasTelas();
+      atualizarToolbarAtiva();
+      if (window.location.hash) history.replaceState(null, '', window.location.pathname);
+      return;
+    }
+    const tela = T.telaDoHash(T.hashDaTela(nome));
+    estado.telaAtual = tela;
+    el.tabToolbar.classList.add('hidden');
+    el.terminalsContainer.classList.add('hidden');
+    el.emptyState.classList.add('hidden');
+    document.getElementById('telas').classList.remove('hidden');
+    for (const art of document.querySelectorAll('#telas .tela')) art.classList.toggle('hidden', art.dataset.tela !== tela);
+    for (const b of document.querySelectorAll('.nav-tela')) b.classList.toggle('active', b.dataset.tela === tela);
+    el.btnInicio.classList.remove('active');
+    if (window.location.hash !== T.hashDaTela(tela)) history.pushState(null, '', T.hashDaTela(tela));
+    renderizadores.get(tela)?.();
+  }
+
+  for (const b of document.querySelectorAll('.nav-tela')) b.addEventListener('click', () => mostrarTela(b.dataset.tela));
+  window.addEventListener('popstate', () => {
+    if (window.location.hash) mostrarTela(T.telaDoHash(window.location.hash));
+    else mostrarTela('terminais');
+  });
+
+  // ---- T082 · Projeto ----
+  const projetoUi = { resp: null, carregando: false, erro: null, busca: '' };
+
+  async function carregarProjetos() {
+    projetoUi.carregando = true;
+    projetoUi.erro = null;
+    desenharProjeto();
+    try {
+      projetoUi.resp = await api('/api/projetos');
+    } catch (e) {
+      projetoUi.erro = e.message;
+    }
+    projetoUi.carregando = false;
+    desenharProjeto();
+  }
+
+  async function escolherProjeto(item) {
+    try {
+      if (item.origem === 'github' && !item.caminho) {
+        await api('/api/projetos/ativar-github', { method: 'POST', body: JSON.stringify(T.corpoAtivarGithub(item.id)) });
+      } else {
+        const corpo = T.corpoAtivarLocal(item.caminho);
+        if (!corpo) return avisar('Projeto sem caminho local absoluto: use "Escolher pasta local".');
+        await api('/api/projetos/ativar-local', { method: 'POST', body: JSON.stringify(corpo) });
+      }
+      avisar(`Projeto ativo: ${item.id}`);
+      await carregarProjetos();
+    } catch (e) {
+      avisar(e.message);
+    }
+  }
+
+  function desenharProjeto() {
+    const raiz = limpar(painelTela('projeto'));
+    raiz.append(h('h2', {}, 'Projeto'));
+
+    const inputBusca = h('input', {
+      type: 'search', id: 'projeto-busca', placeholder: 'Buscar projeto por nome', value: projetoUi.busca,
+      'aria-label': 'Buscar projeto',
+      oninput: (ev) => { projetoUi.busca = ev.target.value; desenharLista(); },
+    });
+    raiz.append(h('div', { class: 'tela-barra' }, inputBusca, h('button', { class: 'btn-small', type: 'button', onclick: () => carregarProjetos() }, 'Atualizar')));
+
+    const lista = h('div', { class: 'tela-lista', id: 'projeto-lista' });
+    raiz.append(lista);
+    desenharLista();
+
+    const campoLocal = h('input', { type: 'text', id: 'projeto-caminho', placeholder: 'Caminho absoluto da pasta', 'aria-label': 'Caminho da pasta local' });
+    const campoNovo = h('input', { type: 'text', id: 'projeto-nome', placeholder: 'nome-do-projeto', maxlength: 100, 'aria-label': 'Nome do projeto novo' });
+    const marcaGh = h('input', { type: 'checkbox', id: 'projeto-criar-gh' });
+    raiz.append(
+      h('div', { class: 'tela-form' },
+        h('h3', {}, 'Escolher pasta local'),
+        h('div', { class: 'tela-barra' }, campoLocal, h('button', {
+          class: 'btn-small', type: 'button', onclick: async () => {
+            const corpo = T.corpoAtivarLocal(campoLocal.value);
+            if (!corpo) return avisar('Informe um caminho absoluto.');
+            try { await api('/api/projetos/ativar-local', { method: 'POST', body: JSON.stringify(corpo) }); avisar('Pasta ativada.'); await carregarProjetos(); } catch (e) { avisar(e.message); }
+          },
+        }, 'Escolher')),
+      ),
+      h('div', { class: 'tela-form' },
+        h('h3', {}, 'Projeto novo'),
+        h('div', { class: 'tela-barra' }, campoNovo,
+          h('label', { class: 'check-row' }, marcaGh, h('span', {}, 'Criar também no GitHub')),
+          h('button', {
+            class: 'btn-small', type: 'button', onclick: async () => {
+              const corpo = T.corpoProjetoNovo(campoNovo.value, marcaGh.checked);
+              if (!corpo) return avisar('Nome inválido: use A-Z, a-z, 0-9, "_", "." e "-" (1 a 100), sem começar com "-".');
+              try { await api('/api/projetos/novo', { method: 'POST', body: JSON.stringify(corpo) }); avisar('Projeto criado e ativo.'); await carregarProjetos(); } catch (e) { avisar(e.message); }
+            },
+          }, 'Criar')),
+      ),
+    );
+  }
+
+  function desenharLista() {
+    const lista = document.getElementById('projeto-lista');
+    if (!lista) return;
+    limpar(lista);
+    const modelo = projetoUi.carregando
+      ? T.estadoDaTela({ carregando: true })
+      : projetoUi.erro ? T.estadoDaTela({ erro: projetoUi.erro }) : T.modeloProjetos(projetoUi.resp, projetoUi.busca);
+    for (const aviso of modelo.avisos ?? []) lista.append(h('p', { class: 'estado-tela estado-aviso' }, aviso));
+    if (!desenharEstado(lista, modelo, 'Nenhum projeto encontrado.')) return;
+    for (const p of modelo.itens) {
+      lista.append(h('div', { class: `cartao${p.ativo ? ' cartao-ativo' : ''}` },
+        h('div', { class: 'cartao-corpo' },
+          h('strong', {}, p.id),
+          h('span', { class: 'pill pill-muted' }, p.origem === 'github' ? 'GitHub' : 'Local'),
+          h('span', { class: `pill ${p.harness.startsWith('com') ? 'pill-ok' : 'pill-muted'}` }, p.harness),
+          p.ativo ? h('span', { class: 'pill pill-ativo' }, 'ativo') : null),
+        p.ativo ? null : h('button', { class: 'btn-small', type: 'button', onclick: () => escolherProjeto(p) }, 'Escolher')));
+    }
+  }
+
+  renderizadores.set('projeto', carregarProjetos);
+
   // Inicialização
   async function iniciar() {
     try {
@@ -1172,5 +1403,7 @@
     if (agentesEstado.dados?.configurado && (estado.workspaces?.repositorios || []).length === 0) abrirModalGithub();
   });
 
-  iniciar();
+  iniciar().then(() => {
+    if (window.location.hash) mostrarTela(T.telaDoHash(window.location.hash));
+  });
 })();
