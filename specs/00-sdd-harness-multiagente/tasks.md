@@ -61,7 +61,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Depende de:** T020, T021, T022, T023.
 
 ## Fase 3 · Domínio de `.harness/` (F3)
-- [ ] T030 [P] [engenheiro-claude] `A/apontadores.js`: bloco `<!-- sdd-harness:inicio -->…<!-- sdd-harness:fim -->` em `CLAUDE.md` e `AGENTS.md`, idempotente · RF-106
+- [x] T030 [P] [engenheiro-claude] `A/apontadores.js`: bloco `<!-- sdd-harness:inicio -->…<!-- sdd-harness:fim -->` em `CLAUDE.md` e `AGENTS.md`, idempotente · RF-106
   - **Teste vermelho:** `AT/apontadores.test.js`: inicializar duas vezes gera o mesmo arquivo; conteúdo fora do bloco intacto byte a byte, com LF e com CRLF; arquivo inexistente é criado só com o bloco.
   - **Aceite:** teste verde.
   - **Depende de:** nenhuma.
