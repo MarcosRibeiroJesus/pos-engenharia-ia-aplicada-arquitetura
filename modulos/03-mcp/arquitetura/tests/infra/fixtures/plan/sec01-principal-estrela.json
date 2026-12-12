@@ -1,0 +1,11 @@
+{
+  "format_version": "1.2",
+  "_comentario": "Fixture violadora sintética (T012), conta de exemplo 111122223333.",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {"address":"aws_lambda_permission.publica","mode":"managed","type":"aws_lambda_permission","name":"publica","values":{"action":"lambda:InvokeFunctionUrl","function_name":"03-mcp-regras-cdb-servidor","principal":"*","function_url_auth_type":"NONE"}}
+      ]
+    }
+  }
+}

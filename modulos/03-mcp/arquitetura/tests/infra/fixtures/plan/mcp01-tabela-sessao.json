@@ -1,0 +1,11 @@
+{
+  "format_version": "1.2",
+  "_comentario": "Fixture violadora sintética (T012), conta de exemplo 111122223333.",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {"address":"aws_dynamodb_table.sessoes","mode":"managed","type":"aws_dynamodb_table","name":"sessoes","values":{"name":"03-mcp-regras-cdb-sessoes","hash_key":"mcp_session_id","attribute":[{"name":"mcp_session_id","type":"S"}],"ttl":[{"attribute_name":"expira_em","enabled":true}]}}
+      ]
+    }
+  }
+}

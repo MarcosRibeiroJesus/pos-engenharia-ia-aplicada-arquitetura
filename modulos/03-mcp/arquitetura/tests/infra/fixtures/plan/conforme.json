@@ -1,0 +1,99 @@
+{
+  "format_version": "1.2",
+  "_comentario": "Plan sintético conforme (T012): conta de exemplo da documentação da AWS (111122223333), sem dado real.",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_dynamodb_table.regras",
+          "mode": "managed",
+          "type": "aws_dynamodb_table",
+          "name": "regras",
+          "values": {
+            "name": "03-mcp-regras-cdb-regras",
+            "hash_key": "id",
+            "range_key": "vigencia_inicio",
+            "attribute": [{ "name": "id", "type": "S" }, { "name": "vigencia_inicio", "type": "S" }]
+          }
+        },
+        {
+          "address": "aws_lambda_function_url.servidor",
+          "mode": "managed",
+          "type": "aws_lambda_function_url",
+          "name": "servidor",
+          "values": { "function_name": "03-mcp-regras-cdb-servidor", "authorization_type": "AWS_IAM" }
+        },
+        {
+          "address": "aws_lambda_permission.gateway",
+          "mode": "managed",
+          "type": "aws_lambda_permission",
+          "name": "gateway",
+          "values": {
+            "action": "lambda:InvokeFunctionUrl",
+            "function_name": "03-mcp-regras-cdb-servidor",
+            "principal": "arn:aws:iam::111122223333:role/00-plataforma-agentes-gateway",
+            "source_account": "111122223333"
+          }
+        },
+        {
+          "address": "aws_s3_bucket_policy.artefatos",
+          "mode": "managed",
+          "type": "aws_s3_bucket_policy",
+          "name": "artefatos",
+          "values": {
+            "bucket": "03-mcp-regras-cdb-artefatos",
+            "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"SoTLS\",\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::03-mcp-regras-cdb-artefatos\",\"arn:aws:s3:::03-mcp-regras-cdb-artefatos/*\"],\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}"
+          }
+        },
+        {
+          "address": "aws_iam_role_policy.servidor",
+          "mode": "managed",
+          "type": "aws_iam_role_policy",
+          "name": "servidor",
+          "values": {
+            "name": "03-mcp-regras-cdb-servidor-leitura",
+            "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"dynamodb:GetItem\",\"dynamodb:Query\"],\"Resource\":\"arn:aws:dynamodb:us-east-1:111122223333:table/03-mcp-regras-cdb-regras\",\"Condition\":{\"StringEquals\":{\"aws:ResourceTag/project\":\"03-mcp-regras-cdb\",\"aws:ResourceAccount\":\"111122223333\"}}}]}"
+          }
+        },
+        {
+          "address": "aws_iam_role.servidor",
+          "mode": "managed",
+          "type": "aws_iam_role",
+          "name": "servidor",
+          "values": {
+            "name": "03-mcp-regras-cdb-servidor",
+            "assume_role_policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"lambda.amazonaws.com\"},\"Action\":\"sts:AssumeRole\",\"Condition\":{\"StringEquals\":{\"aws:SourceAccount\":\"111122223333\"},\"ArnLike\":{\"aws:SourceArn\":\"arn:aws:lambda:us-east-1:111122223333:function:03-mcp-regras-cdb-*\"}}}]}"
+          }
+        },
+        {
+          "address": "aws_vpc_endpoint.s3",
+          "mode": "managed",
+          "type": "aws_vpc_endpoint",
+          "name": "s3",
+          "values": { "service_name": "com.amazonaws.us-east-1.s3", "vpc_endpoint_type": "Gateway" }
+        },
+        {
+          "address": "aws_budgets_budget.diario",
+          "mode": "managed",
+          "type": "aws_budgets_budget",
+          "name": "diario",
+          "values": { "name": "03-mcp-regras-cdb-diario", "time_unit": "DAILY", "limit_amount": "0.5" }
+        }
+      ],
+      "child_modules": [
+        {
+          "address": "module.registro_produto",
+          "resources": [
+            {
+              "address": "module.registro_produto.aws_bedrockagentcore_gateway_target.alvo",
+              "mode": "managed",
+              "type": "aws_bedrockagentcore_gateway_target",
+              "name": "alvo",
+              "values": { "name": "03-mcp-regras-cdb-alvo" }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

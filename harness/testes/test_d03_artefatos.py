@@ -59,5 +59,52 @@ class TestMatrizD03(unittest.TestCase):
         self.assertEqual(proj.get("consome"), ["00-plataforma-agentes"])
 
 
+# TH-PLAT-01 (RF-022): implementação independente da do Vitest (T012), para a regra não depender de um só
+# verificador. O literal do ARN é montado em partes para este arquivo não casar consigo mesmo.
+ARN_BEDROCK = re.compile(r"arn:aws:" + r"bedrock")
+RECURSO_AGENTCORE = re.compile(r'^\s*resource\s+"(aws_bedrockagentcore_[a-z0-9_]+)"', re.MULTILINE)
+EXTENSOES_CODIGO = {".tf", ".tfvars", ".hcl", ".ts", ".js", ".mjs", ".cjs", ".json", ".py", ".yml", ".yaml"}
+PASTAS_IGNORADAS = {"node_modules", ".terraform", "fixtures", "gravacoes", "dist"}
+FIXTURES_PLAT = M / "tests" / "infra" / "fixtures" / "codigo"
+
+
+def violacoes_plat(raiz):
+    """Lista (caminho:linha, motivo) de recurso bruto do AgentCore ou ARN do Bedrock fora de fixtures gravadas."""
+    achados = []
+    for arq in sorted(raiz.rglob("*")):
+        rel = arq.relative_to(raiz)
+        if not arq.is_file() or arq.suffix not in EXTENSOES_CODIGO or arq.name == "package-lock.json":
+            continue
+        if any(p in PASTAS_IGNORADAS for p in rel.parts[:-1]):
+            continue
+        if "plataforma/agentes/" in arq.as_posix():
+            continue
+        texto = arq.read_text(encoding="utf-8", errors="replace")
+        for m in RECURSO_AGENTCORE.finditer(texto):
+            linha = texto.count("\n", 0, m.start()) + 1
+            achados.append((f"{rel.as_posix()}:{linha}", f"recurso bruto {m.group(1)} fora do módulo registro-produto"))
+        for m in ARN_BEDROCK.finditer(texto):
+            linha = texto.count("\n", 0, m.start()) + 1
+            achados.append((f"{rel.as_posix()}:{linha}", "ARN do Bedrock hardcoded fora de fixtures gravadas"))
+    return achados
+
+
+class TestPlataformaD03(unittest.TestCase):
+    """TH-PLAT-01: a D03 só consome a plataforma pelo módulo registro-produto e pelo contrato SSM v1."""
+
+    def test_th_plat_01_fixtures_violadoras_reprovam(self):
+        bruto = violacoes_plat(FIXTURES_PLAT / "plat01-agentcore-bruto")
+        self.assertTrue(any("aws_bedrockagentcore_gateway_target" in m for _, m in bruto),
+                        "fixture plat01-agentcore-bruto deveria reprovar (recurso bruto do AgentCore)")
+        arn = violacoes_plat(FIXTURES_PLAT / "plat01-arn-hardcoded")
+        self.assertTrue(any("ARN do Bedrock" in m for _, m in arn),
+                        "fixture plat01-arn-hardcoded deveria reprovar (ARN do Bedrock hardcoded)")
+
+    def test_th_plat_01_codigo_da_d03_sem_recurso_bruto_nem_arn(self):
+        self.assertTrue(M.is_dir(), f"{M} ausente")
+        achados = violacoes_plat(M)
+        self.assertEqual(achados, [], "TH-PLAT-01 violada:\n" + "\n".join(f"{c}: {m}" for c, m in achados))
+
+
 if __name__ == "__main__":
     unittest.main()

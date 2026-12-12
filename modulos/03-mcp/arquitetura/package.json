@@ -1,0 +1,20 @@
+{
+  "name": "mcp-regras-cdb",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "D03: servidor MCP sem estado com regras públicas e do produto CDB sintético, consumindo a plataforma 00-plataforma-agentes.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
+  }
+}
