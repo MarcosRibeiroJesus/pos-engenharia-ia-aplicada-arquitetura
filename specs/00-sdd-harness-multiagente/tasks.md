@@ -69,19 +69,19 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/inicializar-harness.test.js`: todos os arquivos do contrato existem e o `.gitignore` tem `.lock` e `tmp/`; sem `confirmar: true` nada é criado; remoto público gera aviso; modelos sem termos da pós.
   - **Aceite:** teste verde.
   - **Depende de:** T024, T030.
-- [ ] T032 [P] [engenheiro-claude] `A/memoria.js`: fato em `memory/<slug>.md` e linha do `INDEX.md` na mesma operação sob lock; `substitui` arquiva o antigo; proveniência obrigatória; fato do modelo com `certeza: inferido` · RF-107, RNF-108, RNF-109
+- [x] T032 [P] [engenheiro-claude] `A/memoria.js`: fato em `memory/<slug>.md` e linha do `INDEX.md` na mesma operação sob lock; `substitui` arquiva o antigo; proveniência obrigatória; fato do modelo com `certeza: inferido` · RF-107, RNF-108, RNF-109
   - **Teste vermelho:** `AT/memoria.test.js`: fato e linha do índice gravados juntos; `substitui` arquiva o antigo; fato sem `fonte` ou `data` recusado; fato do modelo vira `inferido`; uma linha por fato no índice.
   - **Aceite:** teste verde.
   - **Depende de:** T024.
-- [ ] T033 [P] [engenheiro-claude] `A/plano.js`: `grill.md`, `revisao.json`, `aprovacao.json` com SHA-256 de `spec.md` e `plan.md`; `aprovacaoValida()`; `etapas_puladas` com data · RF-112, RF-113
+- [x] T033 [P] [engenheiro-claude] `A/plano.js`: `grill.md`, `revisao.json`, `aprovacao.json` com SHA-256 de `spec.md` e `plan.md`; `aprovacaoValida()`; `etapas_puladas` com data · RF-112, RF-113
   - **Teste vermelho:** `AT/plano.test.js`: só a rota explícita grava a aprovação; hashes corretos; alterar `spec.md` ou `plan.md` invalida a aprovação; pular contexto, grill e ambos registra `etapas_puladas` com data.
   - **Aceite:** teste verde.
   - **Depende de:** T024.
-- [ ] T034 [engenheiro-claude] `A/tarefas.js`: máquina de estados da tabela da spec, `historico` só de acréscimo, `tasks/INDEX.md` derivado, gate de início e autocorreção a cada leitura · RF-115, RF-125, RF-126
+- [x] T034 [engenheiro-claude] `A/tarefas.js`: máquina de estados da tabela da spec, `historico` só de acréscimo, `tasks/INDEX.md` derivado, gate de início e autocorreção a cada leitura · RF-115, RF-125, RF-126
   - **Teste vermelho:** `AT/tarefas.test.js`: sem aprovação ou com hash diferente, `pendente → em_andamento` é recusado (`sem_aprovacao`); transição fora da tabela recusada; `concluida` sem `validacao` volta a `em_validacao` e audita `conclusao_invalida`; o índice é regenerado igual do zero.
   - **Aceite:** teste verde.
   - **Depende de:** T033.
-- [ ] T035 [P] [engenheiro-seguranca] `A/auditoria.js`: `auditoria/trocas.jsonl` só de acréscimo; leitura reduzida por `id` (última linha vence); desvio quando o arquivo tem menos linhas que no `HEAD` (`git show HEAD:...`); evento `edicao_fora_da_api` · RNF-106, RF-108
+- [x] T035 [P] [engenheiro-seguranca] `A/auditoria.js`: `auditoria/trocas.jsonl` só de acréscimo; leitura reduzida por `id` (última linha vence); desvio quando o arquivo tem menos linhas que no `HEAD` (`git show HEAD:...`); evento `edicao_fora_da_api` · RNF-106, RF-108
   - **Teste vermelho:** `AT/auditoria.test.js`: reescrever ou apagar linha é recusado; arquivo com menos linhas que no `HEAD` vira desvio (git injetável); linhas de progresso com o mesmo `id` reduzem à última.
   - **Aceite:** teste verde.
   - **Depende de:** T024.
