@@ -56,7 +56,7 @@
         "modulos/01-fundamentos-ia-llms/ia-aplicada/"
       ],
       "specs": "specs/01-doom/",
-      "fase": "especificar",
+      "fase": "planejar",
       "retroativo": false,
       "pr": null,
       "cloud": "gcp",
@@ -64,9 +64,12 @@
         "D-010",
         "D-007",
         "D-059",
-        "D-060"
+        "D-060",
+        "D-097",
+        "D-098",
+        "D-099"
       ],
-      "nota": "Opção 04-C escolhida pelo dono (D-059): calibrador do limiar de confiança com gate humano, sobre o jogo fiel à aula (YOLO em TF.js num Web Worker). Doom com rótulos gerados pelo motor do jogo e ajuste do YOLO fora da aula. Tem parte na AWS (site privado, telemetria e gate); o ciclo de demonstração entra no plano.",
+      "nota": "Opção 04-C escolhida pelo dono (D-059): calibrador do limiar de confiança com gate humano, sobre o jogo fiel à aula (YOLO em TF.js num Web Worker). Doom com rótulos gerados pelo motor do jogo e ajuste do YOLO fora da aula. O jogo roda só no repositório e no GitHub Pages (D-098); a parte Claude roda na AWS via plataforma 00-plataforma-agentes, com a telemetria enviada pelo operador, sem endpoint público (D-099); o ciclo de demonstração entra no plano.",
       "infra_real": true,
       "apply_workflow": ".github/workflows/01-doom-apply.yml",
       "destroy_workflow": ".github/workflows/01-doom-destroy.yml",
