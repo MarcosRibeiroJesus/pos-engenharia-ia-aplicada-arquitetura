@@ -137,7 +137,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/sessao-principal.test.js`: proposta inválida não é gravada e volta em `recusadas`; proposta válida cria tarefa `pendente` pela API de `tarefas.js`.
   - **Aceite:** teste verde.
   - **Depende de:** T034, T054.
-- [ ] T056 [engenheiro-claude] Rotas da sessão principal (enviar, contexto, grill, gerar, revisar, quebrar, aprovar, pular) · RF-109, RF-110, RF-114, RF-117, RNF-103
+- [x] T056 [engenheiro-claude] Rotas da sessão principal (enviar, contexto, grill, gerar, revisar, quebrar, aprovar, pular) · RF-109, RF-110, RF-114, RF-117, RNF-103
   - **Teste vermelho:** `AT/servidor.test.js` (casos novos): cada rota com o motor gravado; mutação sem token recusada; aprovação só pela rota explícita.
   - **Aceite:** teste verde.
   - **Depende de:** T055, T036.
@@ -176,7 +176,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/maquina-troca.test.js`: ordem dos passos; queda simulada após cada passo retoma do seguinte sem duplicar commit (trailer) nem iniciar dois agentes; handoff acima de 200 linhas resumido antes de gravar.
   - **Aceite:** teste verde.
   - **Depende de:** T064.
-- [ ] T066 [engenheiro-claude] Seleção do próximo agente: pula não selecionado, indisponível e o que acabou de esgotar; nenhum disponível leva a `bloqueada` e `resultado: "parado"`; erro não classificado como cota não troca (H4.d) · RF-119, H4.c, H4.d
+- [x] T066 [engenheiro-claude] Seleção do próximo agente: pula não selecionado, indisponível e o que acabou de esgotar; nenhum disponível leva a `bloqueada` e `resultado: "parado"`; erro não classificado como cota não troca (H4.d) · RF-119, H4.c, H4.d
   - **Teste vermelho:** `AT/maquina-troca.test.js`: os quatro casos de seleção; saída `desconhecido` não dispara troca.
   - **Aceite:** teste verde.
   - **Depende de:** T065.
@@ -198,11 +198,11 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/gate-conclusao.test.js`: teste com código ≠ 0 reprova e o motor gravado não é chamado; resultado gravado em `validacao` com o hash do commit.
   - **Aceite:** teste verde.
   - **Depende de:** T064, T070.
-- [ ] T072 [engenheiro-claude] Avaliação dos critérios em sessão nova do principal: critério sem evidência reprova; validador igual ao principal vigente; no máximo 3 chamadas; principal sem cota deixa a tarefa em `em_validacao` com aviso e horário; plano alterado depois da aprovação impede concluir (H3.f) · RF-124, RNF-107, D-087
+- [x] T072 [engenheiro-claude] Avaliação dos critérios em sessão nova do principal: critério sem evidência reprova; validador igual ao principal vigente; no máximo 3 chamadas; principal sem cota deixa a tarefa em `em_validacao` com aviso e horário; plano alterado depois da aprovação impede concluir (H3.f) · RF-124, RNF-107, D-087
   - **Teste vermelho:** `AT/gate-conclusao.test.js`: critério sem evidência reprova; `validador` diferente do principal vigente é recusado; cota do principal esgotada mantém `em_validacao` com aviso; no máximo 3 chamadas; **aprovação inválida (hash de `spec.md` ou `plan.md` diferente do de `aprovacao.json`) mantém `em_validacao` com motivo `plano_alterado` e não grava `concluida`, mesmo com testes verdes e critérios atendidos (H3.f)**.
   - **Aceite:** teste verde.
   - **Depende de:** T051, T071.
-- [ ] T073 [engenheiro-claude] Agente que grava `status: concluida` direto no arquivo da tarefa: autocorreção para `em_validacao` e auditoria `conclusao_invalida` ao ler ou ao reagir ao evento · RF-125, H5.f
+- [x] T073 [engenheiro-claude] Agente que grava `status: concluida` direto no arquivo da tarefa: autocorreção para `em_validacao` e auditoria `conclusao_invalida` ao ler ou ao reagir ao evento · RF-125, H5.f
   - **Teste vermelho:** `AT/tarefas.test.js` e `AT/gate-conclusao.test.js`: arquivo editado à mão com `concluida` sem `validacao` volta a `em_validacao` e dispara o gate; a CLI do pacote não grava `concluida`.
   - **Aceite:** teste verde.
   - **Depende de:** T072.
