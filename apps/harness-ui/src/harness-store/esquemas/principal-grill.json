@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "principal-grill.json",
+  "title": "Saída estruturada do principal: próxima pergunta do grill (RF-110)",
+  "type": "object",
+  "required": ["pergunta", "porque"],
+  "additionalProperties": false,
+  "properties": {
+    "pergunta": { "type": "string", "minLength": 1, "maxLength": 1000 },
+    "porque": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "opcoes": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["rotulo", "tradeoff"],
+        "additionalProperties": false,
+        "properties": {
+          "rotulo": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "tradeoff": { "type": "string", "minLength": 1, "maxLength": 1000 }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "config.json",
+  "title": ".harness/config.json",
+  "type": "object",
+  "required": ["versao", "agentes", "fallback", "papeis", "testes_padrao", "segredos"],
+  "additionalProperties": false,
+  "properties": {
+    "versao": { "type": "integer", "const": 1 },
+    "agentes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "comum.json#/$defs/agenteId" } },
+    "fallback": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "comum.json#/$defs/agenteId" } },
+    "papeis": {
+      "type": "object",
+      "required": ["principal", "execucao"],
+      "additionalProperties": false,
+      "properties": {
+        "principal": {
+          "type": "object",
+          "required": ["agente", "modelo"],
+          "additionalProperties": false,
+          "properties": {
+            "agente": { "const": "claude-code" },
+            "modelo": { "type": "string", "minLength": 1, "maxLength": 120 }
+          }
+        },
+        "execucao": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["agente", "modelo"],
+            "additionalProperties": false,
+            "properties": {
+              "agente": { "$ref": "comum.json#/$defs/agenteId" },
+              "modelo": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "tipos": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 40 } }
+            }
+          }
+        }
+      }
+    },
+    "testes_padrao": { "type": "array", "items": { "$ref": "comum.json#/$defs/comando" } },
+    "testes_permitidos": { "type": "array", "items": { "$ref": "comum.json#/$defs/comando" } },
+    "segredos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["nome", "onde"],
+        "additionalProperties": false,
+        "properties": {
+          "nome": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+          "onde": { "type": "string", "pattern": "^(env:[A-Za-z_][A-Za-z0-9_]{0,63}|cofre:[^\\n]{1,200})$" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,351 @@
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  validar, validarConfig, validarTarefa, validarLinhaAuditoria, validarArquivo,
+  validarPropostas, parseCabecalho, validarFato, parseHandoff, chavesDuplicadas,
+  carregarEsquema, NOMES_ESQUEMAS,
+} from '../src/harness-store/contrato.js';
+
+const AQUI = dirname(fileURLToPath(import.meta.url));
+const DIR_ESQUEMAS = join(AQUI, '..', 'src', 'harness-store', 'esquemas');
+const DATA = '2026-12-12T10:00:00Z';
+const COMMIT = 'a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0';
+const HASH = 'a'.repeat(64);
+
+function configValida(extra = {}) {
+  return {
+    versao: 1,
+    agentes: ['claude-code', 'codex', 'copilot'],
+    fallback: ['codex', 'copilot', 'claude-code'],
+    papeis: {
+      principal: { agente: 'claude-code', modelo: 'opus' },
+      execucao: [{ agente: 'codex', modelo: 'gpt-5', tipos: ['codigo'] }, { agente: 'copilot', modelo: 'gpt-5-mini' }],
+    },
+    testes_padrao: ['npm test'],
+    segredos: [{ nome: 'GITHUB_TOKEN', onde: 'env:GITHUB_TOKEN' }],
+    ...extra,
+  };
+}
+
+function tarefaValida(extra = {}) {
+  return {
+    id: 'T-001',
+    titulo: 'Criar endpoint',
+    descricao: 'Criar o endpoint de saúde.',
+    tipo: 'codigo',
+    requisito: 'RF-001',
+    criterios: [{ id: 'C1', texto: 'GET /saude devolve 200' }],
+    testes: ['npm test'],
+    responsavel: { agente: 'codex', modelo: 'gpt-5' },
+    status: 'pendente',
+    historico: [{ de: null, para: 'pendente', por: 'harness', data: DATA, motivo: 'criada' }],
+    ...extra,
+  };
+}
+
+const VALIDACAO = {
+  commit: COMMIT,
+  testes: [{ comando: 'npm test', codigo: 0, resumo: '10 pass' }],
+  criterios: [{ id: 'C1', atendido: true, evidencia: 'teste saude.test.js' }],
+  validador: { agente: 'claude-code', modelo: 'opus' },
+  data: DATA,
+};
+
+const regras = (desvios) => desvios.map((d) => `${d.campo}:${d.regra}`);
+
+describe('esquema', () => {
+  test('todos os esquemas são JSON válidos, com $id igual ao nome do arquivo, e estão registrados', () => {
+    const arquivos = readdirSync(DIR_ESQUEMAS).filter((f) => f.endsWith('.json')).sort();
+    assert.deepEqual([...NOMES_ESQUEMAS].sort(), arquivos.map((f) => f.replace(/\.json$/, '')));
+    for (const f of arquivos) {
+      const e = JSON.parse(readFileSync(join(DIR_ESQUEMAS, f), 'utf8'));
+      assert.equal(e.$id, f);
+      assert.equal(carregarEsquema(f.replace(/\.json$/, '')).$id, f);
+    }
+  });
+
+  describe('config (RF-123)', () => {
+    test('config válida passa e aceita testes_permitidos', () => {
+      assert.deepEqual(validarConfig(configValida()), []);
+      assert.deepEqual(validarConfig(configValida({ testes_permitidos: ['npm run lint'] })), []);
+    });
+
+    test('config sem principal é recusada', () => {
+      const c = configValida();
+      delete c.papeis.principal;
+      const d = validarConfig(c);
+      assert.ok(d.length > 0);
+      assert.deepEqual(d[0], { arquivo: 'config.json', campo: 'papeis.principal', regra: 'obrigatorio' });
+    });
+
+    test('config com dois principais (lista) é recusada', () => {
+      const c = configValida();
+      c.papeis.principal = [{ agente: 'claude-code', modelo: 'opus' }, { agente: 'claude-code', modelo: 'sonnet' }];
+      assert.ok(regras(validarConfig(c)).includes('papeis.principal:tipo:object'));
+    });
+
+    test('config com dois principais (chave repetida no texto) é recusada', () => {
+      const texto = JSON.stringify(configValida()).replace(
+        '"principal":{"agente":"claude-code","modelo":"opus"}',
+        '"principal":{"agente":"claude-code","modelo":"opus"},"principal":{"agente":"claude-code","modelo":"sonnet"}',
+      );
+      assert.ok(texto.includes('"principal":{"agente":"claude-code","modelo":"sonnet"}'));
+      const d = validarArquivo('config.json', texto);
+      assert.deepEqual(d, [{ arquivo: 'config.json', campo: 'papeis.principal', regra: 'chave_duplicada' }]);
+    });
+
+    test('principal que não é Claude Code é recusado (D-087)', () => {
+      const c = configValida();
+      c.papeis.principal = { agente: 'codex', modelo: 'gpt-5' };
+      assert.ok(regras(validarConfig(c)).includes('papeis.principal.agente:const:"claude-code"'));
+    });
+
+    test('fallback precisa ser permutação de agentes e execução usa só agentes declarados', () => {
+      assert.ok(regras(validarConfig(configValida({ fallback: ['codex'] }))).includes('fallback:permutacao_de_agentes'));
+      const c = configValida();
+      c.papeis.execucao.push({ agente: 'antigravity', modelo: 'gemini' });
+      assert.ok(regras(validarConfig(c)).includes('papeis.execucao[2].agente:agente_nao_declarado'));
+    });
+
+    test('segredo com valor em vez de local é recusado', () => {
+      const d = validarConfig(configValida({ segredos: [{ nome: 'X', onde: 'sk-ant-abc' }] }));
+      assert.equal(d[0].campo, 'segredos[0].onde');
+      assert.match(d[0].regra, /^padrao:/);
+    });
+
+    test('campo desconhecido vira desvio', () => {
+      assert.ok(regras(validarConfig(configValida({ token: 'x' }))).includes('token:nao_permitido'));
+    });
+  });
+
+  describe('arquivos do contrato (RF-108)', () => {
+    test('arquivo fora do contrato gera desvio { arquivo, campo, regra }', () => {
+      assert.deepEqual(validarArquivo('notas/solto.txt', 'oi'), [
+        { arquivo: 'notas/solto.txt', campo: '', regra: 'fora_do_contrato' },
+      ]);
+      assert.deepEqual(validarArquivo('tasks/qualquer.json', '{}'), [
+        { arquivo: 'tasks/qualquer.json', campo: '', regra: 'fora_do_contrato' },
+      ]);
+    });
+
+    test('caminho com .. ou absoluto é fora do contrato', () => {
+      assert.equal(validarArquivo('../config.json', '{}')[0].regra, 'fora_do_contrato');
+      assert.equal(validarArquivo('/etc/passwd', '')[0].regra, 'fora_do_contrato');
+    });
+
+    test('JSON inválido vira desvio json_invalido', () => {
+      assert.deepEqual(validarArquivo('plan/revisao.json', '{ruim'), [
+        { arquivo: 'plan/revisao.json', campo: '', regra: 'json_invalido' },
+      ]);
+    });
+
+    test('arquivos de texto livre e derivados são do contrato', () => {
+      for (const p of ['plan/spec.md', 'plan/plan.md', 'plan/grill.md', 'memory/INDEX.md', 'tasks/INDEX.md', '.gitignore']) {
+        assert.deepEqual(validarArquivo(p, 'qualquer'), [], p);
+      }
+    });
+
+    test('tarefa com id diferente do nome do arquivo é desvio', () => {
+      const d = validarArquivo('tasks/T-002.json', JSON.stringify(tarefaValida()));
+      assert.deepEqual(d, [{ arquivo: 'tasks/T-002.json', campo: 'id', regra: 'igual_ao_nome_do_arquivo' }]);
+    });
+
+    test('revisão e aprovação válidas passam; aprovação de outro autor não', () => {
+      const revisao = { data: DATA, revisor: { agente: 'claude-code', modelo: 'opus' }, resultado: 'ok', itens: [{ regra: 'r', ok: true, observacao: '' }] };
+      assert.deepEqual(validarArquivo('plan/revisao.json', JSON.stringify(revisao)), []);
+      const aprov = { aprovadoPor: 'usuario', data: DATA, hashSpec: HASH, hashPlano: HASH, revisao: 'falhou', etapas_puladas: [{ etapa: 'grill', data: DATA }] };
+      assert.deepEqual(validarArquivo('plan/aprovacao.json', JSON.stringify(aprov)), []);
+      const d = validarArquivo('plan/aprovacao.json', JSON.stringify({ ...aprov, aprovadoPor: 'codex' }));
+      assert.deepEqual(regras(d), ['aprovadoPor:const:"usuario"']);
+    });
+  });
+
+  describe('fato de memória (RNF-108)', () => {
+    const fato = (cab) => `${cab}\n\nTexto do fato.\n`;
+    const CAB_OK = 'titulo: Usar Node 22\ntipo: decisao\nfonte: usuario no chat\ndata: 2026-12-12\nautor: usuario\ncerteza: confirmado\nstatus: ativo';
+
+    test('parser do cabeçalho chave: valor separa campos e corpo', () => {
+      const r = parseCabecalho(fato(CAB_OK));
+      assert.equal(r.campos.titulo, 'Usar Node 22');
+      assert.equal(r.campos.status, 'ativo');
+      assert.equal(r.corpo, 'Texto do fato.\n');
+      assert.deepEqual(r.desvios, []);
+    });
+
+    test('linha sem chave: valor no cabeçalho e chave repetida viram desvio', () => {
+      const r = parseCabecalho('titulo: a\nisso não é campo\ntitulo: b\n\ncorpo');
+      assert.deepEqual(r.desvios.map((d) => d.regra), ['linha_de_cabecalho_invalida', 'chave_duplicada']);
+    });
+
+    test('fato válido passa', () => {
+      assert.deepEqual(validarFato(fato(CAB_OK), { slug: 'usar-node-22' }), []);
+      assert.deepEqual(validarArquivo('memory/usar-node-22.md', fato(CAB_OK)), []);
+    });
+
+    test('fato sem fonte ou sem data é recusado', () => {
+      const semFonte = CAB_OK.replace('fonte: usuario no chat\n', '');
+      const semData = CAB_OK.replace('data: 2026-12-12\n', '');
+      assert.deepEqual(validarFato(fato(semFonte), { slug: 'abc' }), [{ arquivo: 'memory/abc.md', campo: 'fonte', regra: 'obrigatorio' }]);
+      assert.deepEqual(validarFato(fato(semData), { slug: 'abc' }), [{ arquivo: 'memory/abc.md', campo: 'data', regra: 'obrigatorio' }]);
+      assert.deepEqual(regras(validarFato(fato(CAB_OK.replace('2026-12-12', 'ontem')), { slug: 'abc' })), ['data:formato:data-iso']);
+    });
+
+    test('slug fora do padrão é fora do contrato', () => {
+      assert.equal(validarArquivo('memory/AB.md', fato(CAB_OK))[0].regra, 'fora_do_contrato');
+    });
+  });
+
+  describe('handoff', () => {
+    const SECOES = ['Projeto e branch', 'Tarefa', 'De', 'Para', 'Motivo', 'Feito e testado', 'Falta', 'Arquivos tocados',
+      'Comandos de teste e último resultado', 'Decisões aplicadas', 'Perguntas abertas', 'Data'];
+    const handoff = (secoes, motivo = 'cota_esgotada') => `# Handoff\n\n${secoes
+      .map((s) => `## ${s}\n${s === 'Motivo' ? motivo : 'x'}\n`).join('\n')}`;
+
+    test('handoff completo e na ordem passa', () => {
+      const r = parseHandoff(handoff(SECOES));
+      assert.deepEqual(r.desvios, []);
+      assert.equal(r.secoes.Motivo, 'cota_esgotada');
+      assert.deepEqual(validarArquivo('handoff.md', handoff(SECOES)), []);
+    });
+
+    test('seção faltando, fora de ordem, motivo inválido e mais de 200 linhas viram desvio', () => {
+      assert.deepEqual(regras(parseHandoff(handoff(SECOES.filter((s) => s !== 'Falta'))).desvios), ['Falta:secao_obrigatoria']);
+      const trocada = [...SECOES];
+      [trocada[0], trocada[1]] = [trocada[1], trocada[0]];
+      assert.ok(regras(parseHandoff(handoff(trocada)).desvios).includes('Projeto e branch:ordem_das_secoes'));
+      assert.deepEqual(regras(parseHandoff(handoff(SECOES, 'cansei')).desvios), ['Motivo:enum']);
+      const longo = handoff(SECOES) + '\nlinha'.repeat(200);
+      assert.ok(regras(parseHandoff(longo).desvios).includes(':max_200_linhas'));
+    });
+  });
+
+  describe('auditoria/trocas.jsonl', () => {
+    const integracao = {
+      id: 'i-1', tipo: 'integracao', data: DATA, tarefa: 'T-001', branch: 'harness/T-001', passo: 'push',
+      origem: 'automatico', commit: COMMIT, resultado: 'ok',
+    };
+    const perfil = { id: 'p-1', tipo: 'perfil_amplo', data: DATA, projeto: 'meu-app', habilitadoPor: 'usuario', acao: 'habilitar' };
+
+    test('linhas válidas de integracao e perfil_amplo passam (RF-129, RF-130)', () => {
+      assert.deepEqual(validarLinhaAuditoria(integracao), []);
+      assert.deepEqual(validarLinhaAuditoria({ ...integracao, passo: 'pr', resultado: 'falhou', retentavel: true, erro: 'gh: 502' }), []);
+      assert.deepEqual(validarLinhaAuditoria({ ...integracao, passo: 'pr', urlPr: 'https://github.com/o/r/pull/1' }), []);
+      assert.deepEqual(validarLinhaAuditoria(perfil), []);
+    });
+
+    test('integracao sem branch ou sem resultado é recusada', () => {
+      const semBranch = { ...integracao }; delete semBranch.branch;
+      const semResultado = { ...integracao }; delete semResultado.resultado;
+      assert.deepEqual(regras(validarLinhaAuditoria(semBranch)), ['branch:obrigatorio']);
+      assert.deepEqual(regras(validarLinhaAuditoria(semResultado)), ['resultado:obrigatorio']);
+      assert.ok(regras(validarLinhaAuditoria({ ...integracao, branch: 'main' })).some((r) => r.startsWith('branch:padrao:')));
+    });
+
+    test('os seis tipos de evento são aceitos e tipo desconhecido é recusado', () => {
+      const linhas = [
+        { id: 't-1', tipo: 'troca', data: DATA, tarefa: 'T-001', de: { agente: 'codex', modelo: 'gpt-5' }, para: null, motivo: 'cota_esgotada', categoria_detectada: 'cota', versao_cli: '1.0.0', passos_concluidos: ['handoff'], resultado: 'parado' },
+        { id: 't-2', tipo: 'troca', data: DATA, tarefa: 'T-001', de: { agente: 'codex', modelo: 'gpt-5' }, para: { agente: 'copilot', modelo: 'gpt-5-mini' }, motivo: 'cota_esgotada', categoria_detectada: 'cota', versao_cli: null, passos_concluidos: [] },
+        { id: 'c-1', tipo: 'conclusao_invalida', data: DATA, tarefa: 'T-001', motivo: 'sem_validacao' },
+        { id: 'l-1', tipo: 'lock_tomado', data: DATA, anterior: { pid: 999, dono: 'harness-ui', criadoEm: DATA }, dono: 'harness-ui' },
+        { id: 'e-1', tipo: 'edicao_fora_da_api', data: DATA, arquivo: 'tasks/T-001.json', detectadoPor: 'leitura' },
+        perfil,
+        integracao,
+      ];
+      for (const l of linhas) assert.deepEqual(validarLinhaAuditoria(l), [], l.id);
+      assert.deepEqual(regras(validarLinhaAuditoria({ id: 'x', tipo: 'apagar', data: DATA })), ['tipo:enum']);
+      assert.ok(regras(validarLinhaAuditoria({ ...perfil, extra: 1 })).includes('extra:nao_permitido'));
+    });
+
+    test('validarArquivo localiza o desvio pela linha do jsonl', () => {
+      const semBranch = { ...integracao }; delete semBranch.branch;
+      const texto = `${JSON.stringify(perfil)}\n${JSON.stringify(semBranch)}\n{quebrada\n`;
+      assert.deepEqual(validarArquivo('auditoria/trocas.jsonl', texto), [
+        { arquivo: 'auditoria/trocas.jsonl', campo: 'linha 2.branch', regra: 'obrigatorio' },
+        { arquivo: 'auditoria/trocas.jsonl', campo: 'linha 3', regra: 'json_invalido' },
+      ]);
+    });
+  });
+
+  describe('tasks/<id>.json', () => {
+    test('tarefa válida passa', () => {
+      assert.deepEqual(validarTarefa(tarefaValida()), []);
+      assert.deepEqual(validarArquivo('tasks/T-001.json', JSON.stringify(tarefaValida())), []);
+    });
+
+    test('concluida exige validacao e bloqueada exige bloqueio', () => {
+      assert.deepEqual(regras(validarTarefa(tarefaValida({ status: 'concluida' }))), ['validacao:obrigatorio']);
+      assert.deepEqual(regras(validarTarefa(tarefaValida({ status: 'bloqueada' }))), ['bloqueio:obrigatorio']);
+    });
+
+    test('critérios vazios, id fora do padrão e status desconhecido são recusados', () => {
+      assert.deepEqual(regras(validarTarefa(tarefaValida({ criterios: [] }))), ['criterios:min_itens:1']);
+      assert.ok(regras(validarTarefa(tarefaValida({ id: 'T1' }))).some((r) => r.startsWith('id:padrao:')));
+      assert.deepEqual(regras(validarTarefa(tarefaValida({ status: 'feita' }))), ['status:enum']);
+    });
+
+    test('integracao válida em concluida passa (R3-02)', () => {
+      for (const integracao of [
+        { push: 'ok', pr: 'ok', urlPr: 'https://github.com/o/r/pull/7' },
+        { push: 'ok', pr: 'falhou' },
+        { push: null, pr: null },
+      ]) {
+        assert.deepEqual(validarTarefa(tarefaValida({ status: 'concluida', validacao: VALIDACAO, integracao })), [], JSON.stringify(integracao));
+      }
+    });
+
+    test('integracao fora de concluida é recusada (R3-02)', () => {
+      for (const status of ['pendente', 'em_andamento', 'em_validacao', 'reprovada', 'cancelada']) {
+        const d = validarTarefa(tarefaValida({ status, integracao: { push: 'ok', pr: null } }));
+        assert.deepEqual(regras(d), ['integracao:nao_permitido'], status);
+      }
+    });
+
+    test('integracao com push ou pr fora do enum ok | falhou | null é recusada (R3-02)', () => {
+      const base = { status: 'concluida', validacao: VALIDACAO };
+      assert.deepEqual(regras(validarTarefa(tarefaValida({ ...base, integracao: { push: 'sim', pr: null } }))), ['integracao.push:enum']);
+      assert.deepEqual(regras(validarTarefa(tarefaValida({ ...base, integracao: { push: 'ok', pr: 'pendente' } }))), ['integracao.pr:enum']);
+      assert.deepEqual(regras(validarTarefa(tarefaValida({ ...base, integracao: { push: 'ok' } }))), ['integracao.pr:obrigatorio']);
+      assert.ok(regras(validarTarefa(tarefaValida({ ...base, integracao: { push: 'ok', pr: 'ok', branch: 'main' } }))).includes('integracao.branch:nao_permitido'));
+    });
+  });
+
+  describe('propostas do principal (RF-117)', () => {
+    const proposta = { titulo: 'A', descricao: 'B', tipo: 'codigo', requisito: 'RF-001', criterios: [{ id: 'C1', texto: 'x' }] };
+
+    test('separa propostas válidas e recusadas por índice', () => {
+      const r = validarPropostas({ tarefas: [proposta, { ...proposta, criterios: [] }, { ...proposta, status: 'concluida' }] });
+      assert.equal(r.validas.length, 1);
+      assert.deepEqual(r.recusadas.map((x) => x.indice), [1, 2]);
+      assert.deepEqual(regras(r.recusadas[0].erros), ['criterios:min_itens:1']);
+      assert.deepEqual(regras(r.recusadas[1].erros), ['status:nao_permitido']);
+    });
+
+    test('saída fora do envelope é recusada inteira', () => {
+      const r = validarPropostas({ itens: [] });
+      assert.equal(r.validas.length, 0);
+      assert.deepEqual(r.recusadas.map((x) => x.indice), [-1]);
+    });
+
+    test('esquemas de grill, revisão e validação do principal validam a saída estruturada', () => {
+      assert.deepEqual(validar('principal-grill', { pergunta: 'Qual banco?', porque: 'p', opcoes: [{ rotulo: 'a', tradeoff: 't' }, { rotulo: 'b', tradeoff: 't' }] }), []);
+      assert.deepEqual(regras(validar('principal-grill', { pergunta: 'Qual banco?' })), ['porque:obrigatorio']);
+      assert.deepEqual(validar('principal-revisao', { itens: [{ regra: 'r', ok: false, observacao: 'o' }] }), []);
+      assert.deepEqual(regras(validar('principal-validacao', { criterios: [{ id: 'C1', atendido: 'sim', evidencia: 'e' }] })), ['criterios[0].atendido:tipo:boolean']);
+      assert.deepEqual(validar('grill-item', { pergunta: 'p', resposta: 'pulada', data: DATA }), []);
+    });
+  });
+
+  describe('validador', () => {
+    test('chavesDuplicadas aponta o caminho de cada repetição', () => {
+      assert.deepEqual(chavesDuplicadas('{"a":{"b":1,"b":2},"c":[{"d":1,"d":"}"}]}'), ['a.b', 'c[0].d']);
+      assert.deepEqual(chavesDuplicadas('{"a":"\\"a\\":1","b":1}'), []);
+    });
+
+    test('esquema desconhecido é erro de programação, não desvio', () => {
+      assert.throws(() => validar('nao-existe', {}), /esquema desconhecido/);
+    });
+  });
+});
