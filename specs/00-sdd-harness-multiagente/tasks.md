@@ -261,7 +261,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
 - [ ] T090 [DONO] Execução real: rodar o roteiro com o Claude Code como principal e pelo menos um segundo CLI instalado e logado; se possível, gravar uma cota esgotada real para trocar a fixture `sintetica` · RF-116, RF-118, RNF-107
   - **Aceite:** o dono confirma o resultado; o relatório separa falha real de lacuna de fixture sintética.
   - **Depende de:** T087.
-- [ ] T091 [operador-harness] Push do branch `harness/sdd-harness-multiagente` e abertura do PR do projeto para `main`, dentro da skill `executar-tarefas` (D-047) e pelos gates de entrega (`gate_entrega.py` e `pre-push`); o merge é só do dono (D-062) e a revisão de código no PR é do CodeRabbit (D-075). Não é tarefa `[DONO]`: o dono só mergeia
+- [x] T091 [operador-harness] Push do branch `harness/sdd-harness-multiagente` e abertura do PR do projeto para `main`, dentro da skill `executar-tarefas` (D-047) e pelos gates de entrega (`gate_entrega.py` e `pre-push`); o merge é só do dono (D-062) e a revisão de código no PR é do CodeRabbit (D-075). Não é tarefa `[DONO]`: o dono só mergeia
   - **Aceite:** PR aberto para `main`, sem merge feito por agente; a esteira de segurança sem achado alto ou crítico; o dono é avisado de que o PR está pronto.
   - **Depende de:** T087.
 - [ ] T092 [DONO] Publicação de `0.9.0` no npm (MA-P6, **pendente**: o dono ainda não decidiu; nada aqui assume o sim) · publicação é do dono
