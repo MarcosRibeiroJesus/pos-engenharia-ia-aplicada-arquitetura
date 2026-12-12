@@ -1,7 +1,7 @@
 # Spec: harness multiagente com projeto ativo, memória `.harness/` e orquestração no navegador
 
 - **Projeto:** `sdd-harness-multiagente` · **Base:** `specs/sdd-harness-npm/` (v0.8.0, branch `harness/pacote-npm-generico`) · **Versão alvo:** `0.9.0`
-- **Fase:** esclarecer (spec escrita; perguntas MA-P1 a MA-P6 abertas)
+- **Fase:** esclarecer (MA-P1, MA-P2, MA-P4 e MA-P5 respondidas em 2026-12-11: D-085 a D-088; MA-P3 e MA-P6 abertas, não bloqueiam o plano)
 - **Status:** esclarecida em parte: as ambiguidades técnicas foram decididas abaixo; as de produto e escopo estão em `## Perguntas ao dono`
 - **Artigos da constituição:** I, II, III, IV, V, VII, VIII
 
@@ -48,7 +48,7 @@ Esta spec descreve só o delta sobre a v0.8.0 (`specs/sdd-harness-npm/spec.md`).
 Como usuário, quero escolher o projeto em que a sessão principal e os agentes vão trabalhar, para que todo o trabalho fique no repositório certo.
 - **H1.a (repositório do GitHub):** dado que o GitHub está conectado (RF-002 da base), quando abro a tela de projeto, então vejo a lista de repositórios da minha conta e das organizações, com os já registrados marcados; ao escolher um não clonado, ele é clonado pelo fluxo da base (RF-004) e vira o ativo.
 - **H1.b (local registrado):** dado um diretório git já registrado, quando o escolho, então ele vira o ativo sem clone nem rede.
-- **H1.c (projeto novo):** quando informo um nome válido, então o harness cria a pasta em `<SDD_HARNESS_HOME>/workspaces/local/<nome>`, roda `git init`, cria `.harness/` (H2) e registra o projeto; se eu marcar "criar no GitHub", o repositório remoto é criado com a visibilidade de MA-P2 [PENDENTE: MA-P2] e configurado como `origin`, sem token na URL.
+- **H1.c (projeto novo):** quando informo um nome válido, então o harness cria a pasta em `<SDD_HARNESS_HOME>/workspaces/local/<nome>`, roda `git init`, cria `.harness/` (H2) e registra o projeto; se eu marcar "criar no GitHub", o repositório remoto é criado com visibilidade privada por padrão, mudável pelo usuário na hora (D-086) e configurado como `origin`, sem token na URL.
 - **H1.d (troca preserva estado):** dado o projeto A com sessão principal aberta e tarefas em andamento, quando ativo o projeto B e depois volto ao A, então a sessão principal do A retoma a mesma conversa (mesmo `session_id`), o painel de tarefas mostra o mesmo estado e nenhum arquivo do A mudou durante a troca.
 - **H1.e (projeto sem `.harness/`):** dado um repositório registrado sem `.harness/`, quando o ativo, então a interface oferece "inicializar `.harness/`" e não cria nada sem a minha confirmação.
 
@@ -70,7 +70,7 @@ Como usuário começando um projeto, quero, se eu quiser, dar contexto e ser ent
 ### H4 · Agentes e continuidade (requisito de entrada 4)
 Como usuário, quero escolher os agentes e a ordem de fallback, para que o trabalho continue quando a cota de um acabar.
 - **H4.a:** quando escolho os agentes (subconjunto de Claude Code, Codex, Antigravity e Copilot), então só eles aparecem na ordem de fallback, que posso reordenar; a ordem fica em `.harness/config.json`.
-- **H4.b (troca automática, D-084):** dado o agente X executando a tarefa T, quando o adaptador de X classifica a saída como `cota_esgotada`, então, nesta ordem: o harness grava `.harness/handoff.md`; comita o trabalho de T [PENDENTE: MA-P1, branch e push]; marca X indisponível no estado local até o horário informado pelo CLI ou, sem horário, por 60 minutos; inicia o próximo agente disponível da ordem com o prompt de retomada pelo handoff; registra a troca em `.harness/auditoria/trocas.jsonl`; e me avisa na interface.
+- **H4.b (troca automática, D-084):** dado o agente X executando a tarefa T, quando o adaptador de X classifica a saída como `cota_esgotada`, então, nesta ordem: o harness grava `.harness/handoff.md`; comita o trabalho de T no branch da tarefa `harness/<tarefa>`, sem push (D-085); marca X indisponível no estado local até o horário informado pelo CLI ou, sem horário, por 60 minutos; inicia o próximo agente disponível da ordem com o prompt de retomada pelo handoff; registra a troca em `.harness/auditoria/trocas.jsonl`; e me avisa na interface.
 - **H4.c (sem agente):** quando nenhum agente da ordem está disponível, então a tarefa fica `bloqueada` com motivo `sem_agente_disponivel`, nenhum agente é iniciado, a troca é registrada com `resultado: "parado"` e o aviso diz quando o primeiro agente volta.
 - **H4.d (erro que não é cota):** quando a saída não é reconhecida como cota esgotada, então não há troca automática: erro transitório tem até 2 novas tentativas com espera crescente; erro de autenticação ou desconhecido para a tarefa e me avisa.
 
@@ -79,7 +79,7 @@ Como usuário, quero conversar com o modelo principal para planejar, quebrar em 
 - **H5.a (conversa):** quando envio uma mensagem, então ela vai ao motor do chat (D-081) com o `session_id` do projeto ativo, e a resposta aparece na tela; a primeira mensagem do projeto cria a sessão e guarda o `session_id` no estado local.
 - **H5.b (tarefas):** quando peço para quebrar o plano, então a sessão principal propõe tarefas no formato estruturado do contrato (RF-117); elas só entram em `.harness/tasks/` depois de passar pela validação de esquema.
 - **H5.c (delegar e redirecionar):** quando delego T a um agente e modelo, ou mudo o responsável, então o responsável fica registrado na tarefa e, se T estava `em_andamento`, o agente anterior recebe o pedido de parar, o handoff é gravado e a troca entra na auditoria com motivo `redirecionamento`.
-- **H5.d (papéis):** quando configuro os papéis, então escolho qual par agente e modelo é o `principal` [PENDENTE: MA-P4] e quais são de `execucao`, por tipo de tarefa.
+- **H5.d (papéis):** quando configuro os papéis, então escolho qual par agente e modelo é o `principal` (na 0.9, só o Claude Code pode ser `principal`, D-087) e quais são de `execucao`, por tipo de tarefa.
 - **H5.e (gate):** dado T em `em_validacao`, quando o harness roda os testes declarados em T e o modelo principal avalia cada critério de aceite, então T só vira `concluida` se todos os comandos de teste saírem com código 0 e todos os critérios estiverem `atendido: true` com evidência; senão T vira `reprovada`, com o motivo, e volta ao responsável.
 - **H5.f (agente não conclui):** quando um agente de execução grava `status: concluida` direto no arquivo da tarefa, então, na próxima leitura, o harness detecta que falta o bloco de validação válido, devolve a tarefa a `em_validacao` e registra o evento na auditoria.
 
@@ -175,7 +175,7 @@ Formato e campos obrigatórios. A implementação (parser, esquemas) fica para o
 | `versao` | inteiro | `1` |
 | `agentes` | lista de ids | subconjunto de `claude-code`, `codex`, `antigravity`, `copilot` |
 | `fallback` | lista de ids | permutação de `agentes`; não vazia |
-| `papeis.principal` | `{ agente, modelo }` | exatamente um (RF-123); restrição de agente pendente (MA-P4) |
+| `papeis.principal` | `{ agente, modelo }` | exatamente um (RF-123); só o Claude Code na 0.9 (D-087) |
 | `papeis.execucao` | lista de `{ agente, modelo, tipos? }` | `tipos`: tipos de tarefa atendidos; ausente = todos |
 | `testes_padrao` | lista de comandos | usada quando a tarefa não declara `testes` |
 | `segredos` | lista de `{ nome, onde }` | só o local (`env:NOME`, `cofre:descricao`), nunca o valor |
@@ -280,8 +280,8 @@ Tarefas CCAR-F exercitadas:
 ## Fora de escopo
 - Migrar este repositório para `.harness/`, ou mudar os hooks, gates e memória dele (D-083).
 - Chave de API no orquestrador ou cobrança por uso de API (D-081).
-- Dois agentes de execução ao mesmo tempo no mesmo projeto [PENDENTE: MA-P5].
-- Sincronizar `.harness/` entre máquinas além do git normal; push e pull continuam do usuário, salvo resposta de MA-P1.
+- Dois agentes de execução ao mesmo tempo no mesmo projeto: na 0.9, um por vez, mais a sessão principal (D-088).
+- Sincronizar `.harness/` entre máquinas além do git normal; push e pull continuam do usuário; a troca automática não faz push (D-085).
 - Agentes além dos quatro do catálogo (D-082); um novo exige spec própria.
 - Guardar a transcrição da sessão principal em `.harness/` [PENDENTE: MA-P3].
 - Publicação da 0.9.0 no npm [PENDENTE: MA-P6].
@@ -294,7 +294,7 @@ Tarefas CCAR-F exercitadas:
 | Agente edita `.harness/` fora da API | estado incoerente, conclusão sem validação | validação a cada leitura (RF-108) e autocorreção (RF-125) |
 | Repositório público com `.harness/` | exposição do contexto do projeto | detector de segredos (RNF-101); aviso na inicialização quando o remoto é público |
 | Falso negativo do detector de segredos | segredo versionado | padrões dos provedores e campos nomeados; o bloco do `AGENTS.md` recomenda gitleaks na esteira do projeto |
-| A cota do principal acaba | nada é planejado nem concluído | tarefas ficam em `em_validacao`, com aviso e horário de retorno; alternativa depende de MA-P4 |
+| A cota do principal acaba | nada é planejado nem concluído | tarefas ficam em `em_validacao`, com aviso e horário de retorno; sem principal alternativo na 0.9 (D-087) |
 | Conflito de merge em `.harness/` entre máquinas | arquivo inválido | um arquivo por tarefa e por fato; a validação aponta o arquivo |
 | Lock abandonado após queda | escrita travada | prazo de 120 s com tomada auditada |
 | Mudança no `--resume` ou no `--json-schema` | sessão principal quebra | motor atrás de interface (RF-122) e teste de contrato do motor com respostas gravadas |
@@ -305,12 +305,12 @@ D-080 (pacote público genérico, base v0.8.0), D-081 (chat pelo `claude -p --re
 ## Perguntas ao dono
 | id | pergunta | bloqueia | opções | recomendação |
 |---|---|---|---|---|
-| MA-P1 | Na troca automática (D-084), em que branch o harness comita, e ele faz push? | RF-118 (passo `commit`), H4.b | (a) commit no branch atual, sem push: simples, mas outra máquina não vê o trabalho; (b) commit num branch de trabalho do harness (`harness/<tarefa>`), sem push: protege o branch principal, deixa branches para limpar; (c) como (b), com push: continuidade entre máquinas, mas escreve no remoto do usuário sem ação dele | (b): não toca o branch principal e não escreve no remoto sem ação do usuário |
-| MA-P2 | Visibilidade padrão do repositório criado pelo `gh repo create` | RF-102, H1.c | (a) privado por padrão, mudável na hora: seguro, um clique a mais para quem quer público; (b) sem padrão, o usuário sempre escolhe: explícito, um passo a mais; (c) público por padrão: rápido, risco de expor `.harness/` | (a): nada público por padrão (Art. IV) |
+| MA-P1 · **Respondida (D-085):** (b) branch `harness/<tarefa>`, sem push | Na troca automática (D-084), em que branch o harness comita, e ele faz push? | RF-118 (passo `commit`), H4.b | (a) commit no branch atual, sem push: simples, mas outra máquina não vê o trabalho; (b) commit num branch de trabalho do harness (`harness/<tarefa>`), sem push: protege o branch principal, deixa branches para limpar; (c) como (b), com push: continuidade entre máquinas, mas escreve no remoto do usuário sem ação dele | (b): não toca o branch principal e não escreve no remoto sem ação do usuário |
+| MA-P2 · **Respondida (D-086):** (a) privado por padrão | Visibilidade padrão do repositório criado pelo `gh repo create` | RF-102, H1.c | (a) privado por padrão, mudável na hora: seguro, um clique a mais para quem quer público; (b) sem padrão, o usuário sempre escolhe: explícito, um passo a mais; (c) público por padrão: rápido, risco de expor `.harness/` | (a): nada público por padrão (Art. IV) |
 | MA-P3 | A transcrição da sessão principal entra em `.harness/` (versionada)? | H5.a, RNF-101 | (a) não: só fatos e decisões viram memória, a conversa fica no CLI local; menos risco, perde o texto completo; (b) sim, resumida por sessão: rastro legível, mais tokens e risco de dado sensível; (c) sim, completa: tudo versionado, maior risco e repositório pesado | (a): a memória por fato preserva o que importa sem versionar a conversa |
-| MA-P4 | O papel `principal` pode ser de outro agente além do Claude Code? | RF-123, H5.d, risco "cota do principal" | (a) só Claude Code na 0.9, coerente com D-081; se a cota acabar, a validação espera; (b) qualquer agente, com motor de chat por adaptador: continuidade total, escopo bem maior; (c) Claude Code principal e um segundo par como "reserva" só para validar: meio-termo, exige validação por outro CLI | (a): mantém o escopo da 0.9 e a D-081; a reserva pode vir numa spec seguinte |
-| MA-P5 | Na 0.9, mais de um agente de execução pode trabalhar ao mesmo tempo no mesmo projeto? | fora de escopo, RNF-102, tela de agentes | (a) não, um por vez por projeto, mais a sessão principal: simples, sem conflito de arquivos; (b) sim, em worktrees separados: mais rápido, exige isolamento e merge | (a): o pedido fala em "um de cada vez ou alternando", e o lock fica simples |
+| MA-P4 · **Respondida (D-087):** (a) só Claude Code na 0.9 | O papel `principal` pode ser de outro agente além do Claude Code? | RF-123, H5.d, risco "cota do principal" | (a) só Claude Code na 0.9, coerente com D-081; se a cota acabar, a validação espera; (b) qualquer agente, com motor de chat por adaptador: continuidade total, escopo bem maior; (c) Claude Code principal e um segundo par como "reserva" só para validar: meio-termo, exige validação por outro CLI | (a): mantém o escopo da 0.9 e a D-081; a reserva pode vir numa spec seguinte |
+| MA-P5 · **Respondida (D-088):** (a) um por vez | Na 0.9, mais de um agente de execução pode trabalhar ao mesmo tempo no mesmo projeto? | fora de escopo, RNF-102, tela de agentes | (a) não, um por vez por projeto, mais a sessão principal: simples, sem conflito de arquivos; (b) sim, em worktrees separados: mais rápido, exige isolamento e merge | (a): o pedido fala em "um de cada vez ou alternando", e o lock fica simples |
 | MA-P6 | A 0.9.0 será publicada no npm ao fim do projeto? | só a fase publicar | (a) sim, pelo workflow OIDC da base; (b) só depois de uso local por um período; (c) decidir na fase verificar | (c): a spec e o plano não dependem disso |
 
 ## Próximo passo
-Com MA-P1, MA-P4 e MA-P5 respondidas, a spec segue para o arquiteto (fase planejar). MA-P2, MA-P3 e MA-P6 não bloqueiam o plano, mas precisam de resposta antes da implementação das partes que tocam.
+MA-P1, MA-P2, MA-P4 e MA-P5 foram respondidas (D-085 a D-088); a spec segue para o arquiteto (fase planejar). MA-P3 e MA-P6 precisam de resposta antes da implementação das partes que tocam.
