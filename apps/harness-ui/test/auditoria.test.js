@@ -319,3 +319,56 @@ describe('integração com o harness-store e o lock (T022)', () => {
     } finally { rmSync(d.raiz, { recursive: true, force: true }); }
   });
 });
+
+describe('store recusa reescrita da auditoria (RNF-106, ressalva da T035)', () => {
+  const criar = (d) => criarStore({ dirHarness: d.dirHarness, dono: 'harness-ui', auditar: async () => {} });
+
+  test('store.escrever com linha removida é recusado e o arquivo fica intacto', async () => {
+    const d = novoDir();
+    try {
+      const l1 = JSON.stringify(edicao('e-1'));
+      const original = `${l1}\n${JSON.stringify(edicao('e-2'))}\n`;
+      writeFileSync(d.arquivo, original);
+      const store = criar(d);
+      await assert.rejects(store.escrever(CAMINHO_AUDITORIA, `${l1}\n`), (e) => e.codigo === 'auditoria_so_acrescimo' && e.retentavel === false);
+      await assert.rejects(store.escrever(CAMINHO_AUDITORIA, ''), { codigo: 'auditoria_so_acrescimo' });
+      await assert.rejects(store.escrever(CAMINHO_AUDITORIA, Buffer.from(original.replace('e-1', 'e-9'))), { codigo: 'auditoria_so_acrescimo' });
+      assert.equal(readFileSync(d.arquivo, 'utf8'), original);
+    } finally { rmSync(d.raiz, { recursive: true, force: true }); }
+  });
+
+  test('store.escrever com linha acrescentada é aceito', async () => {
+    const d = novoDir();
+    try {
+      const original = `${JSON.stringify(edicao('e-1'))}\n`;
+      writeFileSync(d.arquivo, original);
+      const novo = `${original}${JSON.stringify(edicao('e-2'))}\n`;
+      await criar(d).escrever(CAMINHO_AUDITORIA, novo);
+      assert.equal(readFileSync(d.arquivo, 'utf8'), novo);
+    } finally { rmSync(d.raiz, { recursive: true, force: true }); }
+  });
+
+  test('store.atualizar com linha removida é recusado sem gravar nenhum arquivo do lote', async () => {
+    const d = novoDir();
+    try {
+      const l1 = JSON.stringify(edicao('e-1'));
+      const original = `${l1}\n${JSON.stringify(edicao('e-2'))}\n`;
+      writeFileSync(d.arquivo, original);
+      const store = criar(d);
+      await assert.rejects(store.atualizar(async () => [['memory/INDEX.md', '# Memória\n'], [CAMINHO_AUDITORIA, `${l1}\n`]]), { codigo: 'auditoria_so_acrescimo' });
+      assert.equal(readFileSync(d.arquivo, 'utf8'), original);
+      assert.equal(await store.ler('memory/INDEX.md'), null);
+      const novo = `${original}${JSON.stringify(edicao('e-3'))}\n`;
+      await store.atualizar(async ({ ler }) => [[CAMINHO_AUDITORIA, `${await ler(CAMINHO_AUDITORIA)}${JSON.stringify(edicao('e-3'))}\n`]]);
+      assert.equal(readFileSync(d.arquivo, 'utf8'), novo);
+    } finally { rmSync(d.raiz, { recursive: true, force: true }); }
+  });
+
+  test('arquivo ausente: store.escrever cria a auditoria', async () => {
+    const d = novoDir();
+    try {
+      await criar(d).escrever(CAMINHO_AUDITORIA, '');
+      assert.equal(readFileSync(d.arquivo, 'utf8'), '');
+    } finally { rmSync(d.raiz, { recursive: true, force: true }); }
+  });
+});

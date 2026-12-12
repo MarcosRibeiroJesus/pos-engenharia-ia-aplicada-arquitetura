@@ -9,6 +9,7 @@ import { detectarSegredos, ErroSegredo } from './segredos.js';
 import { validarArquivo, ehInterno } from './contrato.js';
 import { comLock } from './lock.js';
 import { escreverAtomico, ErroEscrita } from './atomico.js';
+import { CAMINHO_AUDITORIA, estendeSoAcrescimo, MENSAGEM_SO_ACRESCIMO } from './so-acrescimo.js';
 
 export { ErroSegredo, ErroEscrita };
 export { ErroLock } from './lock.js';
@@ -109,12 +110,30 @@ export function criarStore(opcoes = {}) {
     return { rel, dados };
   }
 
+  /**
+   * RNF-106: `auditoria/trocas.jsonl` só aceita conteúdo que estende o atual byte a byte.
+   * Roda com o lock em mãos, contra o conteúdo no disco, antes de gravar qualquer arquivo.
+   */
+  async function conferirSoAcrescimo({ rel, dados }) {
+    if (rel !== CAMINHO_AUDITORIA) return;
+    let atual = null;
+    try {
+      atual = await fs.readFile(resolve(base, ...rel.split('/')));
+    } catch (e) {
+      if (e?.code !== 'ENOENT') throw e;
+    }
+    if (!estendeSoAcrescimo(atual, dados)) {
+      throw new ErroStore(MENSAGEM_SO_ACRESCIMO, { codigo: 'auditoria_so_acrescimo', retentavel: false });
+    }
+  }
+
   return {
     /** Única porta de escrita. Nada é gravado se qualquer etapa recusar. */
     async escrever(caminhoRelativo, conteudo) {
       const { rel, dados } = await prepararEscrita(caminhoRelativo, conteudo);
       await comLock(base, async () => {
         await recusarLinks(rel);
+        await conferirSoAcrescimo({ rel, dados });
         await escreverAtomico(resolve(base, ...rel.split('/')), dados, optAtomico);
       }, optLock);
     },
@@ -139,6 +158,7 @@ export function criarStore(opcoes = {}) {
         const pedidos = await fn({ ler: lerSobLock });
         const prontos = [];
         for (const [c, conteudo] of pedidos ?? []) prontos.push(await prepararEscrita(c, conteudo));
+        for (const pronto of prontos) await conferirSoAcrescimo(pronto);
         for (const { rel, dados } of prontos) {
           await recusarLinks(rel);
           await escreverAtomico(resolve(base, ...rel.split('/')), dados, optAtomico);

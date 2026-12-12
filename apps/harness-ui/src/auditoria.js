@@ -23,8 +23,9 @@ import { detectarSegredos, ErroSegredo } from './harness-store/segredos.js';
 import { validarArquivo, validarLinhaAuditoria } from './harness-store/contrato.js';
 import { comLock } from './harness-store/lock.js';
 import { escreverAtomico } from './harness-store/atomico.js';
+import { CAMINHO_AUDITORIA, estendeSoAcrescimo, MENSAGEM_SO_ACRESCIMO } from './harness-store/so-acrescimo.js';
 
-export const CAMINHO_AUDITORIA = 'auditoria/trocas.jsonl';
+export { CAMINHO_AUDITORIA };
 const LIMITE_SAIDA_GIT = 64 * 1024 * 1024;
 const OPCOES_LOCK = ['agora', 'pid', 'esperar', 'pidVivo', 'esperaMaxMs', 'prazoAbandonoMs'];
 
@@ -175,11 +176,8 @@ export function criarAuditoria(opcoes = {}) {
     await recusarLinks();
     await comLock(base, async () => {
       const atual = (await lerTexto()) ?? '';
-      const estendeUltima = atual !== '' && !atual.endsWith('\n') && texto.length > atual.length && texto[atual.length] !== '\n'
-        && !(texto[atual.length] === '\r' && texto[atual.length + 1] === '\n');
-      if (!texto.startsWith(atual) || estendeUltima) {
-        throw new ErroAuditoria(`${CAMINHO_AUDITORIA} é só de acréscimo: reescrever ou apagar linhas é recusado`,
-          { codigo: 'auditoria_so_acrescimo' });
+      if (!estendeSoAcrescimo(atual, texto)) {
+        throw new ErroAuditoria(MENSAGEM_SO_ACRESCIMO, { codigo: 'auditoria_so_acrescimo' });
       }
       const novo = texto.slice(atual.length);
       if (novo === '') return;
