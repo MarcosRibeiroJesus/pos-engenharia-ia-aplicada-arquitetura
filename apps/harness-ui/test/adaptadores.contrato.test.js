@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { INTERFACE, validarAdaptador, CATEGORIAS } from '../src/adaptadores/base.js';
 import { criarAdaptadorClaude } from '../src/adaptadores/claude-code.js';
 import { criarAdaptadorCodex } from '../src/adaptadores/codex.js';
+import { criarAdaptadorAntigravity } from '../src/adaptadores/antigravity.js';
 import { ambienteDoFilho } from '../src/adaptadores/ambiente-filho.js';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
@@ -75,6 +76,28 @@ const ADAPTADORES = [
       assert.equal(args[args.indexOf('--sandbox') + 1], 'danger-full-access');
     },
     sessaoDe: (args) => (args[0] === 'exec' && args[1] === 'resume' ? args[args.indexOf('sessao-123')] : undefined),
+  },
+  {
+    // Antigravity: conta não elegível na T011. Só `auth` é real; ok, desconhecido e flags de permissão são hipótese (sem_flag).
+    id: 'antigravity',
+    pastaFixtures: 'agy',
+    fixtures: { ok: 'ok', cota_esgotada: 'cota_esgotada', auth: 'auth_modo_plan', desconhecido: 'desconhecido' },
+    criar: (deps) => criarAdaptadorAntigravity(deps),
+    chaveApi: 'GEMINI_API_KEY',
+    esperado: { ok: 'ok', cota_esgotada: 'cota_esgotada', auth: 'auth', desconhecido: 'desconhecido' },
+    verificarRestrito(args) {
+      assert.equal(args[0], '--print');
+      assert.equal(args[args.indexOf('--mode') + 1], 'plan');
+      assert.ok(args.includes('--sandbox'));
+      assert.ok(args.includes('--print-timeout'));
+      assert.ok(!args.includes('accept-edits'));
+      assert.ok(!args.includes('auto'));
+    },
+    verificarAmplo(args) {
+      assert.equal(args[args.indexOf('--mode') + 1], 'accept-edits');
+      assert.ok(!args.includes('--sandbox'));
+    },
+    sessaoDe: (args) => args[args.indexOf('--conversation') + 1],
   },
 ];
 
