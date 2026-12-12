@@ -6,6 +6,15 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-11 · D-085 a D-088 · sdd-harness v0.9: branch da troca, repo novo privado, principal só Claude Code e um agente por vez · fonte: Marcos
+Respostas por múltipla escolha no chat às perguntas MA-P1, MA-P2, MA-P4 e MA-P5 da spec `sdd-harness-multiagente`:
+- **D-085 (MA-P1, branch da troca):** na troca automática, o harness comita no branch da tarefa `harness/<tarefa>`, sem push. Boa prática: humano no ciclo antes de ação visível para fora; evita publicar trabalho incompleto sozinho.
+- **D-086 (MA-P2, repositório novo):** `gh repo create` cria privado por padrão, mudável pelo usuário. Boa prática: segurança por padrão (Art. IV); evita expor código por padrão permissivo.
+- **D-087 (MA-P4, papel principal):** na 0.9, só o Claude Code pode ser o principal; sem cota, a validação espera. Boa prática: escopo mínimo que entrega o valor; evita interface genérica antes de um caso funcionando.
+- **D-088 (MA-P5, paralelismo):** um agente de execução por vez por projeto, mais a sessão principal. Boa prática: decompor em paralelo só com isolamento garantido; evita dois agentes corromperem o mesmo estado.
+- MA-P3 (transcrição em `.harness/`) e MA-P6 (publicar a 0.9.0) continuam pendentes.
+**Aplicado em:** `specs/sdd-harness-multiagente/spec.md` (H1.c, H4.b, H5.d, contrato `papeis.principal`, Fora de escopo, Riscos e tabela de perguntas; commit `e022cb7`, branch `harness/sdd-harness-multiagente`) e `DECISOES.md` (delta ativo e pendências).
+
 ### 2026-12-11 · D-081 a D-084 · sdd-harness v0.9 multiagente: motor do chat, Codex, `.harness/` só no pacote e fallback automático · fonte: Marcos
 Respostas por múltipla escolha no chat ao planejar a evolução do pacote `sdd-harness` (projeto ativo, memória `.harness/`, grill, fallback entre agentes e sessão principal no navegador):
 - **D-081 (motor do chat):** a sessão principal roda o CLI do Claude Code em modo headless (`claude -p --resume`, saída JSON), com o login já existente, sem chave de API. Boa prática: coordenador e trabalhadores; evita usar o terminal de um agente como orquestrador sem estado estruturado.
