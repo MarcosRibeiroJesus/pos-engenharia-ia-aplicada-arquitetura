@@ -6,6 +6,15 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-12 · D-098 · 01-doom: respostas da fase esclarecer gravadas e P6 resolvida (sem hospedagem AWS) · fonte: Marcos
+- Respostas dadas no chat em 2026-11-26 e registradas só na spec (PR #72), agora gravadas: **P1=C** (Jev + Astra adiado; atualiza a D-078 no prazo, não no desenho); **P2** código do port no repositório e jogo no navegador, para qualquer pessoa baixar; **P3=A** modelo YOLO oficial de fonte pública baixado no build, com licença registrada; **P4** valores da aula não reproduzidos, só a ideia de jogar sozinho; **P5=B** a parte com Claude consome a `00-plataforma-agentes`; **P7** entradas do agente: pixels e estado do motor; escopo: zerar uma fase com navegação completa (risco registrado para o plano).
+- **P6 (2026-12-12, múltipla escolha no chat):** a spec tinha P6 como "site AWS privado" e também como pendente. O Marcos escolheu **"Só repositório/Pages"**: o jogo roda no navegador a partir do build do repositório ou do GitHub Pages, sem S3/CloudFront; a AWS entra só na parte com Claude. Boa prática: resolver ambiguidade antes do plano; evita planejar infraestrutura que ninguém pediu.
+**Aplicado em:** `DECISOES.md` (tabela D01 e delta 01-doom); `specs/01-doom/spec.md` (seção Perguntas ao dono, RNF-002/RNF-003), branch `modulo/01-fundamentos-ia-llms/doom`, PR #72 (aplicação pelo disparo do plano do Doom).
+
+### 2026-12-12 · D-097 · Retomada de D03, Doom e recomendação: paralelo leve · fonte: Marcos
+- Pedido: continuar a recomendação (D01, PR #1), a D03 (MCP de regras do CDB) e o Doom. Perguntado sobre a D-066 (uma sessão por vez), o Marcos escolheu **"Leve em paralelo"**: a D03 implementa (`executar-tarefas`) ao mesmo tempo que o Doom escreve só o plano (texto); a recomendação vem depois. Confirmou que "o da primeira unidade" é a recomendação do PR #1. Exceção pontual à D-066, que continua valendo. Boa prática: orquestrador com sessões isoladas no limite da cota; evita esgotar a cota no meio de uma tarefa.
+**Aplicado em:** `DECISOES.md` (delta "Sessões agora"); disparos da orquestração em 2026-12-12 (worktrees por projeto).
+
 ### 2026-12-12 · D-096 · Corrigir o CI do PR #79 no próprio PR · fonte: Marcos
 - **D-096:** o PR #79 (pacote npm genérico) estava bloqueado por check vermelho (`harness/gates`: o `test_pacote_npm.py` exige o `dist/`, que o CI não gerava). Perguntado se a correção ia no próprio #79 ou em PR novo (D-032), o Marcos escolheu "Corrigir no próprio #79". Alcance: só este caso, um PR nunca mergeado com correção só de CI; não muda a D-032 em geral. Boa prática: corrigir a causa no gate do CI em vez de pular o check; evita forçar merge com check vermelho ou empilhar a correção num PR que depende do quebrado.
 **Aplicado em:** `.github/workflows/harness.yml` (passo "Build do pacote npm (dist/)" antes dos testes do harness), branch `harness/pacote-npm-generico`, commit `f6ec825`, PR #79.

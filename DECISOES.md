@@ -6,7 +6,7 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 
 | Disciplina | Arquitetura AWS | IA aplicada | Cloud comparativa | Teto (custo de 1 dia) |
 |---|---|---|---|---|
-| D01 Fundamentos | Recomendação de e-commerce (PR #1), em desenvolvimento (D-064) | Doom, opção 04-C (D-059, fiel à aula: YOLO em TF.js num Web Worker + calibrador com gate humano) + 2ª estratégia comparativa Jev + Astra / Sistema 1+2 com provider plugável (D-078) | GCP | calcular no plano |
+| D01 Fundamentos | Recomendação de e-commerce (PR #1), em desenvolvimento (D-064) | Doom 04-C (D-059: YOLO em TF.js num Web Worker + calibrador com gate humano); ver delta D-098 | GCP | calcular no plano |
 | D02 APIs de IA generativa | Assistente de agendamento completo: emendar plano para consumo completo da plataforma (D-074, opção B do ADR-0003) | pendente (100% alinhado às aulas, D-074) | GCP | US$ 0,85 por dia (D-070) |
 | D03 MCP | MCP de regras do CDB com liquidez diária; consumo 100% da plataforma (D-074); plano e análise aprovados (D-073, PR #46), fase implementar | pendente (100% alinhado às aulas, D-074) | Azure | US$ 0,50 por dia (D-073) |
 | D04 Agentes autônomos | adiada | adiada | — | — |
@@ -19,7 +19,8 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 - **Código em modelo econômico** (D-094): código em Sonnet (mecânico em Haiku); Opus só em plano, segurança e review pedido pelo dono; gate no `gate_delegacao.py` (PR #81).
 - **Pacote npm `@marcosribeirojesus/sdd-harness` v0.8.0** (D-080, atualiza D-027): pacote público único (`packages/sdd-harness/`) com núcleo SDD, `painel-ia` e `harness-ui` genéricos; repos autorizados em `~/.sdd-harness/config.json`; 1º publish por `npm login` local, depois OIDC `--provenance` (PR #79).
 - **Compactação da memória** (D-079): `DECISOES.md` traz por extenso só `Projetos`, `Pendências` e este delta; decisões já no `main` ficam no índice abaixo (teto 8 KB em `memoria.py auditar`, branch `harness/compactar-memoria-compartilhada`).
-- **01-doom: 2ª estratégia Jev + Astra** (D-078): o principal segue fiel à aula (D-059/D-074); Jev + Astra (Sistema 1+2, provider plugável, fallback Claude, replay gravado no CI) entra como comparativa (PR `docs/d078-doom-jev-astra`).
+- **01-doom** (D-078, D-098): Jev + Astra adiado (P1=C); port no repo, jogo no navegador (P2); YOLO oficial público no build (P3); parte Claude consome a plataforma (P5=B); pixels + estado do motor (P7); zerar uma fase, navegação completa; **sem hospedagem AWS, só repo/Pages (P6)**.
+- **Sessões agora** (D-097, exceção à D-066): D03 implementa junto com o plano do Doom; recomendação depois.
 - **D01 (recomendação, PR #1 fora do `main` — D-031, D-051 a D-057, D-074):** trocar tag `project` de `recsys` para `01-recomendacao`; lote sintético (2 jobs Glue + XGBoost pequeno); MWAA em janela de 2–3 h (`prazo_horas` curto); guardrail sem tópicos extras; publicar página, post AWS e relatório; permissões Bedrock via `registro-produto`; alvo + política Cedar no gateway (D-074); teto `US$ 7,10`/dia com destroy em cascata.
 - **D02 (assistente de agendamento — delta sobre `specs/02-assistente-agendamento/`):** emendar `plan.md` da opção A (D-070) para opção B — consumo 100% da plataforma no Gateway MCP + Cedar (D-074); Budgets diário (D-021); permissions boundary na role da conta após P00-P2 (T210 pendente, brecha aceita até lá, D02-P6) e troca de `PowerUserAccess` por política do Access Analyzer/CloudTrail no 1º deploy real no teto (T211 pendente, D02-P7).
 - **00-plataforma-agentes (T032):** conferir que `bedrock:InvokeModel` cobre Converse (`bedrock:Converse` não existe no IAM); sem `Principal "*"` nem `*`/`?` em conta (D-044, ADR-0014).
