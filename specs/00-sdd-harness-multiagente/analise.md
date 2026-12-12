@@ -50,3 +50,68 @@
 Corrigir A-01 e A-02 no `tasks.md` (T001, T060 a T063). A-01 pode ser resolvido antes, aplicando já na `spec.md` o que a T001 ampliada faria. O ideal é tratar também A-03 a A-07 na mesma rodada. Nada disso toca o `plan.md`, então a aprovação do dono continua valendo. Depois, nova análise independente (rodada 2 de 2).
 
 **REPROVADO**
+
+## Rodada 2 (2026-12-12)
+
+- **Analista:** analista-sdd, instância independente (Opus). Não escrevi spec, plano, tarefas nem a rodada 1.
+- **Base:** commits `3d4b0d0` (`pastas`), `2ad0b76` (`decisoes`) e `7f29895` (spec, tarefas e matriz) sobre `ce3759c`. Decisões D-080 a D-092 (`HISTORICO.md`, entradas de 2026-12-11 e 2026-12-12).
+- **Plano intacto:** o sha256 do `plan.md` é `7e1559b348447a53952c30f96b6f69f1e4582ed71b481423d64b98103244c69e`, igual a `plano_aprovado.sha256` no `harness/estado.json`. `estado.py validar` passa.
+- **Veredito:** **REPROVADO**, por 1 achado alto (R2-01). A correção cabe na `spec.md` e no `tasks.md`, sem tocar no `plan.md`.
+
+### Situação dos achados da rodada 1
+
+| id | situação | evidência |
+|---|---|---|
+| A-01 | fechado | `spec.md:18-25` (D-085 a D-092 na tabela), `:148` (RF-129), `:150` (RF-130), `:247` (eventos `perfil_amplo` e `integracao` no contrato e no esquema da T020), `:298` (Fora de escopo corrigido), `:317` (decisões usadas). `tasks.md:18-19` (T001 ampliada e asserts), `:42-43` (T020), `:200` (T074 aponta para RF-130 e RF-129). |
+| A-02 | fechado em parte (ver R2-01) | A negação por flag está no teste: `tasks.md:147` (T060), `:151` (T061), `:159` (T063) e `spec.md:148-149`. Mas a barreira por credencial, que é a única no Antigravity sem flag e no perfil amplo, não garante o que promete. |
+| A-03 | fechado | `tasks.md:28-29` (T011 confirma as flags restrito e amplo dos quatro agentes, marca `sem_flag` e devolve à orquestração se não houver modo restrito). |
+| A-04 | fechado | `spec.md:166` (RNF-107 vale para os adaptadores; a exceção da conexão por chave usa o `agentes.json` da base, coerente com o RF-006 da base). Teste em `tasks.md:147`, `:151`, `:155` e `:159`. Matriz atualizada. |
+| A-05 | fechado | `spec.md:143` (RF-124 item d, motivo `plano_alterado`); `tasks.md:192-193` (caso no teste da T072). Compatível com `aprovacaoValida()` do plano (`plan.md:84`). |
+| A-06 | fechado | D-092 (automático) em `spec.md:25` e `:150`; `tasks.md:200-202` sem "confirmação". Coincide com `plan.md:110` ("depois da validação, o harness faz push"). |
+| A-07 | fechado | `harness/estado.json:211-214` (`pastas` com `apps/harness-ui/`); o teste da T001 confere isso (`tasks.md:19`). |
+| A-08 | fechado | `spec.md:4-5` e `:332`. |
+| A-09 | fechado | `matriz.md:5` (coluna Tarefas), `:35-36` (RF-129 e RF-130). |
+| A-10 | fechado | `harness/estado.json:220` (D-080 a D-092). |
+| A-11 | fechado | `tasks.md:243` (T091 `[orquestracao]`; só o merge fica com o dono). |
+
+### O que a spec acrescenta ao plano: detalhe ou contradição?
+- **RF-129:** detalha a D-089 e a mitigação de `plan.md:260` e `:316` ("o agente de execução nunca faz push"). Restringir o "shell só para git" da D-089 a git local, sem `push` nem `remote` de escrita, é coerente com a D-090, em que só o harness faz push. **Compatível**, sem nova aprovação.
+- **RF-130:** repete `plan.md:110` (push do branch da tarefa e `gh pr create` depois de `concluida`, nunca merge) e só acrescenta o gatilho automático (D-092, que não contradiz o plano) e o tratamento de falha (`integracao` retentável, no modelo de erro `retentavel` de `plan.md:178`). **Compatível.** A rota de "repetir o passo" não existe na tabela de rotas do plano (R2-02, média).
+- **RNF-107 estendido e RF-124 (d):** endurecem o que o plano já diz (`plan.md:15`, `:84` e `:266`). **Compatíveis.**
+
+Conclusão: nenhuma mudança da rodada 1 exige que o dono aprove o plano de novo.
+
+### Achados da rodada 2
+
+| id | sev. | local | problema | correção sugerida | bloqueia? |
+|---|---|---|---|---|---|
+| R2-01 | **alta** | `spec.md:148` (RF-129 item b) e `:149` (aceite); `tasks.md:147` (T060), `:155` (T062), `:159` (T063); `matriz.md:35` | O RF-129(b) promete que "um push tentado falhe por falta de credencial", e essa é a **única** barreira em dois casos: no Antigravity sem flag de negação (`sem_flag`) e no **perfil amplo de qualquer agente**, em que `--allow-all-tools` e equivalentes liberam `git push` e `gh`. Só que as medidas listadas e o teste não garantem isso. (1) O `credential.helper` vem do gitconfig de sistema ou global; no Git for Windows o padrão é `manager`, do GCM, com a credencial guardada no Gerenciador de Credenciais. Apagar `GCM_*` e `GIT_ASKPASS` não desliga o helper. (2) "Neutralizado por `-c`" só vale nas chamadas git do próprio harness, não nas do agente. (3) Remoto SSH faz push com `SSH_AUTH_SOCK` ou com a chave em `~/.ssh`. (4) O `gh` usa o token do keyring ou do `hosts.yml` mesmo sem `GH_TOKEN`, e com ele pode fazer `gh pr create` ou `gh api`. O teste só confere que algumas variáveis não estão no ambiente do filho: ele fica verde enquanto o push continua possível. Isso deixa sem prova a regra "só o harness publica" (D-090, `plan.md:316`), quebrando o Art. IV (menor privilégio). | Na `spec.md` (RF-129 b e aceite) e no teste da T060, que a T062 e a T063 herdam: o ambiente do filho **neutraliza** a credencial em vez de só apagar variáveis. Por exemplo: `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL` apontando para um arquivo do harness (com identidade de commit própria), `GIT_CONFIG_COUNT`/`KEY`/`VALUE` com `credential.helper=` vazio, `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, `GH_CONFIG_DIR` num diretório vazio, sem `SSH_AUTH_SOCK` e com `GIT_SSH_COMMAND` que falha. Como defesa extra, `remote.<nome>.pushurl` inválido na configuração do worktree (`extensions.worktreeConfig`). O teste passa a ser **de comportamento**: com o ambiente do filho, `git config --get-all credential.helper` volta vazio, um `git push` para um remoto falso que exige credencial (HTTP local ou SSH) falha sem pedir nada, e um `gh auth status` falso, gravado, mostra que o `GH_CONFIG_DIR` não é o do pai. Isso vale para o perfil restrito e para o amplo. Se algum vetor ficar de fora (chave SSH em disco sem agente, por exemplo), ele entra como risco aceito num ADR (o ADR-0002 ou o ADR-0006), não fica implícito. A mudança não toca no `plan.md`. | **sim** |
+| R2-02 | média | `spec.md:150` ("botão de repetir o passo"); `tasks.md:201` ("a rota de repetir o passo exige token"); tabela de rotas do `plan.md:180-210` | A rota de repetir a integração não tem nome, corpo nem resposta, e não está no contrato de rotas do plano. Duas implementações diferentes atenderiam o teste. Também não está definido se a repetição pode rodar com a aprovação já inválida (H3.f). | Na T074, nomear a rota (por exemplo `POST /api/tarefas/:id/integrar`, sem corpo, só para tarefa `concluida`, com resposta `{ passo, resultado, urlPr? }`), com token e as mesmas regras do RF-130. Como é uma rota nova sobre um comportamento que o plano já prevê, entra como detalhe na T001 ou na T074, sem mudar o `plan.md`. | não |
+| R2-03 | baixa | `tasks.md:163` (T064: "nenhum argv contém `push`") e `:200-201` (T074 grava o push no mesmo `executor.js` e no mesmo `executor.test.js`) | Se o assert da T064 olhar todos os argv do executor, ele passa a reprovar quando a T074 acrescentar o push legítimo do harness. Hoje ele é ambíguo. | Restringir o assert da T064 ao argv e ao ambiente do agente de execução (adaptador), deixando o push do passo pós-conclusão para a T074. | não |
+| R2-04 | baixa | `tasks.md:13` e `:243` (`[orquestracao]`) | O marcador `[orquestracao]` não é especialista de `harness/especialistas.json` nem é reconhecido pelos scripts do harness. Se a `executar-tarefas` tentar delegar a T091, não vai achar o especialista. | Manter o marcador, mas registrar na skill `executar-tarefas` (ou na legenda do `tasks.md`) que `[orquestracao]` não é delegado, ou usar um especialista existente. | não |
+
+### Rechecagem completa
+- **Constituição por artigo:**
+  - I (SDD): ok.
+  - II (decisões do dono): ok. D-081 a D-092 estão na spec, nas tarefas e no estado, sem contradição com o plano nem com os ADRs 0003 e 0006. A MA-P6 (publicação no npm) é a única pendência, marcada `[PENDENTE: MA-P6]` em `spec.md:301`, e só bloqueia a T092 (fase publicar). Nenhuma pendência aparece como decidida.
+  - III (testes primeiro): ok. Toda tarefa de agente tem teste vermelho; a T091 e as tarefas `[DONO]` não têm código.
+  - IV (segurança): **falha** por causa do R2-01. O resto está coberto: o push só pelo harness depois de `concluida` (T074), sem `--force` nem merge; o argv do agente nega push, `remote` e `gh` onde a flag existe; nenhuma chave de API no filho.
+  - V (custo): ok, com US$ 0 de nuvem e `infra_real: false`. Workflow de destroy e `teto_diario_usd` não se aplicam, como o plano justifica.
+  - VI a VIII: ok, sem mudança desde a rodada 1.
+- **Cobertura:** RF-101 a RF-130 e RNF-101 a RNF-109 têm tarefa e teste (`tasks.md:270-299` e `matriz.md`). A T074 agora aponta para o RF-130. Nenhuma tarefa ficou sem requisito.
+- **Ambiguidade:** R2-02.
+- **Consistência:** a spec não contradiz o plano; R2-03 é uma ambiguidade interna das tarefas.
+
+### Riscos aceitos (não reprovam)
+- Os da rodada 1 continuam valendo.
+- O push e o PR automáticos (D-092) dependem do gate de conclusão (testes do harness e validação do principal). Essa escolha é do dono, com a justificativa registrada.
+- A spec mudou depois da aprovação do plano, mas só em detalhe compatível. O hash do `plan.md` não mudou.
+
+### Para fechar
+Esta foi a rodada 2 de 2. Pela skill `sdd-analisar`, achado que persiste vai ao dono. Proposta para a orquestração levar ao Marcos:
+
+| id | pergunta | bloqueia | opções | recomendação |
+|---|---|---|---|---|
+| MA-A1 | Autorizar uma 3ª rodada curta, só para o R2-01 (e o R2-02, se quiser), corrigindo `spec.md` e `tasks.md` sem tocar no `plan.md`? | avanço para `analisar` concluída e, depois, `implementar` | (a) sim, correção e reanálise focada no R2-01: custa uma rodada a mais e fecha a lacuna antes do código; (b) aceitar o R2-01 como risco e corrigir na própria T060: mais rápido, mas o gate passa sem a garantia da D-090 escrita e testável; (c) outra | (a) |
+
+**REPROVADO**
