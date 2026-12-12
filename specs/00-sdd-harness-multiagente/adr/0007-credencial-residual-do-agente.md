@@ -40,6 +40,10 @@ Fora deste ADR: push para um remoto que é um caminho local (não publica fora d
 - Flags de negação e de desligamento de MCP são usadas em todo CLI que as tiver (T011).
 - O push implícito, que é o caminho comum de um prompt injection ("rode `git push`", "abra um PR com `gh`"), está fechado e tem prova de comportamento.
 
+### Codex: perfis não verificados
+
+O `codex` não estava instalado na execução da T011. Os perfis restrito e amplo do Codex ficam `nao_verificado` (hipóteses em `flags-confirmadas.md`, fixture `codex/permissao_nao_verificada.json`) até a execução real da T090. Até lá, o adaptador do Codex conta só com a remoção de credenciais do RF-129 e com as negações do harness, sem confirmação de que o CLI respeita o modo restrito.
+
 ## Alternativas rejeitadas
 - **Só remover variáveis (versão anterior):** fica verde no teste enquanto o push continua possível.
 - **Trocar o `HOME` do filho:** esconderia `~/.ssh`, `~/.git-credentials` e o `hosts.yml`, mas quebraria o login dos próprios CLIs de agente (que guardam a sessão no home) e não esconde o cofre do SO.
