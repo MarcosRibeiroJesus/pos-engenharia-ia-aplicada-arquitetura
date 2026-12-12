@@ -701,3 +701,159 @@ test('T056: erro do motor vira status coerente sem vazar mensagem; erro desconhe
   assert.equal(r.json.codigo, 'interno');
   assert.doesNotMatch(r.body, /segredo-interno|privado/);
 });
+
+// ---------------------------------------------------------------------------------------------
+// T074 · rota de repetir a integração (RF-130, R2-02): POST /api/tarefas/:id/integrar
+// ---------------------------------------------------------------------------------------------
+import { criarStore as criarStore074 } from '../src/harness-store/index.js';
+import { criarAuditoria as criarAuditoria074 } from '../src/auditoria.js';
+import { criarPlano as criarPlano074 } from '../src/plano.js';
+import { criarTarefas as criarTarefas074 } from '../src/tarefas.js';
+
+const SHA074 = 'c'.repeat(40);
+const URL074 = 'https://github.com/exemplo/repo/pull/9';
+
+async function subirIntegracao(t, { concluir = true, ponta = SHA074, prFalha = false } = {}) {
+  const projeto = mkdtempSync(join(tmpdir(), 'hui-t074-'));
+  execFileSync('git', ['init', '-q', projeto]);
+  const home = mkdtempSync(join(tmpdir(), 'hui-home074-'));
+  t.after(() => { rmSync(projeto, { recursive: true, force: true }); rmSync(home, { recursive: true, force: true }); });
+  const chamadas = [];
+  const estado = { prFalha, travar: null };
+  const gitHarness = async (args) => {
+    chamadas.push(['git', ...args]);
+    if (estado.travar) await estado.travar;
+    if (args[0] === 'rev-parse') return { stdout: `${ponta}\n` };
+    if (args[0] === 'symbolic-ref') return { stdout: 'main\n' };
+    if (args[0] === 'log') return { stdout: '' };
+    if (args[0] === 'push') return { stdout: '' };
+    throw new Error(`git inesperado ${args.join(' ')}`);
+  };
+  const gh = async (args) => {
+    chamadas.push(['gh', ...args]);
+    if (args[1] === 'list') return { stdout: '[]' };
+    if (estado.prFalha) throw Object.assign(new Error('x'), { stderr: 'HTTP 502' });
+    return { stdout: `${URL074}\n` };
+  };
+  const { factory } = criarPtyFake();
+  const mgr = new GerenciadorTerminais({ ptyFactory: factory, raizPadrao: projeto, resolverPerfil: resolverFake });
+  const srv = criarServidor({
+    gerenciador: mgr, raiz: projeto, porta: 0, token: TOKEN_H,
+    workspaces: new GerenciadorWorkspaces({ homeDir: home }),
+    integracao: { gitHarness, gh, remoto: 'origin' },
+  });
+  const { porta } = await srv.iniciar();
+  t.after(() => srv.parar());
+  const chamar = (method, path, corpo, { token = true, headers = {} } = {}) => requisicao(porta, {
+    method, path,
+    headers: { Origin: `http://127.0.0.1:${porta}`, 'Content-Type': 'application/json', ...(token ? { 'X-Harness-Token': TOKEN_H } : {}), ...headers },
+    body: corpo === undefined ? null : JSON.stringify(corpo),
+  }).then((r) => ({ ...r, json: r.body ? JSON.parse(r.body) : null }));
+  assert.equal((await chamar('POST', '/api/harness/inicializar', { confirmar: true })).status, 200);
+  const dirHarness = join(projeto, '.harness');
+  const principal = JSON.parse(readFileSync(join(dirHarness, 'config.json'), 'utf8')).papeis.principal;
+  const auditoria = criarAuditoria074({ dirHarness });
+  const store = criarStore074({ dirHarness, dono: 'teste', auditar: auditoria.auditarSobLock });
+  const plano = criarPlano074({ store });
+  await plano.gravarSpec('s'); await plano.gravarPlano('p');
+  await plano.gravarRevisao({ data: '2026-12-12', revisor: { agente: 'claude-code', modelo: 'opus' }, resultado: 'ok', itens: [{ regra: 'r1', ok: true, observacao: '' }] });
+  await plano.aprovar({ confirmar: true });
+  const tarefas = criarTarefas074({ store, plano, auditar: auditoria.acrescentar, dirHarness, ehPrincipal: () => true });
+  await tarefas.criar({ id: 'T-001', titulo: 'Primeira', descricao: 'd', tipo: 'codigo', requisito: 'RF-1', criterios: [{ id: 'c1', texto: 'faz' }], responsavel: null });
+  if (concluir) {
+    await tarefas.transicionar('T-001', 'em_andamento', { ator: 'harness', responsavel: { agente: 'claude-code', modelo: 'sonnet' } });
+    await tarefas.transicionar('T-001', 'em_validacao', { ator: 'agente' });
+    await tarefas.transicionar('T-001', 'concluida', {
+      ator: 'principal', motivo: 'ok',
+      validacao: { commit: SHA074, testes: [{ comando: 'npm test', codigo: 0, resumo: 'ok' }], criterios: [{ id: 'c1', atendido: true, evidencia: 'e' }], validador: principal, data: '2026-12-12T10:00:00.000Z' },
+    });
+  }
+  const linhas = async () => (await auditoria.ler()).eventos.filter((e) => e.tipo === 'integracao');
+  return { porta, chamar, chamadas, estado, plano, linhas };
+}
+const ROTA074 = '/api/tarefas/T-001/integrar';
+
+test('T074: rota de repetir recusa sem token, com Origin estranho e com Host estranho', async (t) => {
+  const c = await subirIntegracao(t);
+  assert.equal((await c.chamar('POST', ROTA074, undefined, { token: false })).status, 401);
+  assert.equal((await c.chamar('POST', ROTA074, undefined, { headers: { Origin: 'http://evil.example' } })).status, 403);
+  assert.equal((await c.chamar('POST', ROTA074, undefined, { headers: { Host: 'evil.example' } })).status, 403);
+  assert.deepEqual(c.chamadas, []);
+});
+
+test('T074: corpo com qualquer campo é recusado com 400 validacao', async (t) => {
+  const c = await subirIntegracao(t);
+  const r = await c.chamar('POST', ROTA074, { branch: 'main' });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.codigo, 'validacao');
+  assert.deepEqual(c.chamadas, []);
+});
+
+test('T074: tarefa não concluida devolve 409 transicao_invalida', async (t) => {
+  const c = await subirIntegracao(t, { concluir: false });
+  const r = await c.chamar('POST', ROTA074, {});
+  assert.equal(r.status, 409);
+  assert.equal(r.json.codigo, 'transicao_invalida');
+  assert.deepEqual(c.chamadas, []);
+});
+
+test('T074: plano alterado devolve 409 sem_aprovacao com plano_alterado', async (t) => {
+  const c = await subirIntegracao(t);
+  await c.plano.gravarPlano('p alterado');
+  const r = await c.chamar('POST', ROTA074);
+  assert.equal(r.status, 409);
+  assert.equal(r.json.codigo, 'sem_aprovacao');
+  assert.deepEqual(r.json.detalhes, ['plano_alterado']);
+});
+
+test('T074: ponta do branch diferente do commit avaliado devolve 409 commit_nao_validado', async (t) => {
+  const c = await subirIntegracao(t, { ponta: 'd'.repeat(40) });
+  const r = await c.chamar('POST', ROTA074);
+  assert.equal(r.status, 409);
+  assert.equal(r.json.codigo, 'transicao_invalida');
+  assert.deepEqual(r.json.detalhes, ['commit_nao_validado']);
+  assert.ok(!c.chamadas.some((x) => x[1] === 'push'));
+});
+
+test('T074: repetir depois de PR falho chama só o gh; com tudo feito devolve ja_integrada sem git nem gh', async (t) => {
+  const c = await subirIntegracao(t, { prFalha: true });
+  const r1 = await c.chamar('POST', ROTA074);
+  assert.equal(r1.status, 200);
+  assert.deepEqual([r1.json.passo, r1.json.resultado], ['pr', 'falhou']);
+  c.chamadas.length = 0; c.estado.prFalha = false;
+  const r2 = await c.chamar('POST', ROTA074);
+  assert.deepEqual(r2.json, { passo: 'pr', resultado: 'ok', urlPr: URL074 });
+  assert.ok(!c.chamadas.some((x) => x[0] === 'git' && x[1] === 'push'));
+  assert.deepEqual(c.chamadas.filter((x) => x[0] === 'gh').map((x) => x[2]), ['list', 'create']);
+  c.chamadas.length = 0;
+  const r3 = await c.chamar('POST', ROTA074);
+  assert.equal(r3.status, 200);
+  assert.deepEqual(r3.json, { passo: 'nenhum', resultado: 'ja_integrada', urlPr: URL074 });
+  assert.deepEqual(c.chamadas, []);
+  assert.ok((await c.linhas()).every((l) => l.origem === 'repetir'));
+});
+
+test('T074: duas chamadas simultâneas: a segunda recebe 409 lock_ocupado', async (t) => {
+  const c = await subirIntegracao(t);
+  let soltar;
+  c.estado.travar = new Promise((r) => { soltar = r; });
+  const p1 = c.chamar('POST', ROTA074);
+  for (let i = 0; i < 300 && !c.chamadas.length; i += 1) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(c.chamadas.length, 'a primeira chamada não chegou ao git do harness');
+  const r2 = await c.chamar('POST', ROTA074);
+  soltar();
+  const r1 = await p1;
+  assert.equal(r1.status, 200);
+  assert.equal(r2.status, 409);
+  assert.equal(r2.json.codigo, 'lock_ocupado');
+  assert.equal(r2.json.retentavel, true);
+});
+
+test('T074: nenhuma rota de merge existe', async (t) => {
+  const c = await subirIntegracao(t);
+  for (const p of ['/api/tarefas/T-001/merge', '/api/harness/tarefas/T-001/merge', '/api/tarefas/T-001/integrar/merge']) {
+    const r = await c.chamar('POST', p, {});
+    assert.equal(r.status, 404, p);
+  }
+  assert.ok(!c.chamadas.some((x) => x.includes('merge')));
+});

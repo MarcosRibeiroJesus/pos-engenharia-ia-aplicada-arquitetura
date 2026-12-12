@@ -13,6 +13,7 @@ import { criarPlano } from './plano.js';
 import { criarMemoria } from './memoria.js';
 import { criarTarefas } from './tarefas.js';
 import { inicializarHarness } from './inicializar-harness.js';
+import { criarIntegracao } from './integracao.js';
 
 const DONO = 'servidor-ui';
 const LIMITE_CORPO = 256 * 1024;
@@ -104,10 +105,11 @@ async function desviosDosArquivos(dirHarness) {
 }
 
 /**
- * @param {{ obterRaiz: () => string, git?: Function, agora?: () => number }} opcoes
+ * @param {{ obterRaiz: () => string, git?: Function, agora?: () => number,
+ *   integracao?: { gitHarness?: Function, gh?: Function, remoto?: string, obterBase?: Function, avisar?: Function } }} opcoes
  * @returns {(ctx: {req, res, rota: string, metodo: string, enviarJson: Function}) => Promise<boolean>}
  */
-export function criarRotasHarness({ obterRaiz, git, agora } = {}) {
+export function criarRotasHarness({ obterRaiz, git, agora, integracao = {} } = {}) {
   if (typeof obterRaiz !== 'function') throw new TypeError('criarRotasHarness exige `obterRaiz`');
 
   function contexto() {
@@ -250,6 +252,18 @@ export function criarRotasHarness({ obterRaiz, git, agora } = {}) {
         const c = contexto();
         exigirInicializado(c);
         enviarJson(res, 200, await c.tarefas.criar(corpo));
+        return true;
+      }
+      // Repetir o passo pós-conclusão (T074, RF-130, R2-02). Sem corpo: ninguém escolhe branch, remoto
+      // ou commit pela rota; tudo vem da tarefa validada e da configuração do servidor. Não há rota de merge.
+      if ((m = /^\/api\/tarefas\/(T-[0-9]{3,5})\/integrar$/.exec(rota))) {
+        const { corpo } = await lerCorpo(req);
+        if (Object.keys(corpo).length) throw new ErroRota('esta rota não aceita campos no corpo', 'validacao', 400);
+        const c = contexto();
+        exigirInicializado(c);
+        const r = await criarIntegracao({ ...integracao, store: c.store, tarefas: c.tarefas, plano: c.plano, auditoria: c.auditoria, repo: c.raiz })
+          .integrar(m[1], { origem: 'repetir' });
+        enviarJson(res, 200, r);
         return true;
       }
       if ((m = /^\/api\/harness\/tarefas\/(T-[0-9]{3,5})\/transicao$/.exec(rota))) {

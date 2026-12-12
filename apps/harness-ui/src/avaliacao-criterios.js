@@ -94,10 +94,13 @@ export function criarAvaliadorCriterios({ motor, ehPrincipal, agora = Date.now }
 }
 
 /**
- * Encadeia gate de código (T071) → avaliação (T072) → transição validada da tarefa.
- * @param {{ gate: {avaliar:Function}, avaliador: {avaliar:Function}, tarefas: object, agora?: ()=>number }} opcoes
+ * Encadeia gate de código (T071) → avaliação (T072) → transição validada da tarefa → passo
+ * pós-conclusão (T074, RF-130, D-092): `aposConcluir({ id, commit })` roda sozinho depois de gravar
+ * `concluida`, sem confirmação; qualquer falha dele vira aviso e nunca desfaz a conclusão.
+ * @param {{ gate: {avaliar:Function}, avaliador: {avaliar:Function}, tarefas: object, agora?: ()=>number,
+ *   aposConcluir?: (p:{id:string, commit:string})=>Promise<object> }} opcoes
  */
-export function criarConclusao({ gate, avaliador, tarefas, agora = Date.now } = {}) {
+export function criarConclusao({ gate, avaliador, tarefas, agora = Date.now, aposConcluir } = {}) {
   if (!gate || !avaliador || !tarefas) throw new TypeError('criarConclusao exige gate, avaliador e tarefas');
 
   const reprovar = async (id, motivo) => {
@@ -133,7 +136,14 @@ export function criarConclusao({ gate, avaliador, tarefas, agora = Date.now } = 
       }
       throw e;
     }
-    return { estado: 'concluida', motivo: null };
+    if (typeof aposConcluir !== 'function') return { estado: 'concluida', motivo: null };
+    let integracao;
+    try {
+      integracao = await aposConcluir({ id, commit });
+    } catch (e) {
+      integracao = { passo: 'nenhum', resultado: 'falhou', erro: String(e?.message ?? e).slice(0, 500), codigo: e?.codigo ?? null };
+    }
+    return { estado: 'concluida', motivo: null, integracao };
   }
 
   return { concluir };

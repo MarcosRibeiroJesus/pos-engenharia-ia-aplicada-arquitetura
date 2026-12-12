@@ -97,6 +97,7 @@ export function criarServidor({
   agentes = null,
   projetos = {},
   sessao = {},
+  integracao = {},
 }) {
   const gh = conectorGithub || new ConectorGitHub();
   const ag = agentes || new GerenciadorAgentes();
@@ -114,7 +115,8 @@ export function criarServidor({
     return raiz;
   };
 
-  const rotasHarness = criarRotasHarness({ obterRaiz: obterRaizAtiva });
+  // `integracao`: git, gh e remoto do passo pós-conclusão (T074), injetáveis; nunca vêm da requisição.
+  const rotasHarness = criarRotasHarness({ obterRaiz: obterRaizAtiva, integracao });
   // `dirBase` dos projetos novos vem da configuração local, nunca do corpo da requisição (RNF-103).
   const estadoLocal = projetos.estadoLocal || criarEstadoLocal({ homeDir: wsRepos.homeDir });
   // O motor do chat é injetável (testes usam o gravado); sem ele, cada raiz ativa ganha o motor do CLI.
@@ -262,7 +264,7 @@ export function criarServidor({
       }
     }
 
-    if ((rota === '/api/harness' || rota.startsWith('/api/harness/')) && await rotasHarness({ req, res, rota, metodo, enviarJson })) return;
+    if ((rota === '/api/harness' || rota.startsWith('/api/harness/') || rota.startsWith('/api/tarefas/')) && await rotasHarness({ req, res, rota, metodo, enviarJson })) return;
 
     if ((rota === '/api/sessao' || rota.startsWith('/api/sessao/')) && await rotasSessao({ req, res, rota, metodo, enviarJson })) return;
 
