@@ -2,7 +2,7 @@
   "origem": "sintetica",
   "versaoCli": "1.5.19",
   "argv": ["--print", "prompt", "--output-format", "json"],
-  "stdout": "{\"conversation_id\":\"c0ffee00-0000-4000-8000-000000000001\",\"status\":\"SUCCESS\",\"response\":\"ok\",\"error\":\"\",\"duration_seconds\":3,\"num_turns\":1,\"finished_reason\":\"stop\"}\n",
+  "stdout": "{\"conversation_id\":\"conv-sintetica-1\",\"status\":\"SUCCESS\",\"response\":\"ok\",\"error\":\"\",\"duration_seconds\":3,\"num_turns\":1,\"finished_reason\":\"stop\"}\n",
   "stderr": "",
   "codigo": 0
 }

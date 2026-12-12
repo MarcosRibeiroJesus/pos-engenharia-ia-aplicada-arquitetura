@@ -2,7 +2,7 @@
   "origem": "sintetica",
   "versaoCli": "nao-instalado (sintetica)",
   "argv": ["exec", "--json", "prompt"],
-  "stdout": "{\"type\":\"thread.started\",\"thread_id\":\"019f0000-0000-7000-8000-000000000001\"}\n{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"item_0\",\"type\":\"agent_message\",\"text\":\"ok\"}}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}\n",
+  "stdout": "{\"type\":\"thread.started\",\"thread_id\":\"thread-sintetico-1\"}\n{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"item_0\",\"type\":\"agent_message\",\"text\":\"ok\"}}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}\n",
   "stderr": "",
   "codigo": 0
 }

@@ -48,7 +48,7 @@ test('ok traz conversation_id como sessão; status ERROR com código 0 não é o
   const f = fx('ok');
   const r = classificarAntigravity({ codigo: f.codigo, stdout: f.stdout, stderr: f.stderr });
   assert.equal(r.categoria, 'ok');
-  assert.equal(r.sessaoId, 'c0ffee00-0000-4000-8000-000000000001');
+  assert.equal(r.sessaoId, 'conv-sintetica-1');
   const e = classificarAntigravity({ codigo: 0, stdout: '{"status":"ERROR","error":"Quota exceeded"}', stderr: '' });
   assert.equal(e.categoria, 'cota_esgotada');
 });

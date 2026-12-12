@@ -32,7 +32,7 @@ test('ok traz o id da sessão (thread) e o texto final', () => {
   const f = fx('ok');
   const r = classificarCodex({ codigo: f.codigo, stdout: f.stdout, stderr: f.stderr });
   assert.equal(r.categoria, 'ok');
-  assert.equal(r.sessaoId, '019f0000-0000-7000-8000-000000000001');
+  assert.equal(r.sessaoId, 'thread-sintetico-1');
   assert.equal(r.resultado, 'ok');
 });
 
