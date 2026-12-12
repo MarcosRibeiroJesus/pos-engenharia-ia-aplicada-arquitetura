@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, existsSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { criarSessaoPrincipal } from '../src/sessao-principal.js';
+import { criarEstadoLocal } from '../src/estado-projeto.js';
+import { criarMotorGravado } from '../src/motor-chat/motor-gravado.js';
+
+const PROJ = 'o/r';
+function cenario(opts = {}) {
+  const repo = mkdtempSync(join(tmpdir(), 'sddh-sp-repo-'));
+  const home = mkdtempSync(join(tmpdir(), 'sddh-sp-home-'));
+  mkdirSync(join(repo, 'docs'));
+  writeFileSync(join(repo, 'docs', 'a.md'), 'conteudo-a');
+  const estado = criarEstadoLocal({ homeDir: home });
+  const motor = opts.motor ?? criarMotorGravado(opts.roteiro ? { roteiro: opts.roteiro } : {});
+  const sessao = criarSessaoPrincipal({ motor, estado, projetoId: PROJ, raiz: repo });
+  return { repo, home, estado, motor, sessao };
+}
+
+test('enviar guarda session_id e o chat no estado local, fora do repositório', async () => {
+  const { sessao, estado, repo } = cenario();
+  const r = await sessao.enviar('olá');
+  assert.equal(r.ok, true);
+  const s = await estado.carregar(PROJ, 'sessao.json');
+  assert.equal(s.session_id, r.sessionId);
+  const chat = await estado.lerChat(PROJ);
+  assert.equal(chat.length, 2);
+  assert.equal(chat[0].papel, 'usuario');
+  assert.equal(chat[0].texto, 'olá');
+  assert.equal(chat[1].papel, 'assistente');
+  assert.equal(existsSync(join(repo, '.harness')), false);
+  assert.equal(readdirSync(repo).includes('chat.jsonl'), false);
+});
+
+test('segundo envio retoma com o session_id guardado', async () => {
+  let visto;
+  const motor = { async enviar(p) { visto = p; return { ok: true, sessionId: 's1', texto: 'x' }; } };
+  const { sessao } = cenario({ motor });
+  await sessao.enviar('um');
+  assert.equal(visto.sessionId, undefined);
+  await sessao.enviar('dois');
+  assert.equal(visto.sessionId, 's1');
+});
+
+test('aviso de session_id novo grava o novo', async () => {
+  const motor = { async enviar() { return { ok: true, sessionId: 'novo', texto: 'x', aviso: 'diferente' }; } };
+  const { sessao, estado } = cenario({ motor });
+  const r = await sessao.enviar('oi');
+  assert.equal(r.aviso, 'diferente');
+  assert.equal((await estado.carregar(PROJ, 'sessao.json')).session_id, 'novo');
+});
+
+test('erro do motor é repassado como valor, sem exceção, e não grava session_id', async () => {
+  const motor = { async enviar() { return { ok: false, categoria: 'cota_esgotada', retentavel: false, mensagem: 'cota' }; } };
+  const { sessao, estado } = cenario({ motor });
+  const r = await sessao.enviar('oi');
+  assert.deepEqual(r, { ok: false, categoria: 'cota_esgotada', retentavel: false, mensagem: 'cota' });
+  assert.notEqual((await estado.carregar(PROJ, 'sessao.json'))?.session_id, 'x');
+});
+
+test('texto colado e arquivo do repositório entram no contexto enviado ao motor', async () => {
+  let visto;
+  const motor = { async enviar(p) { visto = p; return { ok: true, sessionId: 's', texto: 'ok' }; } };
+  const { sessao } = cenario({ motor });
+  sessao.colarTexto('trecho colado');
+  const a = await sessao.indicarArquivo('docs/a.md');
+  assert.equal(a.ok, true);
+  assert.equal(sessao.contexto().length, 2);
+  await sessao.enviar('pergunta');
+  assert.match(visto.mensagem, /trecho colado/);
+  assert.match(visto.mensagem, /conteudo-a/);
+  assert.match(visto.mensagem, /pergunta/);
+});
+
+test('caminhos fora do repositório são recusados: .., absoluto e link simbólico', async () => {
+  const { sessao, repo } = cenario();
+  const fora = mkdtempSync(join(tmpdir(), 'sddh-sp-fora-'));
+  writeFileSync(join(fora, 'x.txt'), 'segredo');
+  const tentativas = ['../x.txt', 'docs/../../x.txt', resolve(fora, 'x.txt')];
+  let linkOk = true;
+  try {
+    symlinkSync(fora, join(repo, 'lnk'), 'junction');
+    symlinkSync(join(fora, 'x.txt'), join(repo, 'arq-lnk'));
+  } catch { linkOk = false; }
+  if (linkOk) tentativas.push('arq-lnk', 'lnk/x.txt');
+  for (const t of tentativas) {
+    const r = await sessao.indicarArquivo(t);
+    assert.equal(r.ok, false, t);
+    assert.equal(r.categoria, 'validacao', t);
+    assert.equal(r.retentavel, false, t);
+  }
+  assert.equal(sessao.contexto().length, 0);
+});
+
+test('arquivo inexistente é recusado com erro estruturado', async () => {
+  const { sessao } = cenario();
+  const r = await sessao.indicarArquivo('docs/nao-existe.md');
+  assert.equal(r.ok, false);
+  assert.equal(r.categoria, 'validacao');
+});
