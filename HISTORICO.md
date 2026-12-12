@@ -8,6 +8,7 @@ Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
 ### 2026-12-12 · D-101 · Sempre abrir PR quando o trabalho estiver concluído · fonte: Marcos
 - Pedido do Marcos no chat: "Crie uma regra no harness pra sempre abrir um pr quando o trabalho estiver concluído". Regra: ao concluir um trabalho (fase do SDD, tarefa avulsa, mudança de harness ou de docs) com os testes verdes, o agente faz push do branch e abre o PR para o `main` (ou atualiza o PR aberto do branch), sem perguntar (D-100). O merge continua do dono (D-032, D-062). Boa prática: entrega com gate programático no fim da sessão; evita trabalho pronto parado só no branch local ou no worktree, que se perde quando a sessão acaba.
+- **Definição de concluído (2026-12-12, mesma conversa):** "concluído é tdd e review com 100% do que foi definido durante o plan concluído". Ou seja: o PR para o `main` abre quando 100% das tarefas do plano estão feitas, cada uma com TDD (vermelho registrado e verde) e com review independente; antes disso o branch recebe push ao fim de cada fase (D-066), sem PR. O rascunho #84 da D03, aberto antes dessa definição, foi fechado. O hook `Stop` só cobra PR quando o `tasks.md` do projeto está 100% marcado (tarefas `[DONO]` não contam).
 **Aplicado em:** `DECISOES.md` (delta "Sem pedir ok"); hook `Stop` do Claude Code e testes em `harness/testes/`, `CLAUDE.md` e `AGENTS.md` §4, branch `harness/d101-pr-ao-concluir` (PR a abrir).
 
 ### 2026-12-12 · D-100 · Seguir sem perguntar "posso continuar?" quando o projeto já está definido · fonte: Marcos
