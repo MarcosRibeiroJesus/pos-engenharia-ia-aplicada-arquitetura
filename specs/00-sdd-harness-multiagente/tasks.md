@@ -55,7 +55,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/segredos.test.js`: um exemplo sintético por padrão recusado (montado em tempo de teste, nunca literal no arquivo, para o gitleaks do repositório não alertar); `env:` e `cofre:` aceitos; nenhum arquivo nem temporário chega ao disco quando o valor é recusado.
   - **Aceite:** teste verde; falso positivo conhecido documentado no próprio teste.
   - **Depende de:** nenhuma.
-- [ ] T024 [engenheiro-claude] `A/harness-store/index.js`: API única de escrita `escrever(caminhoRelativo, conteudo)` = resolve dentro de `.harness/` (recusa `..`, absoluto e link simbólico) → detector → contrato → lock → atômico; leitura sem lock · RNF-101, RNF-102, RF-108 · Art. IV
+- [x] T024 [engenheiro-claude] `A/harness-store/index.js`: API única de escrita `escrever(caminhoRelativo, conteudo)` = resolve dentro de `.harness/` (recusa `..`, absoluto e link simbólico) → detector → contrato → lock → atômico; leitura sem lock · RNF-101, RNF-102, RF-108 · Art. IV
   - **Teste vermelho:** `AT/harness-store.test.js` (integração do store): dois processos concorrentes escrevendo o mesmo arquivo 200 vezes deixam JSON final válido e igual a uma das versões; segredo, caminho fora de `.harness/` e conteúdo fora do contrato recusados; leitura nunca bloqueia.
   - **Aceite:** teste verde.
   - **Depende de:** T020, T021, T022, T023.

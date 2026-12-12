@@ -1,9 +1,10 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile, readdir, rename as renameReal } from 'node:fs/promises';
+import { promises as fsReal } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,8 @@ import {
 } from '../src/harness-store/contrato.js';
 import { escreverAtomico, ErroEscrita } from '../src/harness-store/atomico.js';
 import { adquirirLock, ErroLock } from '../src/harness-store/lock.js';
+import { criarStore } from '../src/harness-store/index.js';
+import { versao as versaoConfig } from './fixtures/store-versao.js';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const DIR_ESQUEMAS = join(AQUI, '..', 'src', 'harness-store', 'esquemas');
@@ -626,6 +629,137 @@ describe('lock', () => {
       await assert.rejects(adquirirLock(dir, { dono: 'x'.repeat(201), auditar: async () => {} }), { codigo: 'validacao' });
       await assert.rejects(adquirirLock(dir, { dono: 'harness-ui' }), { codigo: 'validacao' });
       assert.deepEqual(readdirSync(dir), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('store (API única de escrita, integração)', () => {
+  const FILHO = join(AQUI, 'fixtures', 'store-filho.js');
+  function novoDir() { return mkdtempSync(join(tmpdir(), 'harness-store-')); }
+  const aud = async () => {};
+  const novoStore = (dir, extra = {}) => criarStore({ dirHarness: dir, dono: 'teste', auditar: aud, ...extra });
+  // Segredos de teste montados em tempo de execução, nunca literais.
+  const chaveFalsa = () => ['sk', 'ant', 'api03', 'x'.repeat(40)].join('-');
+  const fonte = () => versaoConfig('a', 0);
+
+  test('dois processos (fork) escrevendo o mesmo arquivo 200 vezes deixam JSON válido e igual a uma das versões', async () => {
+    const dir = novoDir();
+    const N = 200;
+    try {
+      const filhos = ['proc-a', 'proc-b'].map((dono) => fork(FILHO, [dir, dono, String(N)], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] }));
+      await Promise.all(filhos.map((f) => once(f, 'message')));
+      const resultados = filhos.map((f) => once(f, 'message').then(([m]) => m));
+      const saidas = filhos.map((f) => once(f, 'exit'));
+      for (const f of filhos) f.send('ir');
+      // Leitor contínuo: nunca bloqueia e nunca vê meia escrita.
+      const leitor = novoStore(dir);
+      let leituras = 0;
+      let rodando = true;
+      const lendo = (async () => {
+        while (rodando) {
+          const t = await leitor.ler('config.json');
+          if (t !== null) { JSON.parse(t); leituras += 1; }
+          await new Promise((r) => setImmediate(r));
+        }
+      })();
+      const finais = await Promise.all(resultados);
+      await Promise.all(saidas);
+      rodando = false;
+      await lendo;
+      for (const r of finais) assert.equal(r.ok, true, r.erro);
+      const final = JSON.parse(await leitor.ler('config.json'));
+      const possiveis = ['proc-a', 'proc-b'].flatMap((d) => Array.from({ length: N }, (_, i) => versaoConfig(d, i)));
+      assert.ok(possiveis.some((v) => JSON.stringify(v) === JSON.stringify(final)), 'final deve ser igual a uma das versões gravadas');
+      assert.deepEqual(validarConfig(final), []);
+      assert.ok(leituras > 0);
+      assert.deepEqual(readdirSync(dir).filter((n) => n.startsWith('.lock')), []);
+      assert.deepEqual(readdirSync(join(dir, 'tmp')), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('segredo é recusado antes de qualquer gravação', async () => {
+    const dir = novoDir();
+    try {
+      const s = novoStore(dir);
+      await assert.rejects(
+        s.escrever('plan/grill.md', `a chave é ${chaveFalsa()}`),
+        (e) => e.codigo === 'segredo_detectado' && e.retentavel === false);
+      assert.deepEqual(readdirSync(dir), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('caminho fora de .harness/ é recusado (.., absoluto, unidade, link simbólico)', async () => {
+    const dir = novoDir();
+    const fora = mkdtempSync(join(tmpdir(), 'harness-fora-'));
+    try {
+      const s = novoStore(dir);
+      for (const c of ['../fora.json', 'plan/../../x.md', join(fora, 'x.md'), 'C:/x.md', '/etc/x', '', 'plan//x.md', '.lock', 'tmp/x.json']) {
+        await assert.rejects(s.escrever(c, '{}'), (e) => e.codigo === 'caminho_invalido', `caminho: ${JSON.stringify(c)}`);
+      }
+      let linkOk = true;
+      try { symlinkSync(fora, join(dir, 'plan'), 'junction'); } catch { linkOk = false; }
+      if (linkOk) {
+        await assert.rejects(s.escrever('plan/grill.md', 'oi'), (e) => e.codigo === 'caminho_invalido');
+        assert.deepEqual(readdirSync(fora), []);
+      }
+    } finally { rmSync(dir, { recursive: true, force: true }); rmSync(fora, { recursive: true, force: true }); }
+  });
+
+  test('caminho e conteúdo fora do contrato são recusados sem gravar', async () => {
+    const dir = novoDir();
+    try {
+      const s = novoStore(dir);
+      await assert.rejects(s.escrever('qualquer.json', '{}'), (e) => e.codigo === 'fora_do_contrato');
+      await assert.rejects(s.escrever('config.json', { versao: 1 }), (e) => e.codigo === 'contrato' && e.detalhes.length > 0);
+      await assert.rejects(s.escrever('config.json', '{nao é json'), (e) => e.codigo === 'contrato');
+      assert.deepEqual(readdirSync(dir), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('leitura nunca bloqueia, nem com o lock ocupado, e arquivo ausente vira null', async () => {
+    const dir = novoDir();
+    try {
+      const s = novoStore(dir);
+      await s.escrever('config.json', fonte());
+      const lock = await adquirirLock(dir, { dono: 'outro', auditar: aud });
+      try {
+        assert.deepEqual(JSON.parse(await s.ler('config.json')), fonte());
+        assert.equal(await s.ler('plan/grill.md'), null);
+        await assert.rejects(s.ler('../x'), (e) => e.codigo === 'caminho_invalido');
+      } finally { await lock.liberar(); }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('escrita com lock ocupado falha com lock_ocupado retentável (relógio injetado) e não grava', async () => {
+    const dir = novoDir();
+    try {
+      let t = Date.parse(DATA);
+      const base = { agora: () => t, esperar: async (ms) => { t += ms; }, pid: process.pid };
+      const lock = await adquirirLock(dir, { dono: 'outro', auditar: aud, ...base });
+      try {
+        const s = novoStore(dir, { ...base, pid: process.pid + 1 });
+        await assert.rejects(s.escrever('config.json', fonte()), (e) => e.codigo === 'lock_ocupado' && e.retentavel === true);
+        assert.equal(await s.ler('config.json'), null);
+      } finally { await lock.liberar(); }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('EPERM persistente no rename vira erro estruturado retentável, sem engolir, e deixa o lock livre', async () => {
+    const dir = novoDir();
+    try {
+      let tentativas = 0;
+      const fs = {
+        rename: async (de, para) => {
+          if (!String(de).endsWith('.tmp')) return fsReal.rename(de, para); // o lock também usa rename
+          tentativas += 1;
+          throw Object.assign(new Error('bloqueado'), { code: 'EPERM' });
+        },
+      };
+      const s = novoStore(dir, { fs, esperar: async () => {}, tentativasRename: 4 });
+      await assert.rejects(s.escrever('config.json', fonte()), (e) => e.codigo === 'escrita_falhou' && e.retentavel === true && e.causa === 'EPERM');
+      assert.equal(tentativas, 4);
+      assert.deepEqual(readdirSync(dir).filter((n) => n.startsWith('.lock')), []);
+      assert.equal(await novoStore(dir).ler('config.json'), null);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
