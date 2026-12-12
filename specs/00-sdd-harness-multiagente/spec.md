@@ -1,7 +1,7 @@
 # Spec: harness multiagente com projeto ativo, memória `.harness/` e orquestração no navegador
 
 - **Projeto:** `00-sdd-harness-multiagente` · **Base:** `specs/sdd-harness-npm/` (v0.8.0, branch `harness/pacote-npm-generico`) · **Versão alvo:** `0.9.0`
-- **Fase:** tarefas (spec corrigida nas rodadas 1 e 2 da análise, 2026-12-12; a rodada 2 fechou R2-01 a R2-04). Decisões do dono D-080 a D-093 aplicadas (MA-P1 a MA-P5, MA-P7 e MA-P8 respondidas: D-085 a D-091; gatilho do PR: D-092; MA-P9 respondida: D-093). **Segue pendente só a MA-P6 (publicação no npm).**
+- **Fase:** implementar (spec corrigida nas rodadas 1 e 2 da análise, 2026-12-12; a rodada 2 fechou R2-01 a R2-04). Decisões do dono D-080 a D-093 aplicadas (MA-P1 a MA-P5, MA-P7 e MA-P8 respondidas: D-085 a D-091; gatilho do PR: D-092; MA-P9 respondida: D-093). **Segue pendente só a MA-P6 (publicação no npm).**
 - **Status:** esclarecida; as ambiguidades técnicas foram decididas abaixo e a única pendência de produto é a MA-P6 (publicação); a MA-P9 foi respondida (D-093)
 - **Artigos da constituição:** I, II, III, IV, V, VII, VIII
 
@@ -165,7 +165,7 @@ Como usuário, quero quatro telas, para operar tudo pelo navegador.
 
 ### Telas
 - **RF-127 (quatro telas):** DEVE haver as telas de H6, navegáveis sem recarregar a página, cada uma com estado vazio, carregando e erro.
-- **RF-128 (eventos ao vivo):** mudanças de tarefa, de agente e trocas DEVEM chegar à interface pelo canal WebSocket já existente, autenticado como na base.
+- **RF-128 (eventos ao vivo):** mudanças de tarefa, de agente e trocas DEVEM chegar à interface pelo canal ao vivo `/ws/eventos`, um caminho novo no mesmo servidor, com a mesma autenticação do WebSocket da base (o existente é por aba de terminal).
 
 ## Requisitos não funcionais (delta)
 - **RNF-101 (nenhum segredo em `.harness/`, Art. IV):** toda escrita em `.harness/` DEVE passar por um detector antes de ir ao disco. Ele cobre pelo menos: chaves de API da Anthropic, OpenAI e Google; tokens do GitHub (clássico, fine-grained e OAuth); chaves de acesso da AWS; blocos de chave privada PEM; e campos JSON cujo nome contenha `token`, `secret`, `senha`, `password` ou `apikey` com valor que não seja uma referência (`env:NOME`, `cofre:descricao`). Achado bloqueia a escrita inteira.
@@ -205,6 +205,7 @@ Formato e campos obrigatórios. A implementação (parser, esquemas) fica para o
 | `papeis.principal` | `{ agente, modelo }` | exatamente um (RF-123); só o Claude Code na 0.9 (D-087) |
 | `papeis.execucao` | lista de `{ agente, modelo, tipos? }` | `tipos`: tipos de tarefa atendidos; ausente = todos |
 | `testes_padrao` | lista de comandos | usada quando a tarefa não declara `testes` |
+| `testes_permitidos` | lista de comandos | opcional; comandos de teste que o usuário confirmou e que o gate de conclusão pode rodar (ADR-0005); ausente = só `testes_padrao` e os `testes` declarados pela tarefa e confirmados |
 | `segredos` | lista de `{ nome, onde }` | só o local (`env:NOME`, `cofre:descricao`), nunca o valor |
 
 Credenciais, `session_id` e indisponibilidade por cota ficam fora daqui (estado local), porque são da máquina e da conta, não do projeto.
@@ -255,10 +256,10 @@ Credenciais, `session_id` e indisponibilidade por cota ficam fora daqui (estado 
 `tasks/INDEX.md` é derivado (uma linha por tarefa: id, título, status, responsável) e regenerado a cada mudança.
 
 ### `handoff.md`
-Seções obrigatórias, nesta ordem: `Projeto e branch` (com último commit); `Tarefa` (id e status); `De` e `Para` (agente e modelo, ou `a definir`); `Motivo` (`cota_esgotada` | `redirecionamento` | `manual` | `fim_de_sessao`); `Feito e testado`; `Falta`; `Arquivos tocados`; `Comandos de teste e último resultado`; `Decisões aplicadas` (slugs da memória); `Perguntas abertas`; `Data`. Há um handoff só; o anterior fica no histórico do git. Máximo de 200 linhas (RNF-109).
+Seções obrigatórias, nesta ordem: `Projeto e branch` (com último commit); `Tarefa` (id e status); `De` e `Para` (agente e modelo, ou `a definir`); `Motivo` (`cota_esgotada` | `redirecionamento` | `manual` | `fim_de_sessao`); `Feito e testado`; `Falta`; `Arquivos tocados`; `Comandos de teste e último resultado`; `Decisões aplicadas` (slugs da memória); `Perguntas abertas`; `Data`. Há um handoff só por tarefa, no branch `harness/<tarefa>` (worktree da tarefa, ADR-0006); a tela mostra o da tarefa ativa. O anterior fica no histórico do git. Máximo de 200 linhas (RNF-109).
 
 ### `auditoria/trocas.jsonl`
-Uma linha JSON por troca ou parada: `{ id, tipo: "troca", data, tarefa, de: { agente, modelo }, para: { agente, modelo } | null, motivo, categoria_detectada, versao_cli, disponivelEm?, commit?, passos_concluidos, resultado: "trocado" | "parado" | "falhou", erro? }`. `passos_concluidos` usa os nomes `handoff`, `commit`, `marcar_indisponivel`, `iniciar_proximo`, `avisar`. O mesmo arquivo recebe os eventos `tipo: "conclusao_invalida"` (RF-125), `tipo: "lock_tomado"` (RNF-102), `tipo: "perfil_amplo"` (RF-129: `{ id, tipo, data, projeto, habilitadoPor, acao: "habilitar" | "desabilitar" }`) e `tipo: "integracao"` (RF-130: `{ id, tipo, data, tarefa, branch, passo: "push" | "pr", origem: "automatico" | "repetir", commit, resultado: "ok" | "falhou", urlPr?, retentavel?, erro? }`). Os eventos `troca`, `conclusao_invalida`, `lock_tomado`, `perfil_amplo` e `integracao` compõem o esquema da T020.
+Uma linha JSON por troca ou parada: `{ id, tipo: "troca", data, tarefa, de: { agente, modelo }, para: { agente, modelo } | null, motivo, categoria_detectada, versao_cli, disponivelEm?, commit?, passos_concluidos, resultado: "trocado" | "parado" | "falhou", erro? }`. `passos_concluidos` usa os nomes `handoff`, `commit`, `marcar_indisponivel`, `iniciar_proximo`, `avisar`. O mesmo arquivo recebe os eventos `tipo: "conclusao_invalida"` (RF-125), `tipo: "lock_tomado"` (RNF-102), `tipo: "perfil_amplo"` (RF-129: `{ id, tipo, data, projeto, habilitadoPor, acao: "habilitar" | "desabilitar" }`) e `tipo: "integracao"` (RF-130: `{ id, tipo, data, tarefa, branch, passo: "push" | "pr", origem: "automatico" | "repetir", commit, resultado: "ok" | "falhou", urlPr?, retentavel?, erro? }`). A troca admite linhas de progresso com o mesmo `id`: a última linha de cada `id` vence na leitura, e as anteriores permanecem (RNF-106; ADR-0003). O evento `tipo: "edicao_fora_da_api"` (`{ id, tipo, data, arquivo, detectadoPor }`) registra alteração de `.harness/` feita fora da API do harness (ADR-0006). Os eventos `troca`, `conclusao_invalida`, `lock_tomado`, `perfil_amplo` e `integracao` compõem o esquema da T020.
 
 ## Esclarecimentos técnicos decididos (delegados)
 | ambiguidade | decisão | porquê (boa prática) |
