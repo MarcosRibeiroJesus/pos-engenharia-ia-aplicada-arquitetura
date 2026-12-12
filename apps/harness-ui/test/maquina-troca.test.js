@@ -9,6 +9,8 @@ import { parseHandoff } from '../src/harness-store/contrato.js';
 import { criarAuditoria } from '../src/auditoria.js';
 import { criarEstadoLocal } from '../src/estado-projeto.js';
 import { criarMaquinaTroca, PASSOS } from '../src/maquina-troca.js';
+import { criarSelecaoAgente } from '../src/selecao-agente.js';
+import { criarTarefas } from '../src/tarefas.js';
 
 const DE = { agente: 'claude-code', modelo: 'sonnet' };
 const PARA = { agente: 'codex', modelo: 'gpt' };
@@ -119,5 +121,77 @@ test('nenhum agente disponível: resultado parado, sem iniciar nem avisar troca'
     const ev = (await c.auditoria.ler()).eventos.find((e) => e.tipo === 'troca');
     assert.equal(ev.resultado, 'parado');
     assert.equal(ev.para, null);
+  } finally { c.fim(); }
+});
+
+// ---- T066: seleção do próximo agente (RF-119, H4.c, H4.d) ----
+const AGORA = Date.parse('2026-12-12T10:00:00Z');
+async function cenarioSelecao({ selecionados = ['claude-code', 'codex', 'antigravity'], indisponiveis = {} } = {}) {
+  const c = cenario();
+  const tarefas = criarTarefas({ store: c.store, plano: { aprovacaoValida: async () => true }, agora: () => AGORA, auditar: (l) => c.auditoria.acrescentar(l), dirHarness: join(c.raiz, 'plano', '.harness'), ehPrincipal: () => true });
+  await tarefas.criar({ id: 'T-001', titulo: 'x', descricao: 'd', tipo: 'codigo', requisito: 'RF-119', criterios: [{ id: 'c1', texto: 'faz' }], responsavel: null });
+  await tarefas.transicionar('T-001', 'em_andamento', { ator: 'harness', motivo: 'x', responsavel: DE });
+  await c.estadoLocal.salvar('p1', 'agentes-estado.json', { indisponiveis });
+  const sel = criarSelecaoAgente({ projetoId: 'p1', estadoLocal: c.estadoLocal, tarefas, selecionados: () => selecionados, agora: () => AGORA });
+  return { ...c, tarefas, sel };
+}
+const futuro = '2026-12-12T15:00:00Z';
+const passado = '2026-12-12T08:00:00Z';
+
+test('seleção: segue a ordem do usuário e pula o que acabou de esgotar', async () => {
+  const c = await cenarioSelecao();
+  try {
+    const p = await c.sel.escolherProximo({ tarefaId: 'T-001', de: DE });
+    assert.equal(p.agente, 'codex');
+  } finally { c.fim(); }
+});
+
+test('seleção: pula não selecionado e indisponível com prazo no futuro; prazo vencido volta a valer', async () => {
+  const c = await cenarioSelecao({ selecionados: ['claude-code', 'codex', 'antigravity'], indisponiveis: { codex: { ate: futuro } } });
+  try {
+    assert.equal((await c.sel.escolherProximo({ tarefaId: 'T-001', de: DE })).agente, 'antigravity');
+  } finally { c.fim(); }
+  const d = await cenarioSelecao({ selecionados: ['claude-code', 'codex'], indisponiveis: { codex: { ate: passado } } });
+  try {
+    assert.equal((await d.sel.escolherProximo({ tarefaId: 'T-001', de: DE })).agente, 'codex');
+  } finally { d.fim(); }
+  const e = await cenarioSelecao({ selecionados: ['claude-code', 'copilot'] });
+  try {
+    assert.equal((await e.sel.escolherProximo({ tarefaId: 'T-001', de: DE })).agente, 'copilot');
+    const f = await cenarioSelecao({ selecionados: ['claude-code', 'antigravity'] });
+    try { assert.equal((await f.sel.escolherProximo({ tarefaId: 'T-001', de: DE })).agente, 'antigravity'); } finally { f.fim(); }
+  } finally { e.fim(); }
+});
+
+test('seleção: nenhum disponível bloqueia a tarefa (sem_agente_disponivel) e informa quando volta', async () => {
+  const c = await cenarioSelecao({ selecionados: ['claude-code', 'codex'], indisponiveis: { codex: { ate: futuro } } });
+  try {
+    assert.equal(await c.sel.escolherProximo({ tarefaId: 'T-001', de: DE }), null);
+    const t = await c.tarefas.ler('T-001');
+    assert.equal(t.status, 'bloqueada');
+    assert.match(t.bloqueio.motivo, /sem_agente_disponivel/);
+    assert.match(t.bloqueio.motivo, new RegExp(futuro));
+    assert.equal(await c.sel.escolherProximo({ tarefaId: 'T-001', de: DE }), null); // repetir não quebra (retomada)
+  } finally { c.fim(); }
+});
+
+test('seleção integrada à máquina: nenhum disponível grava resultado parado e tarefa bloqueada', async () => {
+  const c = await cenarioSelecao({ selecionados: ['claude-code'] });
+  try {
+    const maquina = criarMaquinaTroca({ projetoId: 'p1', store: c.store, auditoria: c.auditoria, estadoLocal: c.estadoLocal, escolherProximo: c.sel.escolherProximo, agora: () => AGORA });
+    const r = await maquina.trocar(c.pedido);
+    assert.equal(r.resultado, 'parado');
+    assert.equal((await c.tarefas.ler('T-001')).status, 'bloqueada');
+  } finally { c.fim(); }
+});
+
+test('seleção: só cota esgotada dispara troca; transitório retenta; autenticação e desconhecido avisam', async () => {
+  const c = await cenarioSelecao();
+  try {
+    assert.equal(c.sel.decidirAposFalha('cota_esgotada'), 'trocar');
+    assert.equal(c.sel.decidirAposFalha('transitorio'), 'retentar');
+    assert.equal(c.sel.decidirAposFalha('auth'), 'avisar');
+    assert.equal(c.sel.decidirAposFalha('desconhecido'), 'avisar');
+    assert.equal(c.sel.decidirAposFalha('qualquer-coisa'), 'avisar');
   } finally { c.fim(); }
 });
