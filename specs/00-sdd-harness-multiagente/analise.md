@@ -115,3 +115,65 @@ Esta foi a rodada 2 de 2. Pela skill `sdd-analisar`, achado que persiste vai ao 
 | MA-A1 | Autorizar uma 3ª rodada curta, só para o R2-01 (e o R2-02, se quiser), corrigindo `spec.md` e `tasks.md` sem tocar no `plan.md`? | avanço para `analisar` concluída e, depois, `implementar` | (a) sim, correção e reanálise focada no R2-01: custa uma rodada a mais e fecha a lacuna antes do código; (b) aceitar o R2-01 como risco e corrigir na própria T060: mais rápido, mas o gate passa sem a garantia da D-090 escrita e testável; (c) outra | (a) |
 
 **REPROVADO**
+
+## Rodada 3 (2026-12-12)
+
+- **Analista:** analista-sdd, instância independente (Opus). Não escrevi spec, plano, tarefas, ADRs nem as rodadas 1 e 2.
+- **Autorização:** 3ª rodada curta aprovada pelo dono (MA-A1, "Sim, 3ª rodada curta", 2026-12-12).
+- **Base:** `77a942e..b33b374`: `137ebf0` (correção do R2-01 a R2-04 pelo engenheiro-seguranca), `accf740` (MA-P9 respondida, D-093) e `b33b374` (D-093 em `decisoes`). Decisões D-080 a D-093 (`HISTORICO.md`, D-093 com `**Aplicado em:**`).
+- **Plano intacto:** o sha256 do `plan.md` é `7e1559b348447a53952c30f96b6f69f1e4582ed71b481423d64b98103244c69e`, igual a `plano_aprovado.sha256` (`harness/estado.json:226`). O `estado.py validar` passa.
+- **Veredito:** **APROVADO**, sem achado crítico nem alto. Ficam três achados médios e um baixo, que não bloqueiam. A orquestração deve aplicá-los no `tasks.md` ou no briefing da tarefa citada, antes de a tarefa começar.
+
+### Situação dos achados da rodada 2
+
+| id | situação | evidência |
+|---|---|---|
+| R2-01 | **fechado** (com o R3-01 como complemento médio) | `spec.md:148-161`: três barreiras independentes. (a) Lista de permissão de subcomandos locais, sem `git -c`, `--config-env`, `env`, `ssh` nem `gh`, e MCP desligado. (b) `ambienteDoFilho()` com `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL` do harness com lista fechada de chaves, sobreposição por `GIT_CONFIG_COUNT` que zera o helper, o `extraHeader` e o `askPass`, `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, `GIT_SSH_COMMAND=false` e `GH_CONFIG_DIR` vazio. (c) `pushInsteadOf` para um protocolo sem helper. A falha é fechada com git abaixo de 2.32 (item 7). Há notas por SO: o `manager` do Git for Windows, o pipe do agente SSH, o `osxkeychain` e o `libsecret`. O teste é de comportamento: `tasks.md:148-155` (`credencial-filho.test.js`, C1 a C7). Ele usa o git real, só `127.0.0.1`, e tem **controle positivo obrigatório**: a fixture que não vaza com o ambiente do pai reprova. As duas camadas são provadas cada uma sozinha (C1). O C3 cobre a configuração real da máquina (o GCM no Windows). O C4 cobre o `gh` com um falso gravado e pula o real com lacuna registrada. O C5 mostra o commit local funcionando e o C6 a falha fechada pela versão. Os adaptadores entregam exatamente `ambienteDoFilho()` (`tasks.md:147`, `:159`, `:163`, `:167`), e a habilitação do perfil amplo não muda isso (T068, `tasks.md:187`). O resíduo está explícito em `adr/0007-...md:25-35`: helper recolocado de propósito, chave SSH, `~/.git-credentials`, `hosts.yml` e MCP sem flag. Ele está restrito ao perfil amplo e ao Antigravity `sem_flag`, que é exatamente o que a D-093 aceitou, e o aviso entra na habilitação (T068, `tasks.md:188`). |
+| R2-02 | fechado | `spec.md:163` (rota `POST /api/tarefas/:id/integrar`, corpo vazio, reconferência do RF-124 e da aprovação, commit avaliado, idempotência por passo, lock, resposta e `origem`) e `tasks.md:209-221` (casos de teste). Os códigos `validacao`, `transicao_invalida`, `sem_aprovacao` e `lock_ocupado` já estão no modelo de erro de `plan.md:178`. Ver o R3-02 sobre o campo na tarefa. |
+| R2-03 | fechado | `tasks.md:171`: executor com dois executores injetados (`rodarAgente` e `gitHarness`). O assert de "sem `push`" vale só para o lado do agente, e a T074 não precisa mudá-lo. |
+| R2-04 | fechado | `tasks.md:13` (a legenda diz que só `[DONO]` não é especialista) e `:263` (T091 `[operador-harness]`, chave existente em `harness/especialistas.json`). O teste da T001 confere os marcadores (`tasks.md:19`). |
+
+### Regressão dos achados da rodada 1
+A-01 a A-11 continuam fechados. O A-02 agora fecha por inteiro: a barreira por credencial deixou de ser só remoção de variável. O A-11 continua atendido pelo R2-04, porque a T091 não é `[DONO]`. Nenhuma pendência foi registrada como decidida. A única `[PENDENTE` é a MA-P6 (`spec.md:301`, T092).
+
+### O que a correção acrescenta ao plano: detalhe ou contradição?
+- **Lista de permissão de subcomandos git (RF-129 a):** detalha o "shell só para git" da D-089 e o "agente nunca faz push" de `plan.md:316`. É mais restritiva e não contradiz o plano.
+- **`ambienteDoFilho()` e `pushInsteadOf`:** atuam no ambiente do processo filho, sem módulo novo no plano além de um arquivo dentro de `adaptadores/`, e sem escrever no `.git/config` do usuário. Coerente com o ADR-0006 e com `plan.md:108`.
+- **Refspec `<commit avaliado>:refs/heads/harness/<tarefa>`:** é o mesmo "push do branch `harness/<tarefa>`" de `plan.md:110`, restrito ao commit que passou pelo gate (`plan.md:174`, "no commit avaliado"). Detalhe compatível.
+- **`POST /api/tarefas/:id/integrar`:** é uma rota nova sobre um comportamento que o plano já prevê (falha retentável), com as regras do RNF-001 da base e só códigos que já estão no modelo de erro do plano. Detalhe compatível.
+
+Conclusão: nada contradiz o plano aprovado, e não é preciso levar a reaprovação ao dono.
+
+### Achados da rodada 3
+
+| id | sev. | local | problema | correção sugerida | bloqueia? |
+|---|---|---|---|---|---|
+| R3-01 | média | `spec.md:153` (item 3, falha fechada), `:155` (item 6, nota do `pushurl`); `tasks.md:149-155` (C1 a C7) | **A falha fechada por configuração local não tem teste e não cobre dois casos de push implícito.** (1) O ramo "chave `credential.*` ou `http.*.extraHeader` que a sobreposição não zera → o agente não inicia" diz que "o caso C1 prova", mas o C1 só testa a sobreposição que funciona. Nenhum caso exercita a recusa, e regra sem teste é falha (Art. III). (2) Uma credencial **embutida na URL** (`remote.<nome>.pushurl=https://user:TOKEN@host/...`) não passa pelo helper nem pelo `extraHeader`, e o `pushInsteadOf` não vale para `pushurl` explícito (a própria spec diz isso). No perfil amplo ou no Antigravity `sem_flag`, um `git push` simples publica, e esse é justamente o caminho implícito que o ADR-0007 diz estar fechado. (3) Um `url.<x>.pushInsteadOf` ou `insteadOf` na configuração local com prefixo mais longo vence o `https://` do harness, porque o git usa o prefixo mais longo. Nesse caso a barreira (c) não age sozinha, embora a (b) ainda segure. | Na T060, acrescentar o caso **C8**: (i) com a leitura da configuração efetiva injetada devolvendo um helper não zerado, `iniciar` recusa com `contrato`, cita só o nome da chave e não chama o `spawn`; (ii) com `remote.origin.url` ou `pushurl` com userinfo com senha, `iniciar` recusa da mesma forma, ou então o vetor entra no ADR-0007 como risco aceito, de forma explícita; (iii) com `url.*.pushInsteadOf` local de prefixo mais longo, o push com `ambienteDoFilho()` continua falhando sem `Authorization`. Ajustar a frase do item 3 ("o caso C8 prova"). | não (aplicar no `tasks.md` e no briefing da T060, antes da T060) |
+| R3-02 | média | `spec.md:163` (a tarefa guarda `integracao: { push, pr, urlPr? }`) × contrato `tasks/<id>.json` (`spec.md:224-237`) e T020 (`tasks.md:42-43`) | O RF-130 grava o campo `integracao` no arquivo da tarefa, mas o contrato da tarefa não tem esse campo, e o esquema da T020 não o testa. Como "arquivo fora do contrato gera desvio", toda tarefa integrada apareceria como desvio, ou o T074 inventaria o esquema. | Acrescentar `integracao` (opcional, só em `concluida`: `{ push: "ok"\|"falhou"\|null, pr: "ok"\|"falhou"\|null, urlPr? }`) ao contrato `tasks/<id>.json` e um caso no teste da T020. Isso é detalhe de spec e não toca no plano. | não (aplicar antes da T020) |
+| R3-03 | média | `tasks.md:150` (C1) | O C1 sobe um servidor `node:http` no mesmo processo do teste. Se o `git push` for chamado com `execFileSync` ou `spawnSync`, o laço de eventos fica bloqueado: o servidor não responde e o caso fica vermelho por timeout, tanto no controle positivo quanto no negativo. O resultado é um teste não determinístico, e não uma prova. | Fixar no teste: o `git` roda com `execFile` assíncrono (ou o servidor roda num processo filho), e o timeout de 10 s é do `execFile`. Também: no Windows, o helper falso vai como `!node "<caminho com espaço e acento>"`, com aspas, porque o caminho do repositório tem espaço e acento. | não (aplicar no briefing da T060) |
+| R3-04 | baixa | `spec.md:4` ("Seguem pendentes a MA-P6 ... e a MA-P9"), `:331` (lista "Decisões do dono que esta spec usa" sem D-093), `:347` ("D-085 a D-092"); `tasks.md:4` ("D-081 a D-092"); `matriz.md:48` ("MA-P9 pendente"); `adr/0007-...md:68` ("depende da MA-P9") | Texto desatualizado: a MA-P9 aparece como pendente em quatro lugares, embora esteja respondida (D-093) em `spec.md:5`, `:344`, no ADR e no estado. Nada pendente foi dado como decidido, mas o inverso confunde a T001 e o leitor. | Trocar por "respondida (D-093)" e incluir a D-093 nas listas. A T001 pode afirmar que `spec.md` não contém "MA-P9" junto de "pendente". | não |
+
+### Viabilidade dos testes
+- Offline e determinísticos: o C1 a C7 usam só `127.0.0.1`, diretórios e `HOME`/`USERPROFILE` temporários, helper, `ssh` e `gh` falsos gravados. O `gh` real é opcional, com o pulo registrado como lacuna para a T090. Com o R3-03 aplicado, não há corrida.
+- Windows e Linux: as variáveis usadas valem nos dois (git 2.32 ou mais novo). O `GIT_SSH_COMMAND=false` roda pelo `sh` do Git for Windows. O C3 com a configuração real prova o GCM na máquina do dono e o padrão do Linux no CI.
+- O git real é uma exceção controlada ao "tudo injetado" do RNF-105, justificada no ADR-0007 (trade-offs), e continua sem rede externa nem CLI de agente.
+
+### Rechecagem por critério
+- **Cobertura:** RF-101 a RF-130 e RNF-101 a RNF-109 têm tarefa e teste. O RF-129 e o RF-130 ganharam `credencial-filho.test.js` e `servidor.test.js` (`matriz.md:35-36`, `tasks.md:304-305`). O ADR-0007 tem linha na matriz. A exceção é o ramo do R3-01.
+- **Constituição:** I, II, III (exceto o R3-01), IV (o resíduo tem ADR e decisão do dono), V (US$ 0, `infra_real: false`; destroy e `teto_diario_usd` não se aplicam, como na rodada 1), VI a VIII: ok.
+- **Ambiguidade:** a rota de repetir está definida. Restam o R3-02 e o R3-03.
+- **Pendências:** só a MA-P6, que bloqueia só a T092 (fase publicar).
+- **Consistência:** spec, plano e tarefas não se contradizem em produto nem em rotas. Ficam o R3-02 (contrato) e o R3-04 (texto).
+- **Testabilidade:** toda tarefa de agente começa por teste vermelho.
+- **Operação e custo:** não se aplica a projeto sem infraestrutura real (`infra_real: false`, custo de nuvem US$ 0).
+
+### Riscos aceitos (não reprovam)
+- **D-093 (ADR-0007):** um agente no perfil amplo ou no Antigravity `sem_flag` que contorne o ambiente de propósito pode publicar com a credencial do usuário (cofre do SO, `~/.ssh`, `~/.git-credentials`, `hosts.yml` do `gh`, MCP sem flag). Aceito na 0.9, com aviso na habilitação e auditoria. O sandbox fica para uma spec seguinte. O impacto é push ou PR não validado, nunca merge.
+- **Git real no teste de comportamento:** exige git 2.32 ou mais novo na máquina e no CI.
+- Os riscos aceitos nas rodadas 1 e 2 continuam valendo: D-092 (push e PR automáticos atrás do gate) e spec alterada só em detalhe compatível, com o hash do plano intacto.
+
+### Encaminhamento
+- O R3-01 a R3-03 entram no `tasks.md` (C8 na T060, `integracao` na T020, execução assíncrona no C1) ou no briefing da tarefa antes de ela começar, pelo especialista que corrigiu a rodada 2. O R3-04 pode entrar junto com a T001. Nenhum deles toca no `plan.md`.
+- O avanço para `implementar` é do dono.
+
+**APROVADO**
