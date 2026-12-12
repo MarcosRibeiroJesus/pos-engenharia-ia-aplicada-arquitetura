@@ -54,9 +54,78 @@ const HarnessTelas = (() => {
     return criarNoGithub ? { nome: n, github: { criar: true } } : { nome: n };
   }
 
+  // ---- T083 · Sessão principal (H6.b) ----
+  const PAPEIS_CHAT = ['usuario', 'assistente'];
+  const ETAPAS_PULAVEIS = ['contexto', 'grill'];
+
+  function modeloSessao(resp) {
+    const itens = (Array.isArray(resp?.chat) ? resp.chat : []).map((l) => ({
+      papel: PAPEIS_CHAT.includes(l?.papel) ? l.papel : 'sistema',
+      texto: String(l?.texto ?? ''),
+      em: l?.em ?? null,
+    }));
+    const contexto = (Array.isArray(resp?.contexto) ? resp.contexto : [])
+      .map((c) => `${c.tipo === 'arquivo' ? `arquivo ${c.caminho ?? ''}`.trim() : 'texto colado'} (${c.tamanho ?? 0})`);
+    return {
+      chat: { ...estadoDaTela({ itens }), itens },
+      contexto,
+      grill: { pendente: resp?.grill?.pendente ?? null, respondidas: resp?.grill?.respondidas ?? 0 },
+    };
+  }
+
+  function indicadorPrincipal(config) {
+    const p = config?.papeis?.principal;
+    return p?.agente && p?.modelo ? `Principal: ${p.agente} · ${p.modelo}` : 'Principal: não definido';
+  }
+
+  /** Única porta das ações da tela: cada nome vai a uma rota fixa; o que não está na tabela não sai. */
+  const ACOES_SESSAO = Object.freeze(['enviar', 'contexto-texto', 'contexto-limpar', 'grill-proxima', 'grill-responder', 'grill-pular', 'gerar', 'revisar', 'quebrar', 'pular', 'aprovar']);
+  function requisicaoSessao(acao, args = {}) {
+    if (!ACOES_SESSAO.includes(acao)) return null;
+    const texto = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    switch (acao) {
+      case 'enviar': { const m = texto(args.mensagem); return m ? { rota: '/api/sessao/enviar', corpo: { mensagem: m } } : null; }
+      case 'contexto-texto': { const t = texto(args.texto); return t ? { rota: '/api/sessao/contexto', corpo: { texto: t } } : null; }
+      case 'contexto-limpar': return { rota: '/api/sessao/contexto/limpar', corpo: {} };
+      case 'grill-proxima': return { rota: '/api/sessao/grill/proxima', corpo: {} };
+      case 'grill-responder': { const t = texto(args.texto); return t ? { rota: '/api/sessao/grill/responder', corpo: { texto: t } } : null; }
+      case 'grill-pular': return { rota: '/api/sessao/grill/pular-pergunta', corpo: {} };
+      case 'gerar': return { rota: '/api/sessao/gerar', corpo: {} };
+      case 'revisar': return { rota: '/api/sessao/revisar', corpo: {} };
+      case 'quebrar': return { rota: '/api/sessao/quebrar', corpo: {} };
+      case 'pular': return ETAPAS_PULAVEIS.includes(args.etapa) ? { rota: '/api/sessao/pular', corpo: { etapa: args.etapa } } : null;
+      // A aprovação só sai com `confirmado === true` (booleano literal, vindo do clique explícito).
+      case 'aprovar': return args.confirmado === true ? { rota: '/api/sessao/aprovar', corpo: { confirmar: true } } : null;
+      default: return null;
+    }
+  }
+
+  function resumoQuebra(r) {
+    const criadas = Array.isArray(r?.criadas) ? r.criadas : [];
+    const recusadas = Array.isArray(r?.recusadas) ? r.recusadas : [];
+    if (!criadas.length) return recusadas.length ? `Nenhuma tarefa criada; ${recusadas.length} recusada${recusadas.length === 1 ? '' : 's'}` : 'Nenhuma tarefa criada';
+    const base = `${criadas.length} tarefa${criadas.length === 1 ? '' : 's'} criada${criadas.length === 1 ? '' : 's'} (${criadas.join(', ')})`;
+    return recusadas.length ? `${base}; ${recusadas.length} recusada${recusadas.length === 1 ? '' : 's'}` : base;
+  }
+
+  function resumoRevisao(r) {
+    if (!r?.resultado) return 'Revisão sem resultado';
+    const n = Array.isArray(r.itens) ? r.itens.length : 0;
+    return `Revisão: ${r.resultado} (${n} ${n === 1 ? 'item' : 'itens'})`;
+  }
+
+  function textoAprovacao(ap) {
+    const puladas = (Array.isArray(ap?.etapasPuladas) ? ap.etapasPuladas : []).map((e) => e.etapa);
+    const sufixo = puladas.length ? ` (puladas: ${puladas.join(', ')})` : '';
+    if (ap?.estado === 'valida') return `Plano aprovado${sufixo}`;
+    if (ap?.estado === 'invalida') return 'Aprovação inválida: spec ou plano mudou depois de aprovar';
+    return `Plano ainda não aprovado${sufixo}`;
+  }
+
   return Object.freeze({
     TELAS, hashDaTela, telaDoHash, estadoDaTela,
     modeloProjetos, corpoAtivarGithub, corpoAtivarLocal, corpoProjetoNovo,
+    modeloSessao, indicadorPrincipal, ACOES_SESSAO, requisicaoSessao, resumoQuebra, resumoRevisao, textoAprovacao,
   });
 })();
 /* @puro:fim */
@@ -1213,6 +1282,100 @@ const HarnessTelas = (() => {
   }
 
   renderizadores.set('projeto', carregarProjetos);
+
+  // ---- T083 · Sessão principal ----
+  const sessaoUi = { resp: null, config: null, aprovacao: null, carregando: false, erro: null, ocupado: false, ultimo: '' };
+
+  async function carregarSessao() {
+    sessaoUi.carregando = true;
+    sessaoUi.erro = null;
+    desenharSessao();
+    try {
+      sessaoUi.resp = await api('/api/sessao');
+      // Config e aprovação vêm do estado do harness; projeto sem .harness/ ainda mostra o chat.
+      const hz = await api('/api/harness').catch(() => null);
+      sessaoUi.config = hz?.config ?? null;
+      sessaoUi.aprovacao = hz?.aprovacao ?? null;
+    } catch (e) {
+      sessaoUi.erro = e.message;
+    }
+    sessaoUi.carregando = false;
+    desenharSessao();
+  }
+
+  async function executarAcaoSessao(acao, args) {
+    const req = T.requisicaoSessao(acao, args);
+    if (!req) return avisar(acao === 'aprovar' ? 'Marque a confirmação antes de aprovar.' : 'Ação indisponível ou dados incompletos.');
+    sessaoUi.ocupado = true;
+    desenharSessao();
+    try {
+      const r = await api(req.rota, { method: 'POST', body: JSON.stringify(req.corpo) });
+      if (acao === 'quebrar') sessaoUi.ultimo = T.resumoQuebra(r);
+      else if (acao === 'revisar') sessaoUi.ultimo = T.resumoRevisao(r);
+      else if (acao === 'grill-proxima') sessaoUi.ultimo = r.pergunta ? `Pergunta: ${r.pergunta}` : '';
+      else if (acao === 'aprovar') sessaoUi.ultimo = 'Aprovação registrada.';
+      else if (acao === 'pular') sessaoUi.ultimo = `Etapa pulada: ${req.corpo.etapa}`;
+      else sessaoUi.ultimo = '';
+    } catch (e) {
+      sessaoUi.ultimo = `Falhou: ${e.message}`;
+    }
+    sessaoUi.ocupado = false;
+    await carregarSessao();
+  }
+
+  function desenharSessao() {
+    const raiz = limpar(painelTela('sessao'));
+    raiz.append(h('h2', {}, 'Sessão principal'));
+    raiz.append(h('div', { class: 'tela-barra' },
+      h('span', { class: 'pill', id: 'sessao-principal' }, T.indicadorPrincipal(sessaoUi.config)),
+      h('span', { class: 'pill pill-muted', id: 'sessao-aprovacao' }, T.textoAprovacao(sessaoUi.aprovacao)),
+      h('button', { class: 'btn-small', type: 'button', onclick: () => carregarSessao() }, 'Atualizar')));
+
+    const caixa = h('div', { class: 'chat-lista', id: 'chat-lista' });
+    raiz.append(caixa);
+    const modelo = sessaoUi.carregando
+      ? { chat: T.estadoDaTela({ carregando: true }), contexto: [], grill: {} }
+      : sessaoUi.erro ? { chat: T.estadoDaTela({ erro: sessaoUi.erro }), contexto: [], grill: {} } : T.modeloSessao(sessaoUi.resp);
+    if (desenharEstado(caixa, modelo.chat, 'Sem mensagens ainda. Escreva abaixo para começar a conversa.')) {
+      for (const m of modelo.chat.itens) {
+        caixa.append(h('div', { class: `chat-msg chat-${m.papel}` }, h('span', { class: 'chat-papel' }, m.papel), h('p', {}, m.texto)));
+      }
+    }
+    if (sessaoUi.erro) return;
+
+    const campo = h('textarea', { id: 'sessao-mensagem', placeholder: 'Mensagem para o agente principal', 'aria-label': 'Mensagem' });
+    raiz.append(
+      campo,
+      h('div', { class: 'tela-barra' },
+        h('button', { class: 'btn-primary', type: 'button', disabled: sessaoUi.ocupado, onclick: () => executarAcaoSessao('enviar', { mensagem: campo.value }) }, sessaoUi.ocupado ? 'Aguarde…' : 'Enviar'),
+        h('button', { class: 'btn-small', type: 'button', disabled: sessaoUi.ocupado, title: 'Cola o texto do campo como contexto da sessão', onclick: () => executarAcaoSessao('contexto-texto', { texto: campo.value }) }, 'Colar como contexto'),
+        h('button', { class: 'btn-small', type: 'button', disabled: sessaoUi.ocupado, onclick: () => executarAcaoSessao('contexto-limpar') }, 'Limpar contexto')),
+      h('p', { class: 'tela-nota', id: 'sessao-contexto' }, modelo.contexto.length ? `Contexto: ${modelo.contexto.join('; ')}` : 'Contexto: vazio'),
+      h('h3', {}, 'Grill'),
+      h('p', { class: 'tela-nota', id: 'sessao-grill' }, modelo.grill.pendente ? `Pergunta pendente: ${modelo.grill.pendente}` : `Sem pergunta pendente (${modelo.grill.respondidas ?? 0} respondidas)`),
+      h('div', { class: 'tela-barra' },
+        h('button', { class: 'btn-small', type: 'button', disabled: sessaoUi.ocupado, onclick: () => executarAcaoSessao('grill-proxima') }, 'Próxima pergunta'),
+        h('button', { class: 'btn-small', type: 'button', disabled: sessaoUi.ocupado, onclick: () => executarAcaoSessao('grill-responder', { texto: campo.value }) }, 'Responder com o texto'),
+        h('button', { class: 'btn-small', type: 'button', disabled: sessaoUi.ocupado, onclick: () => executarAcaoSessao('grill-pular') }, 'Pular pergunta'),
+        h('button', { class: 'btn-small', type: 'button', disabled: sessaoUi.ocupado, onclick: () => executarAcaoSessao('gerar') }, 'Gerar spec e plano')),
+      h('h3', {}, 'Plano'),
+      h('div', { class: 'tela-barra' },
+        h('button', { class: 'btn-small', type: 'button', disabled: sessaoUi.ocupado, onclick: () => executarAcaoSessao('revisar') }, 'Revisar (instância independente)'),
+        h('button', { class: 'btn-small', type: 'button', disabled: sessaoUi.ocupado, onclick: () => executarAcaoSessao('quebrar') }, 'Quebrar em tarefas'),
+        h('button', { class: 'btn-small', type: 'button', disabled: sessaoUi.ocupado, onclick: () => executarAcaoSessao('pular', { etapa: 'contexto' }) }, 'Pular contexto'),
+        h('button', { class: 'btn-small', type: 'button', disabled: sessaoUi.ocupado, onclick: () => executarAcaoSessao('pular', { etapa: 'grill' }) }, 'Pular grill')),
+      h('div', { class: 'tela-barra' }, (() => {
+        const conf = h('input', { type: 'checkbox', id: 'sessao-confirma-aprovar' });
+        return [
+          h('label', { class: 'check-row' }, conf, h('span', {}, 'Li a spec e o plano e quero aprovar')),
+          h('button', { class: 'btn-primary', type: 'button', id: 'sessao-aprovar', disabled: sessaoUi.ocupado, onclick: () => executarAcaoSessao('aprovar', { confirmado: conf.checked === true }) }, 'Aprovar plano'),
+        ];
+      })()),
+      h('p', { class: 'tela-nota', id: 'sessao-ultimo', role: 'status' }, sessaoUi.ultimo),
+    );
+  }
+
+  renderizadores.set('sessao', carregarSessao);
 
   // Inicialização
   async function iniciar() {

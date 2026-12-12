@@ -236,7 +236,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/app.test.js` (funções puras de `public/app.js`): estados vazio, carregando e erro da tela; navegação sem recarregar.
   - **Aceite:** teste verde; JS e CSS locais (CSP da base), tema escuro fixo, sem fonte nem script externo.
   - **Depende de:** T043, T081.
-- [ ] T083 [P] [desenvolvedor-site] Tela Sessão principal (chat, indicador do modelo principal, quebrar em tarefas, revisar, aprovar e pular) · RF-127, H6.b
+- [x] T083 [P] [desenvolvedor-site] Tela Sessão principal (chat, indicador do modelo principal, quebrar em tarefas, revisar, aprovar e pular) · RF-127, H6.b
   - **Teste vermelho:** `AT/app.test.js`: estados vazio, carregando e erro; ação de aprovar só dispara a rota explícita.
   - **Aceite:** teste verde.
   - **Depende de:** T056, T081.
