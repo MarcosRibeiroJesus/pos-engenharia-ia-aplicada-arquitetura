@@ -31,6 +31,7 @@ import { criarAdaptadorAntigravity } from './adaptadores/antigravity.js';
 import { criarAdaptadorCopilot } from './adaptadores/copilot.js';
 import { nomeSeguro } from './estado-projeto.js';
 import { ErroRota, lerCorpo, traduzirErro } from './rotas-harness.js';
+import { rota } from './tabela-rotas.js';
 
 const DONO = 'servidor-ui';
 const AGENTES = Object.freeze(['claude-code', 'codex', 'antigravity', 'copilot']);
@@ -70,6 +71,17 @@ function montarPrompt(tarefa, handoff) {
     ...(handoff ? ['', 'Handoff da troca de agente (continue de onde o anterior parou):', handoff] : []),
   ].join('\n');
 }
+
+/** Rotas deste módulo (T081): o servidor só despacha o que está aqui. */
+export const ROTAS = Object.freeze([
+  rota('GET', '/api/execucao'),
+  rota('GET', '/api/execucao/agentes'),
+  rota('GET', '/api/execucao/perfil-amplo'),
+  rota('POST', '/api/execucao/agentes'),
+  rota('POST', '/api/execucao/perfil-amplo'),
+  rota('POST', '/api/execucao/testes/confirmar'),
+  rota('POST', '/api/tarefas/T-001/delegar', /^\/api\/tarefas\/T-[0-9]{3,5}\/(delegar|iniciar|parar|redirecionar|concluir)$/),
+]);
 
 /**
  * @param {{ obterRaiz: () => string, estadoLocal: object, harnessHome: string, integracao?: object,

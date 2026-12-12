@@ -21,6 +21,7 @@ import { criarRevisor } from './revisao.js';
 import { criarQuebrador } from './quebra-tarefas.js';
 import { criarMotorCli } from './motor-chat/motor-cli.js';
 import { traduzirErro } from './rotas-harness.js';
+import { rota } from './tabela-rotas.js';
 
 const DONO = 'servidor-ui';
 const LIMITE_CORPO = 256 * 1024;
@@ -81,6 +82,13 @@ const ESTADO_EFEMERO = Object.freeze({
   anexarChat: async () => {},
   lerChat: async () => [],
 });
+
+/** Rotas deste módulo (T081): o servidor só despacha o que está aqui. */
+export const ROTAS = Object.freeze([
+  rota('GET', '/api/sessao'),
+  ...['enviar', 'contexto', 'contexto/limpar', 'grill/proxima', 'grill/responder', 'grill/pular-pergunta',
+    'gerar', 'revisar', 'quebrar', 'aprovar', 'pular'].map((p) => rota('POST', `/api/sessao/${p}`)),
+]);
 
 /**
  * @param {{ obterRaiz: () => string, estadoLocal: object, motor?: object, criarMotor?: (raiz: string) => object,

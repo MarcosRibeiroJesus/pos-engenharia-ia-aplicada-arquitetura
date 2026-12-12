@@ -81,6 +81,9 @@ export function criarMaquinaTroca(opcoes = {}) {
       let hash = await acharCommit(t);
       if (!hash) {
         await git(['add', '-A', '--', '.', ':(exclude).harness'], { cwd: t.worktree });
+        // `--no-verify` é seguro aqui (T081): o commit nunca sai do worktree por este caminho; o único push
+        // é o passo de integração (integracao.js), que roda o detector de segredos em todo commit ainda não
+        // publicado, inclusive este, com diff de merge e binário (test/executor.test.js, bloco T081).
         await git(['commit', '--no-verify', '--allow-empty', '-m', `chore(harness): ${t.tarefaId} trabalho parcial na troca de agente`, '-m', `Harness-Troca: ${t.id}`], { cwd: t.worktree });
         hash = await acharCommit(t);
       }

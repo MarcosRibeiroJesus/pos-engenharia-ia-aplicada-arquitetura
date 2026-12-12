@@ -7,19 +7,103 @@
 //      comparado pelo argv tokenizado (prefixo não vale: argumento extra é comando novo);
 //   3. comando novo só entra na lista com `confirmar: true` vindo do usuário, gravado pela
 //      API do store (lock, detector de segredos, contrato);
-//   4. a execução é `execFile` com `shell: false`, timeout e ambiente sem credenciais.
+//   4. a execução é `spawn` com `shell: false`, timeout e ambiente sem credenciais; ao estourar o
+//      tempo, a árvore inteira morre (filho e netos), não só o filho direto (T081).
 // execFile, resolução do executável, ambiente do pai e relógio são injetáveis (RNF-105).
-import { execFile as execFileCb } from 'node:child_process';
-import { promisify } from 'node:util';
+import { execFile as execFileCb, spawn } from 'node:child_process';
 import { resolverExecutavel as resolverPadrao } from './perfis.js';
 import { detectarSegredos } from './harness-store/segredos.js';
-
-const execFilePadrao = promisify(execFileCb);
 
 export const TAMANHO_MAX_COMANDO = 500; // comum.json#/$defs/comando
 const LIMITE_RESUMO = 2000;
 const LIMITE_SAIDA = 10 * 1024 * 1024;
 const TIMEOUT_PADRAO_MS = 10 * 60 * 1000;
+// Depois do kill (ou da saída do filho), espera este tanto pelo fechamento dos pipes: um neto que
+// herdou stdout/stderr não pode prender o gate para sempre.
+const GRACA_PIPES_MS = 2000;
+
+/**
+ * Mata a árvore de processos de `pid` (T081). Windows: `taskkill /pid <pid> /T /F` por execFile sem
+ * shell (o /T segue a relação pai e filho). POSIX: SIGKILL no grupo (`-pid`); o filho nasce com
+ * `detached: true`, então é líder do próprio grupo e o sinal não atinge o harness. pid inválido
+ * não faz nada: `kill(-0)` mataria o grupo do próprio harness.
+ * @param {number} pid
+ * @param {{ plataforma?: string, execFile?: Function, kill?: Function }} [deps]
+ */
+export function matarArvore(pid, { plataforma = process.platform, execFile = execFileCb, kill = process.kill.bind(process) } = {}) {
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  if (plataforma === 'win32') {
+    execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { shell: false, windowsHide: true }, () => { /* já encerrado */ });
+    return;
+  }
+  try { kill(-pid, 'SIGKILL'); } catch { try { kill(pid, 'SIGKILL'); } catch { /* já encerrado */ } }
+}
+
+/**
+ * Mesmo contrato do `execFile` promisificado (resolve `{stdout, stderr}`; rejeita com `code`,
+ * `killed`, `signal`, `stdout`, `stderr`), mas o timeout e o estouro de saída matam a árvore.
+ */
+function execFileArvore(arquivo, args, opcoes = {}) {
+  const { timeout = 0, maxBuffer = LIMITE_SAIDA, encoding = 'utf8', ...resto } = opcoes;
+  const posix = process.platform !== 'win32';
+  return new Promise((ok, falha) => {
+    let filho;
+    try {
+      filho = spawn(arquivo, args, { ...resto, stdio: ['ignore', 'pipe', 'pipe'], detached: posix, shell: false });
+    } catch (e) { falha(e); return; }
+    const partes = { stdout: [], stderr: [] };
+    let total = 0;
+    let motivo = null;
+    let saida = null;
+    let encerrado = false;
+    let relogio = null;
+    let graca = null;
+    const texto = (k) => Buffer.concat(partes[k]).toString(encoding);
+    const fim = (erroSpawn) => {
+      if (encerrado) return;
+      encerrado = true;
+      clearTimeout(relogio);
+      clearTimeout(graca);
+      const stdout = texto('stdout');
+      const stderr = texto('stderr');
+      if (erroSpawn) { Object.assign(erroSpawn, { stdout, stderr }); falha(erroSpawn); return; }
+      const [code, signal] = saida ?? [null, null];
+      if (!motivo && code === 0) { ok({ stdout, stderr }); return; }
+      const e = new Error(motivo === 'tempo' ? `tempo esgotado (${timeout} ms)`
+        : motivo === 'saida' ? `saída acima de ${maxBuffer} bytes`
+          : `comando terminou com código ${code ?? signal}`);
+      Object.assign(e, {
+        code: motivo === 'saida' ? 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' : motivo === 'tempo' ? null : code,
+        killed: motivo === 'tempo',
+        signal: motivo === 'tempo' ? 'SIGKILL' : signal,
+        stdout,
+        stderr,
+      });
+      falha(e);
+    };
+    const esperarPipes = () => {
+      if (graca) return;
+      graca = setTimeout(() => { matarArvore(filho.pid); filho.stdout?.destroy(); filho.stderr?.destroy(); fim(); }, GRACA_PIPES_MS);
+    };
+    const encerrar = (m) => {
+      if (motivo) return;
+      motivo = m;
+      matarArvore(filho.pid);
+      esperarPipes();
+    };
+    for (const k of ['stdout', 'stderr']) {
+      filho[k].on('data', (pedaco) => {
+        total += pedaco.length;
+        if (total > maxBuffer) { encerrar('saida'); return; }
+        partes[k].push(pedaco);
+      });
+    }
+    if (timeout > 0) relogio = setTimeout(() => encerrar('tempo'), timeout);
+    filho.once('error', (e) => { clearTimeout(relogio); fim(e); });
+    filho.once('exit', (code, signal) => { saida = [code, signal]; esperarPipes(); });
+    filho.once('close', (code, signal) => { saida ??= [code, signal]; fim(); });
+  });
+}
 
 /** Erro estruturado `{ erro, codigo, retentavel, detalhes }` (tarefa 2.2). */
 export class ErroComando extends Error {
@@ -134,7 +218,7 @@ export function criarTestesConfirmados(opcoes = {}) {
   if (!store || typeof store.ler !== 'function' || typeof store.atualizar !== 'function') {
     throw new TypeError('criarTestesConfirmados exige `store` do harness-store');
   }
-  const execFile = opcoes.execFile ?? execFilePadrao;
+  const execFile = opcoes.execFile ?? execFileArvore;
   const resolver = opcoes.resolverExecutavel ?? resolverPadrao;
   const envPai = opcoes.envPai ?? process.env;
   const ambiente = opcoes.ambiente ?? ambienteDoTeste;

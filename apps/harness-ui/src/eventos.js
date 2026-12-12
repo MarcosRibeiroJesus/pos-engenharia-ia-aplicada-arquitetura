@@ -6,7 +6,7 @@ export function criarBarramento({ agora = Date.now } = {}) {
   const assinantes = new Set();
   let seq = 0;
 
-  /** @returns {() => void} função que cancela a assinatura */
+  /** @returns {() => void} função que cancela a inscrição do ouvinte */
   function assinar(fn, { tipo } = {}) {
     if (typeof fn !== 'function') throw new TypeError('assinar exige uma função');
     const item = { fn, tipo };
@@ -32,7 +32,7 @@ export const LIMITE_BUFFER_PADRAO = 1024 * 1024; // 1 MiB por cliente
 /**
  * Liga um WebSocket ao barramento (T080, RF-128). Só repassa os tipos de TIPOS_TRANSMITIDOS, em JSON.
  * Cliente lento (`bufferedAmount` acima do limite) é fechado: não segura memória do servidor.
- * Ao fechar o socket a assinatura é cancelada. Devolve a função de cancelar.
+ * Ao fechar o socket a inscrição do ouvinte é cancelada. Devolve a função de cancelar.
  */
 export function transmitirParaSocket(barramento, ws, { limiteBuffer = LIMITE_BUFFER_PADRAO } = {}) {
   const cancelamentos = [];

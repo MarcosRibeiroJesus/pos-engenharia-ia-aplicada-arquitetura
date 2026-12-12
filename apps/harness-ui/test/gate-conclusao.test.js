@@ -524,3 +524,59 @@ test('T072: tarefa que nao esta em_validacao e recusada', async () => {
     assert.equal(c.envios.length, 0);
   } finally { c.fim(); }
 });
+
+// ---- T081: timeout mata a árvore de processos inteira (filho e netos) ----
+import { writeFileSync as escrever081 } from 'node:fs';
+import { matarArvore } from '../src/testes-confirmados.js';
+
+const vivo081 = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+test('T081: matarArvore usa taskkill /T /F no Windows e o grupo (-pid) no POSIX, sem shell', () => {
+  const chamadas = [];
+  const execFile = (arquivo, args, opcoes, cb) => { chamadas.push({ arquivo, args, opcoes }); cb?.(null); };
+  matarArvore(4321, { plataforma: 'win32', execFile });
+  assert.deepEqual(chamadas, [{ arquivo: 'taskkill', args: ['/pid', '4321', '/T', '/F'], opcoes: { shell: false, windowsHide: true } }]);
+  const mortos = [];
+  matarArvore(4321, { plataforma: 'linux', kill: (pid, sinal) => mortos.push([pid, sinal]) });
+  assert.deepEqual(mortos, [[-4321, 'SIGKILL']]);
+  // pid inválido não mata nada (nunca `kill(-0)`, que atingiria o grupo do próprio harness)
+  matarArvore(0, { plataforma: 'linux', kill: (pid) => mortos.push([pid]) });
+  matarArvore(undefined, { plataforma: 'win32', execFile });
+  assert.equal(mortos.length, 1);
+  assert.equal(chamadas.length, 1);
+});
+
+test('T081: ao estourar o tempo, o neto gerado pelo filho não fica vivo', async () => {
+  const raiz = mkdtempSync(join(tmpdir(), 'gate-arvore-'));
+  const dirHarness = join(raiz, '.harness');
+  const pidNeto = join(raiz, 'neto.pid');
+  escrever081(join(raiz, 'neto.js'), 'setInterval(() => {}, 1000);\n');
+  escrever081(join(raiz, 'filho.js'), [
+    "const { spawn } = require('node:child_process');",
+    "const { writeFileSync } = require('node:fs');",
+    // No Windows, o libuv põe o filho não destacado no job do pai e o mata junto; `detached` simula
+    // um neto que sobrevive ao filho (servidor de teste, watcher). No POSIX, o neto fica no grupo do filho.
+    "const neto = spawn(process.execPath, ['neto.js'], { stdio: 'ignore', shell: false, windowsHide: true, detached: process.platform === 'win32' });",
+    `writeFileSync(${JSON.stringify(pidNeto)}, String(neto.pid));`,
+    'setInterval(() => {}, 1000);',
+    '',
+  ].join('\n'));
+  // .cjs não é preciso: sem package.json na pasta, o node trata .js como CommonJS.
+  const auditoria = criarAuditoria({ dirHarness, dono: 'teste' });
+  const store = criarStore({ dirHarness, dono: 'teste', auditar: auditoria.auditarSobLock });
+  let neto = null;
+  try {
+    await store.escrever('config.json', configValida({ testes_permitidos: ['node filho.js'] }));
+    const testes = criarTestesConfirmados({ store, timeoutMs: 2_000 });
+    const r = await testes.executar('node filho.js', { cwd: raiz });
+    assert.equal(r.codigo, 124, 'tempo esgotado vira 124');
+    neto = Number(readFileSync(pidNeto, 'utf8'));
+    assert.ok(Number.isInteger(neto) && neto > 0, 'o filho registrou o pid do neto');
+    for (let i = 0; i < 50 && vivo081(neto); i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.equal(vivo081(neto), false, `neto ${neto} sobreviveu ao timeout`);
+  } finally {
+    if (neto && vivo081(neto)) { try { process.kill(neto, 'SIGKILL'); } catch { /* já morreu */ } }
+    // limpeza best-effort: no Windows o diretório pode seguir ocupado por instantes depois do kill
+    try { rmSync(raiz, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch { /* pasta temporária */ }
+  }
+});

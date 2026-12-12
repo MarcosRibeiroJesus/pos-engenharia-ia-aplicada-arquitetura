@@ -488,3 +488,85 @@ test('T074: erro de pré-condição no passo automático vira aviso e não desfa
     assert.ok(!c.chamadasGit.some((x) => x.args[0] === 'push'));
   } finally { c.fim(); }
 });
+
+// ---- T081: o detector de segredos cobre tudo o que o push publicaria, inclusive o commit da troca ----
+// O commit da troca de agente (T065) usa `--no-verify`; o único caminho de publicação é o passo de push
+// da integração (T074). Estes cenários usam git real e um remoto local.
+async function integrarHistoria081(montar) {
+  const raiz = mkdtempSync(join(tmpdir(), 'integ-081-'));
+  const remoto = join(raiz, 'remoto.git');
+  const repo = join(raiz, 'repo');
+  g(raiz, 'init', '-q', '--bare', remoto);
+  mkdirSync(repo);
+  g(repo, 'init', '-q', '-b', 'main');
+  g(repo, 'config', 'user.name', 't'); g(repo, 'config', 'user.email', 't@t');
+  writeFileSync(join(repo, 'a.txt'), 'a\n');
+  g(repo, 'add', '-A'); g(repo, 'commit', '-q', '-m', 'base');
+  g(repo, 'remote', 'add', 'origin', remoto);
+  g(repo, 'push', '-q', 'origin', 'main');
+  g(repo, 'checkout', '-q', '-b', 'harness/T-001');
+  montar(repo);
+  const sha = g(repo, 'rev-parse', 'HEAD').trim();
+  g(repo, 'checkout', '-q', 'main');
+  const dirHarness = join(raiz, '.harness');
+  const auditoria = criarAuditoria({ dirHarness });
+  const store = criarStore({ dirHarness, dono: 'teste', auditar: auditoria.auditarSobLock });
+  const plano = criarPlano({ store });
+  await plano.gravarSpec('s'); await plano.gravarPlano('p'); await plano.gravarRevisao(REV);
+  await plano.aprovar({ confirmar: true });
+  const tarefas = criarTarefas({ store, plano, auditar: auditoria.acrescentar, dirHarness, ehPrincipal: () => true });
+  await tarefas.criar(BASE);
+  await tarefas.transicionar('T-001', 'em_andamento', { ator: 'harness', responsavel: PAR });
+  await tarefas.transicionar('T-001', 'em_validacao', { ator: 'agente' });
+  await tarefas.transicionar('T-001', 'concluida', {
+    ator: 'principal', motivo: 'ok',
+    validacao: { commit: sha, testes: [{ comando: 'npm test', codigo: 0, resumo: 'ok' }], criterios: [{ id: 'c1', atendido: true, evidencia: 'e' }], validador: VALIDADOR, data: '2026-12-12T10:00:00.000Z' },
+  });
+  const integracao = criarIntegracao({
+    store, tarefas, plano, auditoria, repo, remoto: 'origin',
+    gh: async (args) => (args[1] === 'list' ? { stdout: '[]' } : { stdout: `${URL_PR}\n` }),
+  });
+  const r = await integracao.integrar('T-001', { origem: 'automatico' });
+  const refs = g(remoto, 'for-each-ref', '--format=%(refname)').trim().split('\n').sort();
+  rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  return { r, refs };
+}
+
+const recusou081 = ({ r, refs }) => {
+  assert.deepEqual([r.passo, r.resultado], ['push', 'falhou'], JSON.stringify(r));
+  assert.match(r.erro, /segredo/);
+  assert.ok(!r.erro.includes(TOKEN_FALSO));
+  assert.deepEqual(refs, ['refs/heads/main'], 'nada publicado');
+};
+
+test('T081: segredo no commit --no-verify da troca, apagado depois, ainda bloqueia o push', async () => {
+  recusou081(await integrarHistoria081((repo) => {
+    writeFileSync(join(repo, '.env'), `TOKEN=${TOKEN_FALSO}\n`);
+    g(repo, 'add', '-A', '--', '.', ':(exclude).harness');
+    g(repo, 'commit', '--no-verify', '--allow-empty', '-q', '-m', 'chore(harness): T-001 trabalho parcial na troca de agente', '-m', 'Harness-Troca: X-1');
+    g(repo, 'rm', '-q', '.env');
+    g(repo, 'commit', '-q', '-m', 'limpa');
+  }));
+});
+
+test('T081: segredo introduzido só na resolução de um merge bloqueia o push', async () => {
+  recusou081(await integrarHistoria081((repo) => {
+    g(repo, 'checkout', '-q', '-b', 'lado');
+    writeFileSync(join(repo, 'l.txt'), 'l\n');
+    g(repo, 'add', '-A'); g(repo, 'commit', '-q', '-m', 'lado');
+    g(repo, 'checkout', '-q', 'harness/T-001');
+    writeFileSync(join(repo, 'h.txt'), 'h\n');
+    g(repo, 'add', '-A'); g(repo, 'commit', '-q', '-m', 'h');
+    g(repo, 'merge', '-q', '--no-ff', '--no-commit', 'lado');
+    writeFileSync(join(repo, 'm.txt'), `const t = "${TOKEN_FALSO}";\n`);
+    g(repo, 'add', '-A'); g(repo, 'commit', '-q', '--no-verify', '-m', 'merge');
+    g(repo, 'branch', '-q', '-D', 'lado');
+  }));
+});
+
+test('T081: segredo dentro de arquivo binário bloqueia o push', async () => {
+  recusou081(await integrarHistoria081((repo) => {
+    writeFileSync(join(repo, 'chave.bin'), Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from(`\n${TOKEN_FALSO}\n`), Buffer.from([0, 0])]));
+    g(repo, 'add', '-A'); g(repo, 'commit', '-q', '-m', 'binario');
+  }));
+});

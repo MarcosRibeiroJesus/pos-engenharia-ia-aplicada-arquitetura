@@ -10,10 +10,11 @@ import { lerEstadoHarness, montarPromptPassagem } from './harness.js';
 import { ConectorGitHub } from './github-auth.js';
 import { GerenciadorWorkspaces } from './workspaces.js';
 import { GerenciadorAgentes } from './agentes.js';
-import { criarRotasHarness } from './rotas-harness.js';
-import { criarRotasProjetos } from './rotas-projetos.js';
-import { criarRotasSessao } from './rotas-sessao.js';
-import { criarRotasExecucao } from './rotas-execucao.js';
+import { criarRotasHarness, ROTAS as ROTAS_HARNESS } from './rotas-harness.js';
+import { criarRotasProjetos, ROTAS as ROTAS_PROJETOS } from './rotas-projetos.js';
+import { criarRotasSessao, ROTAS as ROTAS_SESSAO } from './rotas-sessao.js';
+import { criarRotasExecucao, ROTAS as ROTAS_EXECUCAO } from './rotas-execucao.js';
+import { rota as declarar, METODOS_LEITURA } from './tabela-rotas.js';
 import { transmitirParaSocket } from './eventos.js';
 import { criarEstadoLocal } from './estado-projeto.js';
 
@@ -51,6 +52,38 @@ const ARQUIVOS_ESTATICOS = {
 };
 
 const IDENTIFICADOR_RE = /^[a-zA-Z0-9._-]{1,80}$/;
+
+// Rotas tratadas aqui mesmo (T081). Junto com o `ROTAS` de cada rotas-*.js forma a tabela que o
+// despacho consulta: rota fora da tabela é 404, então a varredura de autenticação vê tudo o que roda.
+const ROTAS_SERVIDOR = Object.freeze([
+  declarar('GET', '/healthz'),
+  ...Object.keys(ARQUIVOS_ESTATICOS).map((caminho) => declarar('GET', caminho)),
+  ...['/api/bootstrap', '/api/github/status', '/api/github/repos', '/api/workspaces', '/api/terminais', '/api/prompt', '/api/agentes']
+    .map((caminho) => declarar('GET', caminho)),
+  ...['/api/github/conectar-gh', '/api/github/token', '/api/github/device/iniciar', '/api/github/device/confirmar',
+    '/api/workspaces/incluir', '/api/workspaces/local', '/api/workspaces/ativar', '/api/workspaces/bootstrap',
+    '/api/agentes/selecao', '/api/agentes/conexao', '/api/agentes/login', '/api/terminais'].map((caminho) => declarar('POST', caminho)),
+  declarar('DELETE', '/api/github/auth'),
+  declarar('DELETE', '/api/workspaces/dono/repo', /^\/api\/workspaces\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
+  declarar('DELETE', '/api/agentes/conexao/codex', /^\/api\/agentes\/conexao\/[a-z0-9-]{2,40}$/),
+  declarar('PATCH', '/api/terminais/aba-1', /^\/api\/terminais\/[a-zA-Z0-9_-]+$/),
+  declarar('DELETE', '/api/terminais/aba-1', /^\/api\/terminais\/[a-zA-Z0-9_-]+$/),
+]);
+
+/** Tabela única de rotas HTTP (T081, RNF-103): o roteador e a varredura de autenticação usam esta lista. */
+export const TABELA_ROTAS = Object.freeze([...ROTAS_SERVIDOR, ...ROTAS_HARNESS, ...ROTAS_EXECUCAO, ...ROTAS_SESSAO, ...ROTAS_PROJETOS]);
+
+/** Upgrades WebSocket aceitos; todos exigem Host, Origin e token na query (`autenticarUpgrade`). */
+export const ROTAS_WS = Object.freeze([
+  Object.freeze({ exemplo: '/ws/eventos', padrao: /^\/ws\/eventos$/ }),
+  Object.freeze({ exemplo: '/ws/terminais/aba-1', padrao: /^\/ws\/terminais\/([a-zA-Z0-9_-]+)$/ }),
+]);
+
+/** A rota (método e caminho) está na tabela? HEAD vale como GET. */
+export function rotaDeclarada(metodo, caminho) {
+  const m = metodo === 'HEAD' ? 'GET' : metodo;
+  return TABELA_ROTAS.some((r) => r.metodo === m && r.padrao.test(caminho));
+}
 
 function compararToken(recebido, esperado) {
   if (!recebido || !esperado) return false;
@@ -194,6 +227,18 @@ export function criarServidor({
     const rota = url.pathname;
     const metodo = req.method || 'GET';
 
+    // Rotas de mutação exigem token efêmero. Negação por padrão: todo método que não é de leitura
+    // (POST, PATCH, PUT, DELETE, OPTIONS...) passa por aqui, declarado na tabela ou não (T081).
+    if (!METODOS_LEITURA.includes(metodo)) {
+      if (!compararToken(req.headers['x-harness-token'], token)) {
+        return enviarJson(res, 401, { erro: 'Token de sessão ausente ou inválido' });
+      }
+    }
+    // Só a tabela é despachada: handler sem declaração não é alcançável.
+    if (!rotaDeclarada(metodo, rota)) {
+      return enviarJson(res, 404, { erro: 'rota não encontrada' });
+    }
+
     if (metodo === 'GET' && rota === '/healthz') {
       return enviarJson(res, 200, { ok: true, abas: gerenciador.listar().length });
     }
@@ -261,13 +306,6 @@ export function criarServidor({
         return enviarJson(res, 400, { erro: 'parâmetros inválidos' });
       }
       return enviarJson(res, 200, { prompt: montarPromptPassagem({ agente, tarefa, projeto }) });
-    }
-
-    // Rotas de mutação exigem token efêmero
-    if (['POST', 'PATCH', 'DELETE'].includes(metodo)) {
-      if (!compararToken(req.headers['x-harness-token'], token)) {
-        return enviarJson(res, 401, { erro: 'Token de sessão ausente ou inválido' });
-      }
     }
 
     if ((rota === '/api/harness' || rota.startsWith('/api/harness/') || rota.startsWith('/api/tarefas/')) && await rotasHarness({ req, res, rota, metodo, enviarJson })) return;
@@ -537,13 +575,13 @@ export function criarServidor({
 
   servidor.on('upgrade', (req, socket, head) => {
     if (/^\/ws\/eventos(\?|$)/.test(req.url || '')) {
-      if (!autenticarUpgrade(req, socket, /^\/ws\/eventos$/)) return;
+      if (!autenticarUpgrade(req, socket, ROTAS_WS[0].padrao)) return;
       wssEventos.handleUpgrade(req, socket, head, (ws) => {
         transmitirParaSocket(rotasExecucao.eventos, ws, { limiteBuffer: limiteBufferEventos });
       });
       return;
     }
-    const match = autenticarUpgrade(req, socket, /^\/ws\/terminais\/([a-zA-Z0-9_-]+)$/);
+    const match = autenticarUpgrade(req, socket, ROTAS_WS[1].padrao);
     if (!match) return;
 
     const id = match[1];

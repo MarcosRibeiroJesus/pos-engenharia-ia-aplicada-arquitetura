@@ -6,8 +6,9 @@
 // falhou; antes de criar o PR procura um PR aberto do mesmo branch. Falha remota NÃO desfaz `concluida`:
 // grava `integracao` com `resultado: "falhou"` e `retentavel`, e emite o aviso.
 // Antes do push, o detector de segredos do harness varre tudo o que o push publicaria (todos os commits
-// alcançáveis pelo commit avaliado que o remoto ainda não tem), porque o commit da troca de agente
-// (T065) usa `--no-verify` e pula os hooks do projeto, inclusive a detecção de segredos.
+// alcançáveis pelo commit avaliado que o remoto ainda não tem, com diff de merge e binário como texto),
+// porque o commit da troca de agente (T065) usa `--no-verify` e pula os hooks do projeto, inclusive a
+// detecção de segredos. Este é o único caminho de publicação do harness (T081, test/executor.test.js).
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { gitPadrao } from './executor.js';
@@ -134,7 +135,9 @@ export function criarIntegracao(opcoes = {}) {
   async function passoPush(base, estado, commit) {
     let publicado;
     try {
-      const { stdout } = await git(['log', '-p', '--no-color', '--no-ext-diff', '--format=commit %H%n%w(0,4,4)%B', commit, '--not', `--remotes=${remoto}`], { cwd: repo });
+      // `-m`: diff de merge contra cada pai (o padrão do log omite o que a resolução introduz);
+      // `--text`: binário vira texto para o detector; `--no-textconv`/`--no-ext-diff`: sem filtro do repositório (T081).
+      const { stdout } = await git(['log', '-p', '-m', '--text', '--no-color', '--no-ext-diff', '--no-textconv', '--format=commit %H%n%w(0,4,4)%B', commit, '--not', `--remotes=${remoto}`], { cwd: repo });
       publicado = textoPublicado(stdout);
     } catch (e) {
       return falha(base, estado, 'push', `não foi possível ler o que seria publicado: ${redigirErro(e)}`, true);

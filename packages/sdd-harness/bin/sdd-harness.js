@@ -75,7 +75,7 @@ if (Object.hasOwn(COMANDOS_PYTHON, primeiro)) {
   const scriptAlvo = existsSync(scriptLocal) ? scriptLocal : scriptEmbutido;
 
   for (const binPy of ['python3', 'python']) {
-    const r = spawnSync(binPy, [scriptAlvo, ...resto], { cwd: cwdAtivo, stdio: 'inherit' });
+    const r = spawnSync(binPy, [scriptAlvo, ...resto], { cwd: cwdAtivo, stdio: 'inherit', shell: false });
     if (!r.error) process.exit(r.status ?? 0);
   }
   process.stderr.write('Erro: python3/python não encontrado no PATH para executar o comando SDD.\n');

@@ -12,7 +12,8 @@ function segmentoValido(s) {
 }
 
 function execGitPadrao(cmd, args, opts = {}) {
-  return execFileAsync(cmd, args, { timeout: 120_000, windowsHide: true, ...opts });
+  // `shell: false` depois do spread: nenhuma opção de quem chama liga o shell (T081, RNF-107).
+  return execFileAsync(cmd, args, { timeout: 120_000, windowsHide: true, ...opts, shell: false });
 }
 
 const TEMPLATE_AGENTS_MD = `# AGENTS.md: manual de operação para qualquer agente de código

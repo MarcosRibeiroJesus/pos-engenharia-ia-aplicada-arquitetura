@@ -228,7 +228,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/eventos.test.js` e `AT/servidor.test.js`: `/ws/eventos` recusa sem token, com `Origin` estranho e com `Host` estranho; cliente autenticado recebe os eventos de tarefa, agente e troca emitidos pelos componentes.
   - **Aceite:** teste verde.
   - **Depende de:** T067.
-- [ ] T081 [engenheiro-seguranca] Varredura final de rotas: toda rota nova do delta exige token em mutação; toda chamada a `execFile` e `spawn` com `shell: false` · RNF-103, RNF-107
+- [x] T081 [engenheiro-seguranca] Varredura final de rotas: toda rota nova do delta exige token em mutação; toda chamada a `execFile` e `spawn` com `shell: false` · RNF-103, RNF-107
   - **Teste vermelho:** `AT/servidor.test.js` (varredura): a lista de rotas é percorrida por reflexão do roteador e cada mutação sem token devolve 401 ou 403; uma varredura de código reprova `shell: true`.
   - **Aceite:** teste verde.
   - **Depende de:** T068, T074, T080.

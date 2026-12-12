@@ -1271,3 +1271,189 @@ test('T080: o observador do projeto ativo e ligado no bootstrap e encerrado em p
   rotas.parar();
   assert.equal(observadores[0].fechado, true, 'observador encerrado');
 });
+
+// ---- T081: varredura final de rotas e de processos (RNF-103, RNF-107) ----
+import { readdirSync as listar081, statSync as stat081 } from 'node:fs';
+import { pathToFileURL as url081 } from 'node:url';
+import { TABELA_ROTAS, ROTAS_WS, rotaDeclarada } from '../src/servidor.js';
+
+const DIR_SRC081 = resolve(import.meta.dirname, '..', 'src');
+const METODOS_MUTACAO = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
+
+test('T081: a tabela de rotas reúne todo módulo rotas-*.js e todo literal de rota do código', async () => {
+  // Um módulo rotas-*.js novo entra sozinho na varredura: a lista vem do diretório, não de nomes fixos.
+  const modulos = listar081(DIR_SRC081).filter((f) => /^rotas-.+\.js$/.test(f));
+  assert.ok(modulos.length >= 4, `módulos de rota encontrados: ${modulos.join(', ')}`);
+  for (const f of modulos) {
+    const mod = await import(url081(join(DIR_SRC081, f)).href);
+    assert.ok(Array.isArray(mod.ROTAS) && mod.ROTAS.length > 0, `${f} exporta ROTAS não vazia`);
+    for (const r of mod.ROTAS) assert.ok(TABELA_ROTAS.includes(r), `${f}: ${r.metodo} ${r.exemplo} fora da tabela do servidor`);
+  }
+  for (const r of TABELA_ROTAS) {
+    assert.ok(['GET', ...METODOS_MUTACAO].includes(r.metodo), `método conhecido: ${r.metodo}`);
+    assert.ok(r.padrao instanceof RegExp && r.padrao.source.startsWith('^') && r.padrao.source.endsWith('$'), `${r.exemplo}: padrão ancorado`);
+    assert.ok(r.padrao.test(r.exemplo), `${r.metodo} ${r.exemplo} casa com o próprio padrão`);
+  }
+  // Todo literal de rota comparado no código (`rota === '/api/...'`) está declarado na tabela.
+  for (const f of [...modulos, 'servidor.js']) {
+    const fonte = readFileSync(join(DIR_SRC081, f), 'utf8');
+    for (const [, lit] of fonte.matchAll(/rota\s*===\s*'(\/[^']*)'/g)) {
+      assert.ok(TABELA_ROTAS.some((r) => r.padrao.test(lit)), `${f}: '${lit}' não está na tabela de rotas`);
+    }
+  }
+  // O despacho só alcança o que está declarado.
+  assert.equal(rotaDeclarada('POST', '/api/terminais'), true);
+  assert.equal(rotaDeclarada('GET', '/api/harness/inicializar'), false);
+  assert.equal(rotaDeclarada('POST', '/api/rota-inventada'), false);
+});
+
+test('T081: toda mutação da tabela sem token, ou com token errado, devolve 401 ou 403', async (t) => {
+  const { factory } = criarPtyFake();
+  const mgr = new GerenciadorTerminais({ ptyFactory: factory, raizPadrao: resolve('.'), resolverPerfil: resolverFake });
+  const srv = criarServidor({ gerenciador: mgr, raiz: resolve('.'), porta: 0, token: 'tok-081' });
+  const { porta } = await srv.iniciar();
+  t.after(() => srv.parar());
+  const mutacoes = TABELA_ROTAS.filter((r) => METODOS_MUTACAO.has(r.metodo));
+  assert.ok(mutacoes.length >= 30, `mutações na tabela: ${mutacoes.length}`);
+  for (const r of mutacoes) {
+    for (const headers of [{}, { 'X-Harness-Token': 'tok-errado' }]) {
+      const resp = await requisicao(porta, {
+        method: r.metodo, path: r.exemplo, headers: { 'Content-Type': 'application/json', Connection: 'close', ...headers }, body: '{}',
+      }).catch((e) => { throw new Error(`${r.metodo} ${r.exemplo}: ${e.code}`); });
+      assert.ok([401, 403].includes(resp.status), `${r.metodo} ${r.exemplo} ${headers['X-Harness-Token'] ? 'token errado' : 'sem token'}: ${resp.status}`);
+    }
+  }
+  // Fora da tabela também: método que não é de leitura nunca passa sem token, nem em rota desconhecida.
+  for (const metodo of ['PUT', 'POST', 'DELETE', 'PATCH', 'OPTIONS']) {
+    // corpo explícito e `Connection: close`: o servidor responde 401 sem ler o corpo e fecha o socket;
+    // reaproveitar o socket do keep-alive daria ECONNRESET no cliente, não falha de autenticação.
+    const resp = await requisicao(porta, { method: metodo, path: '/api/rota-inventada', headers: { Connection: 'close' }, body: '{}' });
+    assert.ok([401, 403].includes(resp.status), `${metodo} em rota desconhecida: ${resp.status}`);
+  }
+  assert.equal(mgr.listar().length, 0, 'nenhuma mutação sem token criou aba');
+});
+
+test('T081: os upgrades WebSocket declarados (e os não declarados) recusam sem token', async (t) => {
+  const { porta } = await subirEventos(t);
+  assert.deepEqual(ROTAS_WS.map((r) => r.exemplo).sort(), ['/ws/eventos', '/ws/terminais/aba-1']);
+  const fonte = readFileSync(join(DIR_SRC081, 'servidor.js'), 'utf8');
+  for (const [, lit] of fonte.matchAll(/\/\^\\\/ws\\\/([a-z]+)/g)) {
+    assert.ok(ROTAS_WS.some((r) => r.exemplo.startsWith(`/ws/${lit}`)), `upgrade /ws/${lit} fora de ROTAS_WS`);
+  }
+  for (const caminho of [...ROTAS_WS.map((r) => r.exemplo), '/ws/inventado']) {
+    assert.equal((await tentarWs(`ws://127.0.0.1:${porta}${caminho}`)).status, 401, `${caminho} sem token`);
+    assert.equal((await tentarWs(`ws://127.0.0.1:${porta}${caminho}?token=outro`)).status, 401, `${caminho} token errado`);
+  }
+});
+
+// Varredura de código: processos filhos só por execFile/spawn com `shell: false` explícito.
+const RAIZES_PROCESSO = [
+  DIR_SRC081,
+  resolve(import.meta.dirname, '..', '..', '..', 'packages', 'sdd-harness', 'src'),
+  resolve(import.meta.dirname, '..', '..', '..', 'packages', 'sdd-harness', 'bin'),
+  resolve(import.meta.dirname, '..', '..', '..', 'packages', 'sdd-harness', 'scripts'),
+];
+const IGNORAR_DIR = new Set(['node_modules', 'dist', 'test', 'fixtures']);
+
+function arquivosJs081(dir) {
+  const saida = [];
+  for (const nome of listar081(dir)) {
+    const caminho = join(dir, nome);
+    if (stat081(caminho).isDirectory()) { if (!IGNORAR_DIR.has(nome)) saida.push(...arquivosJs081(caminho)); }
+    else if (/\.(c|m)?js$/.test(nome)) saida.push(caminho);
+  }
+  return saida;
+}
+
+/** Texto entre os parênteses de uma chamada que abre em `i` (pula strings e templates). */
+function argumentos081(fonte, i) {
+  let prof = 0;
+  let aspa = null;
+  for (let j = i; j < fonte.length; j++) {
+    const ch = fonte[j];
+    if (aspa) { if (ch === '\\') j++; else if (ch === aspa) aspa = null; continue; }
+    if (ch === '"' || ch === "'" || ch === '`') { aspa = ch; continue; }
+    if (ch === '(') prof++;
+    else if (ch === ')' && --prof === 0) return fonte.slice(i + 1, j);
+  }
+  return fonte.slice(i + 1);
+}
+
+/** Há `...` no mesmo objeto de `shell: false`, depois dele? (spread aninhado, como em `env: {...}`, não conta) */
+function spreadDepois081(args, pos) {
+  let prof = 0;
+  for (let j = pos; j < args.length; j++) {
+    const ch = args[j];
+    if ('{[('.includes(ch)) prof++;
+    else if ('}])'.includes(ch) && --prof < 0) return false;
+    else if (prof === 0 && args.startsWith('...', j)) return true;
+  }
+  return false;
+}
+
+const NOMES_PROCESSO = ['execFile', 'execFileSync', 'spawn', 'spawnSync'];
+
+/** Devolve as violações de um fonte JS. Exportado só para o autoteste abaixo. */
+function violacoesProcesso(fonte) {
+  const v = [];
+  const limpo = fonte.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
+  if (/require\(\s*['"](node:)?child_process['"]\s*\)/.test(limpo)) v.push('require de child_process (use import nomeado)');
+  if (/import\s+(\*\s+as\s+\w+|\w+)\s*(,\s*\{[^}]*\})?\s*from\s*['"](node:)?child_process['"]/.test(limpo)) v.push('import default ou namespace de child_process');
+  if (/\bshell\s*:(?!\s*false\b)/.test(limpo)) v.push('shell diferente de false');
+  const nomes = new Set(NOMES_PROCESSO);
+  for (const [, lista] of limpo.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"](node:)?child_process['"]/g)) {
+    for (const item of lista.split(',').map((x) => x.trim()).filter(Boolean)) {
+      const [orig, , local = orig] = item.split(/\s+/);
+      if (!NOMES_PROCESSO.includes(orig)) v.push(`${orig} de child_process (exec/execSync/fork recebem string ou sem shell:false)`);
+      nomes.add(local);
+    }
+  }
+  for (const [, alias, alvo] of limpo.matchAll(/(\w+)\s*=\s*promisify\(\s*(\w+)\s*\)/g)) if (nomes.has(alvo)) nomes.add(alias);
+  let chamadas = 0;
+  for (const nome of nomes) {
+    const re = new RegExp(`(^|[^.\\w])${nome}\\s*\\(`, 'g');
+    for (const m of limpo.matchAll(re)) {
+      const antes = limpo.slice(Math.max(0, m.index - 12), m.index + m[1].length);
+      if (/(function|promisify\()\s*$/.test(antes)) continue;
+      const abre = m.index + m[0].length - 1;
+      const args = argumentos081(limpo, abre);
+      chamadas++;
+      const pos = args.lastIndexOf('shell: false');
+      if (pos < 0) v.push(`${nome}(…) sem shell: false explícito`);
+      else if (spreadDepois081(args, pos)) v.push(`${nome}(…) com spread depois de shell: false (pode sobrescrever)`);
+    }
+  }
+  return { violacoes: v, chamadas };
+}
+
+test('T081: a varredura de processos reprova shell:true, exec de string, spread e chamada sem shell:false', () => {
+  const ruins = [
+    "import { exec } from 'node:child_process'; exec('ls');",
+    "import { execSync } from 'node:child_process'; execSync('ls');",
+    "import cp from 'node:child_process';",
+    "const cp = require('child_process');",
+    "import { spawn } from 'node:child_process'; spawn('ls', [], { shell: true });",
+    "import { execFile } from 'node:child_process'; execFile('ls', []);",
+    "import { execFile as ef } from 'node:child_process'; ef('ls', [], { windowsHide: true });",
+    "import { execFile } from 'node:child_process'; const p = promisify(execFile); p('ls', [], {});",
+    "import { execFile } from 'node:child_process'; execFile('ls', [], { shell: false, ...opts });",
+    "import { spawnSync } from 'node:child_process'; spawnSync('ls', [], { shell: opcoes.shell });",
+  ];
+  for (const fonte of ruins) assert.ok(violacoesProcesso(fonte).violacoes.length > 0, `devia reprovar: ${fonte}`);
+  const bom = "import { execFile } from 'node:child_process'; const p = promisify(execFile); p('git', ['status'], { ...o, shell: false });";
+  assert.deepEqual(violacoesProcesso(bom), { violacoes: [], chamadas: 1 });
+});
+
+test('T081: todo execFile/spawn de harness-ui/src e de packages/sdd-harness usa shell: false explícito', () => {
+  const erros = [];
+  let chamadas = 0;
+  for (const raiz of RAIZES_PROCESSO) {
+    for (const arquivo of arquivosJs081(raiz)) {
+      const r = violacoesProcesso(readFileSync(arquivo, 'utf8'));
+      chamadas += r.chamadas;
+      for (const v of r.violacoes) erros.push(`${arquivo}: ${v}`);
+    }
+  }
+  assert.ok(chamadas >= 15, `chamadas a processo encontradas: ${chamadas} (varredura vazia não vale)`);
+  assert.deepEqual(erros, []);
+});

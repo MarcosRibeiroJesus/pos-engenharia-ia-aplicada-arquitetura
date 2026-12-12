@@ -6,6 +6,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { ErroProjeto, criarProjetoNovo, listarProjetos, validarNomeProjeto } from './projetos.js';
+import { rota } from './tabela-rotas.js';
 
 const LIMITE_CORPO = 64 * 1024;
 const OWNER_RE = /^[A-Za-z0-9-]{1,39}$/;
@@ -46,6 +47,15 @@ async function lerCorpo(req, permitidos) {
   }
   return corpo;
 }
+
+/** Rotas deste módulo (T081): o servidor só despacha o que está aqui. */
+export const ROTAS = Object.freeze([
+  rota('GET', '/api/projetos'),
+  rota('GET', '/api/projetos/buscar'),
+  rota('POST', '/api/projetos/ativar-local'),
+  rota('POST', '/api/projetos/ativar-github'),
+  rota('POST', '/api/projetos/novo'),
+]);
 
 /**
  * @param {{ workspaces: object, estadoLocal: object, dirBase: string, obterToken?: () => string,

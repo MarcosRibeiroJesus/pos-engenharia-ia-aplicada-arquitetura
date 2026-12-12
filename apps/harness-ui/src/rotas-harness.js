@@ -14,6 +14,7 @@ import { criarMemoria } from './memoria.js';
 import { criarTarefas } from './tarefas.js';
 import { inicializarHarness } from './inicializar-harness.js';
 import { criarIntegracao } from './integracao.js';
+import { rota } from './tabela-rotas.js';
 
 const DONO = 'servidor-ui';
 const LIMITE_CORPO = 256 * 1024;
@@ -107,6 +108,24 @@ async function desviosDosArquivos(dirHarness) {
   await andar('');
   return desvios;
 }
+
+/** Rotas deste módulo (T081): o servidor só despacha o que está aqui. */
+export const ROTAS = Object.freeze([
+  rota('GET', '/api/harness'),
+  rota('GET', '/api/harness/plano'),
+  rota('GET', '/api/harness/tarefas'),
+  rota('POST', '/api/harness/inicializar'),
+  rota('POST', '/api/harness/config'),
+  rota('POST', '/api/harness/memoria'),
+  rota('POST', '/api/harness/memoria/arquivar'),
+  rota('POST', '/api/harness/plano/spec', /^\/api\/harness\/plano\/(spec|plano|grill)$/),
+  rota('POST', '/api/harness/plano/revisao'),
+  rota('POST', '/api/harness/plano/pular'),
+  rota('POST', '/api/harness/plano/aprovar'),
+  rota('POST', '/api/harness/tarefas'),
+  rota('POST', '/api/tarefas/T-001/integrar', /^\/api\/tarefas\/T-[0-9]{3,5}\/integrar$/),
+  rota('POST', '/api/harness/tarefas/T-001/transicao', /^\/api\/harness\/tarefas\/T-[0-9]{3,5}\/transicao$/),
+]);
 
 /**
  * @param {{ obterRaiz: () => string, git?: Function, agora?: () => number,
