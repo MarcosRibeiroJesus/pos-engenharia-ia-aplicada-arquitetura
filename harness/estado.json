@@ -209,7 +209,8 @@
       "titulo": "Harness multiagente com projeto ativo, memória .harness/ e orquestração no navegador",
       "branch": "harness/sdd-harness-multiagente",
       "pastas": [
-        "packages/sdd-harness/"
+        "packages/sdd-harness/",
+        "apps/harness-ui/"
       ],
       "specs": "specs/00-sdd-harness-multiagente/",
       "fase": "tarefas",
