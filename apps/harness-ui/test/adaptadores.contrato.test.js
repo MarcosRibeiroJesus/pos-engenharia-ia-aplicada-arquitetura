@@ -11,6 +11,7 @@ import { INTERFACE, validarAdaptador, CATEGORIAS } from '../src/adaptadores/base
 import { criarAdaptadorClaude } from '../src/adaptadores/claude-code.js';
 import { criarAdaptadorCodex } from '../src/adaptadores/codex.js';
 import { criarAdaptadorAntigravity } from '../src/adaptadores/antigravity.js';
+import { criarAdaptadorCopilot } from '../src/adaptadores/copilot.js';
 import { ambienteDoFilho } from '../src/adaptadores/ambiente-filho.js';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
@@ -98,6 +99,35 @@ const ADAPTADORES = [
       assert.ok(!args.includes('--sandbox'));
     },
     sessaoDe: (args) => args[args.indexOf('--conversation') + 1],
+  },
+  {
+    // Copilot: ok é gravação REAL (1.0.116); cota, auth e desconhecido são sintéticos. Retomada (--resume=<id>) só pelo --help.
+    id: 'copilot',
+    pastaFixtures: 'copilot',
+    fixtures: { ok: 'ok', cota_esgotada: 'cota_esgotada', auth: 'auth', desconhecido: 'desconhecido' },
+    criar: (deps) => criarAdaptadorCopilot(deps),
+    chaveApi: 'GITHUB_COPILOT_API_KEY',
+    esperado: { ok: 'ok', cota_esgotada: 'cota_esgotada', auth: 'auth', desconhecido: 'desconhecido' },
+    verificarRestrito(args, { comandosTeste = [] } = {}) {
+      assert.equal(args[0], '-p');
+      for (const flag of ['--no-ask-user', '--disable-builtin-mcps', '--allow-tool', '--deny-tool']) assert.ok(args.includes(flag), flag);
+      assert.ok(!args.includes('--allow-all-tools'));
+      const permitidas = valoresDe(args, '--allow-tool');
+      const negadas = valoresDe(args, '--deny-tool');
+      for (const p of permitidas) {
+        assert.doesNotMatch(p, REGEX_PROIBIDO_PERMITIDO, p);
+        assert.notEqual(p, 'shell(git)');
+        assert.notEqual(p, 'shell');
+      }
+      assert.ok(permitidas.includes('shell(git commit)'));
+      for (const c of comandosTeste) assert.ok(permitidas.includes(`shell(${c})`), c);
+      for (const n of ['shell(git push)', 'shell(git remote)', 'shell(gh)', 'shell(env)', 'shell(ssh)']) assert.ok(negadas.includes(n), n);
+    },
+    verificarAmplo(args) {
+      assert.ok(args.includes('--allow-all-tools'));
+      for (const n of ['shell(git push)', 'shell(git remote)', 'shell(gh)']) assert.ok(valoresDe(args, '--deny-tool').includes(n), n);
+    },
+    sessaoDe: (args) => args.find((x) => x.startsWith('--resume='))?.slice('--resume='.length),
   },
 ];
 
