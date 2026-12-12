@@ -25,3 +25,29 @@ export function criarBarramento({ agora = Date.now } = {}) {
 
   return { emitir, assinar };
 }
+
+export const TIPOS_TRANSMITIDOS = Object.freeze(['tarefa', 'agente', 'troca']);
+export const LIMITE_BUFFER_PADRAO = 1024 * 1024; // 1 MiB por cliente
+
+/**
+ * Liga um WebSocket ao barramento (T080, RF-128). Só repassa os tipos de TIPOS_TRANSMITIDOS, em JSON.
+ * Cliente lento (`bufferedAmount` acima do limite) é fechado: não segura memória do servidor.
+ * Ao fechar o socket a assinatura é cancelada. Devolve a função de cancelar.
+ */
+export function transmitirParaSocket(barramento, ws, { limiteBuffer = LIMITE_BUFFER_PADRAO } = {}) {
+  const cancelamentos = [];
+  const cancelar = () => { while (cancelamentos.length) cancelamentos.pop()(); };
+  const enviar = (evento) => {
+    if (ws.readyState !== 1) return;
+    if ((ws.bufferedAmount ?? 0) > limiteBuffer) {
+      cancelar();
+      try { ws.close(1013, 'cliente lento'); } catch { /* já fechado */ }
+      return;
+    }
+    ws.send(JSON.stringify({ id: evento.id, tipo: evento.tipo, dados: evento.dados, em: evento.em }));
+  };
+  for (const tipo of TIPOS_TRANSMITIDOS) cancelamentos.push(barramento.assinar(enviar, { tipo }));
+  ws.on('close', cancelar);
+  ws.on('error', cancelar);
+  return cancelar;
+}

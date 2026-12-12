@@ -1211,3 +1211,63 @@ test('T068: habilitar o perfil amplo não muda o ambiente do filho (continua amb
   assert.deepEqual(spawns[1].opcoes.env, esperado);
   assert.ok(config());
 });
+
+// ---- T080: /ws/eventos
+async function subirEventos(t, extra = {}) {
+  const { factory } = criarPtyFake();
+  const mgr = new GerenciadorTerminais({ ptyFactory: factory, raizPadrao: resolve('.'), resolverPerfil: resolverFake });
+  const srv = criarServidor({ gerenciador: mgr, raiz: resolve('.'), porta: 0, token: 'tok-ev', ...extra });
+  const { porta } = await srv.iniciar();
+  t.after(() => srv.parar());
+  return { srv, porta };
+}
+const tentarWs = (url, opcoes) => new Promise((ok) => {
+  const ws = new WebSocket(url, opcoes);
+  ws.on('open', () => ok({ aberto: true, ws }));
+  ws.on('unexpected-response', (_q, r) => ok({ status: r.statusCode }));
+  ws.on('error', () => ok({ erro: true }));
+});
+
+test('T080: /ws/eventos recusa sem token, com token errado, com Origin e com Host estranhos', async (t) => {
+  const { porta } = await subirEventos(t);
+  assert.equal((await tentarWs(`ws://127.0.0.1:${porta}/ws/eventos`)).status, 401);
+  assert.equal((await tentarWs(`ws://127.0.0.1:${porta}/ws/eventos?token=outro`)).status, 401);
+  assert.equal((await tentarWs(`ws://127.0.0.1:${porta}/ws/eventos?token=tok-ev`, { headers: { Origin: 'http://evil.example' } })).status, 403);
+  assert.equal((await tentarWs(`ws://127.0.0.1:${porta}/ws/eventos?token=tok-ev`, { headers: { Host: 'evil.example' } })).status, 403);
+});
+
+test('T080: cliente autenticado recebe eventos de tarefa, agente e troca; fechar remove a assinatura', async (t) => {
+  const { srv, porta } = await subirEventos(t);
+  const r = await tentarWs(`ws://127.0.0.1:${porta}/ws/eventos?token=tok-ev`);
+  assert.ok(r.aberto);
+  const recebidos = [];
+  r.ws.on('message', (raw) => recebidos.push(JSON.parse(raw.toString('utf8'))));
+  await new Promise((ok) => setTimeout(ok, 50));
+  srv.eventos.emitir('tarefa', { tarefa: 'T-001', status: 'pendente' });
+  srv.eventos.emitir('agente', { tarefa: 'T-001', situacao: 'iniciado' });
+  srv.eventos.emitir('troca', { tarefa: 'T-001' });
+  for (let i = 0; i < 40 && recebidos.length < 3; i++) await new Promise((ok) => setTimeout(ok, 25));
+  assert.deepEqual(recebidos.map((e) => e.tipo), ['tarefa', 'agente', 'troca']);
+  assert.equal(recebidos[0].dados.status, 'pendente');
+  r.ws.close();
+  await new Promise((ok) => setTimeout(ok, 100));
+  const antes = recebidos.length;
+  srv.eventos.emitir('tarefa', { tarefa: 'T-002' }); // sem assinante vivo: nada a entregar, nada quebra
+  assert.equal(recebidos.length, antes);
+});
+
+test('T080: o observador do projeto ativo e ligado no bootstrap e encerrado em parar()', async (t) => {
+  const observadores = [];
+  const watch = () => { const w = { fechado: false, close() { this.fechado = true; } }; observadores.push(w); return w; };
+  const { criarRotasExecucao } = await import('../src/rotas-execucao.js');
+  const { mkdtempSync, mkdirSync } = await import('node:fs');
+  const raiz = mkdtempSync(join(tmpdir(), 'ev80-'));
+  mkdirSync(join(raiz, '.harness', 'tasks'), { recursive: true });
+  const home = mkdtempSync(join(tmpdir(), 'ev80h-'));
+  const estadoLocal = { ativoId: () => 'proj-ev', carregar: async () => null, salvar: async () => {} };
+  const rotas = criarRotasExecucao({ obterRaiz: () => raiz, estadoLocal, harnessHome: home, execucao: { observadorOpcoes: { watch } } });
+  rotas.prepararAtivo();
+  assert.equal(observadores.length, 1, 'observador ligado');
+  rotas.parar();
+  assert.equal(observadores[0].fechado, true, 'observador encerrado');
+});

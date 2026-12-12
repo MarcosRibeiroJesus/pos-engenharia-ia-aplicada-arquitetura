@@ -43,9 +43,10 @@ const ehIdTarefa = (id) => typeof id === 'string' && /^T-[0-9]{3,5}$/.test(id);
 /**
  * @param {{ store: object, plano: {aprovacaoValida:Function}, agora?: ()=>number,
  *   auditar?: (linha:object)=>Promise<void>, dirHarness?: string, fs?: object,
- *   ehPrincipal?: (par:{agente:string,modelo:string})=>boolean|Promise<boolean> }} opcoes
+ *   ehPrincipal?: (par:{agente:string,modelo:string})=>boolean|Promise<boolean>,
+ *   aoMudar?: (tarefa:object)=>void }} opcoes (`aoMudar`: chamado depois de cada gravação, T080)
  */
-export function criarTarefas({ store, plano, agora = Date.now, auditar, dirHarness, fs = fsReal, ehPrincipal } = {}) {
+export function criarTarefas({ store, plano, agora = Date.now, auditar, dirHarness, fs = fsReal, ehPrincipal, aoMudar } = {}) {
   if (!store || !plano) throw new TypeError('criarTarefas exige `store` e `plano`');
   if (typeof ehPrincipal !== 'function') throw new TypeError('criarTarefas exige `ehPrincipal` (papel principal da configuração vigente)');
   if (typeof auditar !== 'function') throw new TypeError('criarTarefas exige `auditar`');
@@ -104,6 +105,7 @@ export function criarTarefas({ store, plano, agora = Date.now, auditar, dirHarne
   async function gravar(id, mudar) {
     let resultado;
     let evento = null;
+    let gravou = false;
     await store.atualizar(async ({ ler }) => {
       const txt = await ler(arquivoDe(id));
       const atual = txt === null ? null : JSON.parse(txt);
@@ -111,10 +113,12 @@ export function criarTarefas({ store, plano, agora = Date.now, auditar, dirHarne
       resultado = saida.tarefa;
       evento = saida.evento ?? null;
       if (!saida.gravar) return [];
+      gravou = true;
       const outras = (await todasSobLock(ler)).filter((t) => t.id !== id);
       return [[arquivoDe(id), saida.tarefa], ['tasks/INDEX.md', indiceDe([...outras, saida.tarefa])]];
     });
     if (evento) await auditar(evento);
+    if (gravou && typeof aoMudar === 'function') { try { aoMudar(copia(resultado)); } catch { /* assinante com defeito */ } }
     return copia(resultado);
   }
 

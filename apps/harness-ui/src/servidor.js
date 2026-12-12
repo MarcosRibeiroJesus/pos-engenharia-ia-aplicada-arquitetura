@@ -14,6 +14,7 @@ import { criarRotasHarness } from './rotas-harness.js';
 import { criarRotasProjetos } from './rotas-projetos.js';
 import { criarRotasSessao } from './rotas-sessao.js';
 import { criarRotasExecucao } from './rotas-execucao.js';
+import { transmitirParaSocket } from './eventos.js';
 import { criarEstadoLocal } from './estado-projeto.js';
 
 const requireLocal = createRequire(import.meta.url);
@@ -100,6 +101,7 @@ export function criarServidor({
   sessao = {},
   integracao = {},
   execucao = {},
+  limiteBufferEventos,
 }) {
   const gh = conectorGithub || new ConectorGitHub();
   const ag = agentes || new GerenciadorAgentes();
@@ -514,21 +516,35 @@ export function criarServidor({
   gerenciador.on('status', onStatus);
   gerenciador.on('removido', onRemovido);
 
-  servidor.on('upgrade', (req, socket, head) => {
+  const wssEventos = new WebSocketServer({ noServer: true });
+
+  /** Autenticação comum dos upgrades: Host, Origin e token na query. Devolve a URL ou null (já respondeu). */
+  function autenticarUpgrade(req, socket, rotaEsperada) {
     if (!hostValido(req.headers.host) || !originValido(req.headers.origin)) {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       socket.destroy();
-      return;
+      return null;
     }
-
     const url = new URL(req.url || '/', `http://${req.headers.host}`);
-    const match = url.pathname.match(/^\/ws\/terminais\/([a-zA-Z0-9_-]+)$/);
-    const tok = url.searchParams.get('token');
-    if (!match || !compararToken(tok, token)) {
+    const match = url.pathname.match(rotaEsperada);
+    if (!match || !compararToken(url.searchParams.get('token'), token)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
+      return null;
+    }
+    return match;
+  }
+
+  servidor.on('upgrade', (req, socket, head) => {
+    if (/^\/ws\/eventos(\?|$)/.test(req.url || '')) {
+      if (!autenticarUpgrade(req, socket, /^\/ws\/eventos$/)) return;
+      wssEventos.handleUpgrade(req, socket, head, (ws) => {
+        transmitirParaSocket(rotasExecucao.eventos, ws, { limiteBuffer: limiteBufferEventos });
+      });
       return;
     }
+    const match = autenticarUpgrade(req, socket, /^\/ws\/terminais\/([a-zA-Z0-9_-]+)$/);
+    if (!match) return;
 
     const id = match[1];
     const terminal = gerenciador.obter(id);
@@ -564,6 +580,7 @@ export function criarServidor({
     token,
     eventos: rotasExecucao.eventos, // barramento interno: o WebSocket de eventos (T080) assina aqui
     iniciar() {
+      rotasExecucao.prepararAtivo();
       return new Promise((ok, erro) => {
         servidor.once('error', erro);
         servidor.listen(porta, host, () => {
@@ -582,9 +599,11 @@ export function criarServidor({
         for (const ws of conjunto) ws.close(1001, 'servidor encerrado');
       }
       clientesPorAba.clear();
+      rotasExecucao.parar();
+      for (const ws of wssEventos.clients) ws.close(1001, 'servidor encerrado');
       gerenciador.fecharTodos();
       return new Promise((ok) => {
-        wss.close(() => servidor.close(() => ok()));
+        wssEventos.close(() => wss.close(() => servidor.close(() => ok())));
       });
     },
   };

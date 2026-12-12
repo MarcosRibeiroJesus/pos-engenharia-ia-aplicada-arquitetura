@@ -224,7 +224,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Depende de:** T072, T036.
 
 ## Fase 8 · Eventos, telas e pacote (F8)
-- [ ] T080 [engenheiro-claude] `A/eventos.js` e upgrade `/ws/eventos` no `A/servidor.js`: mesma autenticação da base (token na query, `Host`, `Origin`); eventos de tarefa, agente e troca · RF-128, RNF-103
+- [x] T080 [engenheiro-claude] `A/eventos.js` e upgrade `/ws/eventos` no `A/servidor.js`: mesma autenticação da base (token na query, `Host`, `Origin`); eventos de tarefa, agente e troca · RF-128, RNF-103
   - **Teste vermelho:** `AT/eventos.test.js` e `AT/servidor.test.js`: `/ws/eventos` recusa sem token, com `Origin` estranho e com `Host` estranho; cliente autenticado recebe os eventos de tarefa, agente e troca emitidos pelos componentes.
   - **Aceite:** teste verde.
   - **Depende de:** T067.

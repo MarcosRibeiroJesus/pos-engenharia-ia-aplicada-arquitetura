@@ -23,6 +23,7 @@ import { criarGateConclusao, lerHeadGit } from './gate-conclusao.js';
 import { criarAvaliadorCriterios, criarConclusao } from './avaliacao-criterios.js';
 import { criarIntegracao } from './integracao.js';
 import { criarBarramento } from './eventos.js';
+import { criarObservadorTarefas } from './observador-tarefas.js';
 import { criarMotorCli } from './motor-chat/motor-cli.js';
 import { criarAdaptadorClaude } from './adaptadores/claude-code.js';
 import { criarAdaptadorCodex } from './adaptadores/codex.js';
@@ -115,7 +116,11 @@ export function criarRotasExecucao({ obterRaiz, estadoLocal, harnessHome, integr
       return Boolean(p) && p.agente === agente && p.modelo === modelo;
     };
     c.ehPrincipal = ehPrincipal;
-    c.tarefas = criarTarefas({ store, plano, auditar: auditoria.acrescentar, dirHarness, ehPrincipal, ...(execucao.agora ? { agora } : {}) });
+    c.tarefas = criarTarefas({ store, plano, auditar: auditoria.acrescentar, dirHarness, ehPrincipal,
+      aoMudar: (t) => eventos.emitir('tarefa', { tarefa: t.id, status: t.status, agente: t.responsavel?.agente ?? null }),
+      ...(execucao.agora ? { agora } : {}) });
+    c.observador = execucao.observador === false ? null : criarObservadorTarefas({ tarefas: c.tarefas, dirHarness, ...(execucao.observadorOpcoes ?? {}) });
+    c.observador?.iniciar();
     c.testes = criarTestesConfirmados({ store, ...(execucao.execFileTestes ? { execFile: execucao.execFileTestes } : {}) });
     c.executor = criarExecutor({
       projetoId: nomeSeguro(projetoId), repo: raiz, harnessHome, tarefas: c.tarefas, auditoria, adaptadores,
@@ -368,5 +373,8 @@ export function criarRotasExecucao({ obterRaiz, estadoLocal, harnessHome, integr
   }
 
   tratar.eventos = eventos;
+  /** Liga o observador do projeto ativo no bootstrap (sem projeto ativo, não faz nada). */
+  tratar.prepararAtivo = () => { try { contexto(); } catch { /* sem projeto ativo */ } };
+  tratar.parar = () => { for (const c of projetos.values()) c.observador?.parar(); };
   return tratar;
 }

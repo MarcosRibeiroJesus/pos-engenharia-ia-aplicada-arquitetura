@@ -39,3 +39,41 @@ test('assinar exige função; filtro opcional por tipo', () => {
   b.emitir('outro', {}); b.emitir('troca', {});
   assert.deepEqual(v, ['troca']);
 });
+
+// T080: transmissão para WebSocket
+import { EventEmitter } from 'node:events';
+import { transmitirParaSocket } from '../src/eventos.js';
+
+function socketFalso({ buffered = 0 } = {}) {
+  const ws = new EventEmitter();
+  Object.assign(ws, { readyState: 1, bufferedAmount: buffered, enviados: [], fechado: null,
+    send(m) { this.enviados.push(JSON.parse(m)); }, close(c, m) { this.fechado = { c, m }; this.readyState = 3; } });
+  return ws;
+}
+
+test('T080: o socket recebe só tarefa, agente e troca, em JSON, e fechar cancela as assinaturas', () => {
+  const b = criarBarramento({ agora: () => AGORA });
+  const ws = socketFalso();
+  transmitirParaSocket(b, ws);
+  b.emitir('tarefa', { tarefa: 'T-001' });
+  b.emitir('agente', { tarefa: 'T-001' });
+  b.emitir('troca', { tarefa: 'T-001' });
+  b.emitir('interno', { x: 1 });
+  assert.deepEqual(ws.enviados.map((e) => e.tipo), ['tarefa', 'agente', 'troca']);
+  ws.emit('close');
+  b.emitir('tarefa', { tarefa: 'T-002' });
+  assert.equal(ws.enviados.length, 3);
+  assert.equal(b.assinar(() => {}) instanceof Function, true);
+});
+
+test('T080: cliente lento (bufferedAmount acima do limite) e fechado e deixa de assinar', () => {
+  const b = criarBarramento({ agora: () => AGORA });
+  const ws = socketFalso({ buffered: 5000 });
+  transmitirParaSocket(b, ws, { limiteBuffer: 1000 });
+  b.emitir('tarefa', {});
+  assert.equal(ws.enviados.length, 0);
+  assert.equal(ws.fechado.c, 1013);
+  ws.readyState = 1;
+  b.emitir('tarefa', {});
+  assert.equal(ws.enviados.length, 0, 'assinatura cancelada');
+});

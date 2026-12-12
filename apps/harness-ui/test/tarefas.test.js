@@ -260,3 +260,15 @@ test('devolucao em_andamento -> pendente exige handoff gravado (sem_handoff)', a
     assert.equal((await ir(c, 'T-001', 'pendente')).status, 'pendente');
   } finally { c.fim(); }
 });
+
+test('T080: aoMudar e chamado depois de cada gravacao (criar e transicionar), nunca em leitura sem mudanca', async () => {
+  const c = await cenario();
+  try {
+    const vistos = [];
+    const t2 = criarTarefas({ store: c.store, plano: c.plano, auditar: async () => {}, dirHarness: c.dirHarness, ehPrincipal: () => true, aoMudar: (t) => vistos.push([t.id, t.status]) });
+    await t2.criar(BASE);
+    await t2.transicionar(BASE.id, 'em_andamento', { ator: 'harness', por: 'harness', motivo: 'x', responsavel: PAR });
+    await t2.ler(BASE.id);
+    assert.deepEqual(vistos, [[BASE.id, 'pendente'], [BASE.id, 'em_andamento']]);
+  } finally { c.fim(); }
+});
