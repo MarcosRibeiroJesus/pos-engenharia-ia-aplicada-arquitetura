@@ -1,8 +1,8 @@
 # Tarefas: harness multiagente com projeto ativo, memória `.harness/` e orquestração no navegador
 
 - **Projeto:** `00-sdd-harness-multiagente` · **Plano:** `plan.md`, aprovado pelo dono em 2026-12-11 ("Aprovo e sigo para as tarefas"); o hash sha256 está em `harness/estado.json`, campo `plano_aprovado`. **Este arquivo não altera o `plan.md`.**
-- **Data:** 2026-12-11 · **Matriz requisito → tarefa → teste:** seção final deste arquivo e `matriz.md`
-- **Decisões aplicadas:** D-081 a D-091 (chat por `claude -p --resume` sem chave; quatro adaptadores; `.harness/` só no pacote; fallback automático; commit da troca em `harness/<tarefa>` sem push; repo novo privado; principal só Claude Code; um agente por vez; perfil restrito por padrão e amplo por projeto auditado; PR com `gh pr create` após `concluida`, nunca merge; transcrição fora de `.harness/`)
+- **Data:** 2026-12-11 (corrigido em 2026-12-12, rodada 1 da análise) · **Matriz requisito → tarefa → teste:** seção final deste arquivo e `matriz.md`
+- **Decisões aplicadas:** D-081 a D-092 (chat por `claude -p --resume` sem chave; quatro adaptadores; `.harness/` só no pacote; fallback automático; commit da troca em `harness/<tarefa>` sem push; repo novo privado; principal só Claude Code; um agente por vez; perfil restrito por padrão e amplo por projeto auditado; PR com `gh pr create` após `concluida`, nunca merge; transcrição fora de `.harness/`; push e PR depois de `concluida` automáticos, sem confirmação, D-092)
 - **Projeto Node.js local:** sem AWS, Terraform nem Floci. Não há tarefas de custo de nuvem; o custo de API é zero por desenho (RNF-107).
 
 `A/` abrevia `apps/harness-ui/src/`, `AT/` abrevia `apps/harness-ui/test/` e `P/` abrevia `packages/sdd-harness/`.
@@ -10,13 +10,13 @@
 Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (vermelho), depois o código, depois o verde.
 - `[P]` marca tarefas paralelizáveis depois das dependências delas.
 - `[x]` só depois do teste verde e do commit (`feat(00-sdd-harness-multiagente): Txxx ...`).
-- Entre colchetes, depois do id, fica o especialista dono (`harness/especialistas.json`). `[DONO]` é tarefa do Marcos: nenhum agente a executa.
+- Entre colchetes, depois do id, fica o especialista dono (`harness/especialistas.json`). `[DONO]` é tarefa do Marcos: nenhum agente a executa. `[orquestracao]` é passo que a orquestração faz (push e PR), sem código.
 - Comando de teste de toda tarefa: `npm test --prefix apps/harness-ui` (e `npm test --prefix packages/sdd-harness` quando citado). Toda a suíte roda offline e sem os CLIs instalados (RNF-105); nenhum teste chama rede, `gh` real nem CLI de agente real.
-- **Pasta de código:** o código nasce em `apps/harness-ui/` e `packages/sdd-harness/`. O campo `pastas` do projeto no `harness/estado.json` hoje lista só `packages/sdd-harness/`; T001 corrige isso antes da fase `implementar`, para o gate de código cobrir `apps/harness-ui/`.
+- **Pasta de código:** o código nasce em `apps/harness-ui/` e `packages/sdd-harness/`. O campo `pastas` do projeto no `harness/estado.json` lista `packages/sdd-harness/` e `apps/harness-ui/` (a orquestração acrescentou a segunda, A-07); a T001 só confere isso com teste.
 
 ## Fase 0 · Preparação da spec e do estado
-- [ ] T001 [especificador] Aplicar à `spec.md` os quatro "Ajustes propostos à spec" do plano, sem mudar produto: (1) `config.json` ganha `testes_permitidos` opcional (comandos confirmados; ADR-0005); (2) `trocas.jsonl` admite linhas de progresso com o mesmo `id` (última vence) e o evento `edicao_fora_da_api` (ADR-0003, ADR-0006); (3) RF-128 define o canal ao vivo `/ws/eventos` no mesmo servidor, com a mesma autenticação do WebSocket da base; (4) o handoff da tarefa vive no branch `harness/<tarefa>` e a tela mostra o da tarefa ativa. Inclui o campo `pastas` do `harness/estado.json` ganhar `apps/harness-ui/` (a orquestração aplica, é harness) · Art. I, Art. II · RF-128, RF-118, RF-124
-  - **Teste vermelho:** `harness/testes/test_spec_harness_multiagente.py` afirma que `spec.md` contém `testes_permitidos`, `edicao_fora_da_api` e `/ws/eventos`, que o contrato de `handoff` cita `harness/<tarefa>`, que `spec.md` não contém `[PENDENTE` fora de MA-P6 e que o sha256 do `plan.md` continua igual a `plano_aprovado.sha256`.
+- [ ] T001 [especificador] Aplicar à `spec.md` os quatro "Ajustes propostos à spec" do plano, sem mudar produto: (1) `config.json` ganha `testes_permitidos` opcional (comandos confirmados; ADR-0005); (2) `trocas.jsonl` admite linhas de progresso com o mesmo `id` (última vence) e o evento `edicao_fora_da_api` (ADR-0003, ADR-0006); (3) RF-128 define o canal ao vivo `/ws/eventos` no mesmo servidor, com a mesma autenticação do WebSocket da base; (4) o handoff da tarefa vive no branch `harness/<tarefa>` e a tela mostra o da tarefa ativa. Além deles, a T001 confere e conclui a incorporação das D-085 a D-092 (rodada 1 da análise, A-01 a A-06): tabela "Decisões do dono" e "Decisões do dono que esta spec usa" com D-081 a D-092; RF-129 (perfil de permissão, D-089, com a negação de `git push`, `git remote` e `gh` e a remoção de credenciais de push do ambiente do filho); RF-130 (pós-conclusão automática, D-090 e D-092); RNF-107 estendido aos adaptadores (sem `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY` e equivalentes no filho); RF-124 com a aprovação do plano válida (H3.f); contrato do `trocas.jsonl` com os eventos `perfil_amplo` e `integracao`; "Fora de escopo" sem o "push continua do usuário". Inclui o campo `pastas` do `harness/estado.json` ganhar `apps/harness-ui/` (a orquestração já aplicou, é harness) · Art. I, Art. II · RF-128, RF-118, RF-124, RF-129, RF-130
+  - **Teste vermelho:** `harness/testes/test_spec_harness_multiagente.py` afirma que `spec.md` contém `testes_permitidos`, `edicao_fora_da_api` e `/ws/eventos`, que o contrato de `handoff` cita `harness/<tarefa>`, que `spec.md` contém `RF-129`, `RF-130`, `D-092`, `perfil_amplo` e `integracao`, que não contém a frase "push e pull continuam do usuário", que não contém `[PENDENTE` fora de MA-P6, que o sha256 do `plan.md` continua igual a `plano_aprovado.sha256` e que `pastas` no `harness/estado.json` contém `packages/sdd-harness/` e `apps/harness-ui/`.
   - **Aceite:** teste verde; nenhuma decisão do dono mudou (MA-P6 segue pendente); `plan.md` byte a byte intacto.
   - **Depende de:** nenhuma.
 
@@ -25,8 +25,8 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `packages/sdd-harness/test/gravar-cli.test.js`: entrada com e-mail, id de conta, caminho do usuário e token sintético sai com marcadores; o gravador roda cada CLI só via `execFile` sem shell e com prompt inofensivo; uma saída sem sanitização não é gravada.
   - **Aceite:** o gravador recebe os executáveis por injeção; grava `{ origem, versaoCli, argv, stdout, stderr, codigo }` em `AT/fixtures/cli/<agente>/<cenario>.json`; nunca grava segredo.
   - **Depende de:** T001.
-- [ ] T011 [engenheiro-claude] Rodar o gravador com `claude`, `codex`, `agy`, `copilot` e `gh`, sanitizar as saídas reais e confirmar as flags NÃO VERIFICADAS do plano: `--resume` + `--json-schema` juntos no `claude -p`; flags de ferramentas e modo de permissão para principal só leitura; `--output-format` do `agy`; `gh repo list --json <campos>`; texto de cota esgotada (sem gravação real, fica `origem: "sintetica"` e lacuna no relatório). Registrar o resultado numa tabela em `specs/00-sdd-harness-multiagente/flags-confirmadas.md` (afirmação, comando, versão do CLI, data) · RF-116, RF-122, RF-101 · Art. III, Art. VIII
-  - **Teste vermelho:** `AT/fixtures-cli.test.js`: todo arquivo de `AT/fixtures/cli/**` tem `origem` `real` ou `sintetica`, versão do CLI e passa pelo detector de padrões sanitizados; faltar fixture de um dos cinco CLIs reprova.
+- [ ] T011 [engenheiro-claude] Rodar o gravador com `claude`, `codex`, `agy`, `copilot` e `gh`, sanitizar as saídas reais e confirmar as flags NÃO VERIFICADAS do plano: `--resume` + `--json-schema` juntos no `claude -p`; flags de ferramentas e modo de permissão para principal só leitura; `--output-format` do `agy`; `gh repo list --json <campos>`; **flags de permissão dos quatro agentes de execução (perfil restrito e perfil amplo, D-089) e como negar `git push`, `git remote` e `gh` em cada um** (se o Antigravity não tiver essa flag, a fixture e a linha de `flags-confirmadas.md` ficam marcadas e o adaptador usa a remoção de credenciais do RF-129; se algum agente não tiver nem modo restrito, a divergência volta à orquestração antes da T060); texto de cota esgotada (sem gravação real, fica `origem: "sintetica"` e lacuna no relatório). Registrar o resultado numa tabela em `specs/00-sdd-harness-multiagente/flags-confirmadas.md` (afirmação, comando, versão do CLI, data) · RF-116, RF-122, RF-101, RF-129 · Art. III, Art. VIII
+  - **Teste vermelho:** `AT/fixtures-cli.test.js`: todo arquivo de `AT/fixtures/cli/**` tem `origem` `real` ou `sintetica`, versão do CLI e passa pelo detector de padrões sanitizados; faltar fixture de um dos cinco CLIs reprova; `flags-confirmadas.md` tem, para cada agente de execução, a linha de permissão (restrito, amplo e negação de `git push`/`gh`) ou a marca `sem_flag` com a fixture `sintetica`.
   - **Aceite:** fixtures sanitizadas commitadas; flag que não existir muda o plano de argv na tarefa do adaptador, e a divergência volta à orquestração (mudança no `plan.md` exige nova aprovação). CLI não instalado: a tarefa devolve `parcial` com a lista do que falta para o dono instalar e logar.
   - **Depende de:** T010.
 - [ ] T012 [P] [engenheiro-claude] Codex entra no catálogo de agentes (`A/agentes.js`) com as formas de conexão por login do CLI · D-082, RF-116
@@ -39,8 +39,8 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Depende de:** nenhuma.
 
 ## Fase 2 · `harness-store` (F2)
-- [ ] T020 [engenheiro-claude] `A/harness-store/contrato.js` + `A/harness-store/esquemas/*.json`: esquemas (config, tarefa, revisão, aprovação, grill, troca, propostas do principal), validador próprio de subconjunto de JSON Schema e parser do cabeçalho `chave: valor` dos fatos e das seções do handoff. A config recusa zero ou dois principais e principal que não seja Claude Code (RF-123); aceita `testes_permitidos` · RF-108, RF-123, RNF-108 · Art. III
-  - **Teste vermelho:** `AT/harness-store.test.js` (esquema): config sem principal, com dois principais e com principal fora do Claude Code recusada; arquivo fora do contrato gera desvio `{ arquivo, campo, regra }`; fato sem `fonte` ou `data` recusado.
+- [ ] T020 [engenheiro-claude] `A/harness-store/contrato.js` + `A/harness-store/esquemas/*.json`: esquemas (config, tarefa, revisão, aprovação, grill, troca, propostas do principal), validador próprio de subconjunto de JSON Schema e parser do cabeçalho `chave: valor` dos fatos e das seções do handoff. A config recusa zero ou dois principais e principal que não seja Claude Code (RF-123); aceita `testes_permitidos`; o esquema de `trocas.jsonl` aceita os eventos `troca`, `conclusao_invalida`, `lock_tomado`, `edicao_fora_da_api`, `perfil_amplo` e `integracao` · RF-108, RF-123, RF-129, RF-130, RNF-108 · Art. III
+  - **Teste vermelho:** `AT/harness-store.test.js` (esquema): config sem principal, com dois principais e com principal fora do Claude Code recusada; arquivo fora do contrato gera desvio `{ arquivo, campo, regra }`; fato sem `fonte` ou `data` recusado; linha de auditoria `tipo: "integracao"` e `tipo: "perfil_amplo"` válidas passam e uma sem `branch` ou `resultado` é recusada.
   - **Aceite:** teste verde; nenhuma dependência de runtime nova.
   - **Depende de:** T001.
 - [ ] T021 [P] [engenheiro-claude] `A/harness-store/atomico.js`: escrita em `.harness/tmp/` + `fsync` + `rename` no mesmo volume, retentativa curta em `EPERM` e `EBUSY` e temporário apagado em qualquer falha · RNF-102
@@ -143,23 +143,23 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Depende de:** T055, T036.
 
 ## Fase 6 · Adaptadores, executor e troca (F6)
-- [ ] T060 [engenheiro-claude] `A/adaptadores/base.js` (interface `disponivel`, `iniciar`, `retomar`, `parar`, `classificar`, `versao`) e `claude-code.js`, com o teste de contrato parametrizado · RF-116, D-082, D-089
-  - **Teste vermelho:** `AT/adaptadores.contrato.test.js`: roda contra `AT/fixtures/cli/<agente>/<cenario>.json` os casos `ok`, `cota_esgotada`, `auth` e `desconhecido`; argv sem shell; o adaptador sem um dos quatro reprova o teste de conjunto; perfil restrito por padrão (escrita só no worktree, shell só para git e testes) e perfil amplo só quando o projeto o habilita.
+- [ ] T060 [engenheiro-claude] `A/adaptadores/base.js` (interface `disponivel`, `iniciar`, `retomar`, `parar`, `classificar`, `versao`) e `claude-code.js`, com o teste de contrato parametrizado e a montagem do ambiente do filho (`ambienteDoFilho()`) · RF-116, RF-129, RNF-107, D-082, D-089
+  - **Teste vermelho:** `AT/adaptadores.contrato.test.js`: roda contra `AT/fixtures/cli/<agente>/<cenario>.json` os casos `ok`, `cota_esgotada`, `auth` e `desconhecido`; argv sem shell; o adaptador sem um dos quatro reprova o teste de conjunto; perfil restrito por padrão (escrita só no worktree, shell só para git local e testes) e perfil amplo só quando o projeto o habilita; **o argv do perfil restrito nega `git push`, `git remote` (escrita) e `gh`** (lista de negação do CLI, conforme `flags-confirmadas.md`); **o ambiente do filho não tem `GH_TOKEN`, `GITHUB_TOKEN`, `GIT_ASKPASS`/`GCM_*` nem `credential.helper` ativo, mesmo quando o pai os tem; e não tem `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY` nem equivalentes**, salvo conexão por chave de API escolhida pelo usuário (RF-006 da base), caso em que a variável vem do `agentes.json` e não do pai.
   - **Aceite:** teste verde para o `claude-code`; os outros três entram nas T061 a T063.
   - **Depende de:** T011, T012, T013, T034.
-- [ ] T061 [P] [engenheiro-claude] Adaptador `codex.js` (`codex exec`, `--json` em JSON Lines, `codex exec resume`) · RF-116
-  - **Teste vermelho:** `AT/adaptadores.contrato.test.js` (parametrizado com `codex`): quatro categorias e argv esperado.
+- [ ] T061 [P] [engenheiro-claude] Adaptador `codex.js` (`codex exec`, `--json` em JSON Lines, `codex exec resume`) · RF-116, RF-129, RNF-107
+  - **Teste vermelho:** `AT/adaptadores.contrato.test.js` (parametrizado com `codex`): quatro categorias e argv esperado; perfil restrito com sandbox que nega rede e push (ou a negação equivalente confirmada na T011) e ambiente do filho sem credenciais de push nem chaves de API (`OPENAI_API_KEY`).
   - **Aceite:** teste verde; fixture de cota marcada `sintetica` quando não houver real.
   - **Depende de:** T060.
-- [ ] T062 [P] [engenheiro-claude] Adaptador `antigravity.js` (`agy -p`) com timeout por tarefa e transporte PTY como alternativa · RF-116, risco `agy -p` travar
-  - **Teste vermelho:** `AT/adaptadores.contrato.test.js` (parametrizado com `antigravity`): quatro categorias; silêncio acima do timeout classifica `desconhecido`.
+- [ ] T062 [P] [engenheiro-claude] Adaptador `antigravity.js` (`agy -p`) com timeout por tarefa e transporte PTY como alternativa · RF-116, RF-129, RNF-107, risco `agy -p` travar
+  - **Teste vermelho:** `AT/adaptadores.contrato.test.js` (parametrizado com `antigravity`): quatro categorias; silêncio acima do timeout classifica `desconhecido`; se a T011 marcou `sem_flag` para negar subcomando, o adaptador remove do ambiente do filho `GH_TOKEN`, `GITHUB_TOKEN` e o helper de credencial do git, e o teste prova isso com as variáveis presentes no pai (fixture marcada); ambiente sem `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` e `GOOGLE_API_KEY`.
   - **Aceite:** teste verde.
   - **Depende de:** T060.
-- [ ] T063 [P] [engenheiro-claude] Adaptador `copilot.js` (`-p`, `--allow-tool` para escopo, `--resume=<id>`; `--allow-all-tools` só com perfil amplo) · RF-116, D-089
-  - **Teste vermelho:** `AT/adaptadores.contrato.test.js` (parametrizado com `copilot`): quatro categorias; perfil restrito usa `--allow-tool` com escopo e nunca `--allow-all-tools`.
+- [ ] T063 [P] [engenheiro-claude] Adaptador `copilot.js` (`-p`, `--allow-tool` para escopo, `--resume=<id>`; `--allow-all-tools` só com perfil amplo) · RF-116, RF-129, RNF-107, D-089
+  - **Teste vermelho:** `AT/adaptadores.contrato.test.js` (parametrizado com `copilot`): quatro categorias; perfil restrito usa `--allow-tool` com escopo e nunca `--allow-all-tools`, e o argv traz `--deny-tool` para `git push`, `git remote` e `gh` (ou a negação equivalente da T011); ambiente do filho sem `GH_TOKEN`, `GITHUB_TOKEN`, helper de credencial nem chaves de API.
   - **Aceite:** teste verde.
   - **Depende de:** T060.
-- [ ] T064 [engenheiro-claude] `A/executor.js`: um agente de execução por projeto, worktree `harness/<tarefa>` sob `<SDD_HARNESS_HOME>`, retentativas de `transitorio` (2, recuo crescente), alterações do agente em caminhos do harness revertidas e auditadas (`edicao_fora_da_api`); o agente nunca faz push · RF-118 (base), RNF-107, D-088, D-089, ADR-0006
+- [ ] T064 [engenheiro-claude] `A/executor.js`: um agente de execução por projeto, worktree `harness/<tarefa>` sob `<SDD_HARNESS_HOME>`, retentativas de `transitorio` (2, recuo crescente), alterações do agente em caminhos do harness revertidas e auditadas (`edicao_fora_da_api`); o agente nunca faz push · RF-118 (base), RF-129, RNF-107, D-088, D-089, ADR-0006
   - **Teste vermelho:** `AT/executor.test.js`: a tarefa roda em `harness/<tarefa>`; dois agentes no mesmo projeto não coexistem; edição de `.harness/` pelo agente é revertida e auditada; `transitorio` retenta 2 vezes e depois entrega; nenhum argv contém `push`.
   - **Aceite:** teste verde; erro de caminho longo no Windows traz a sugestão `core.longpaths`.
   - **Depende de:** T035, T060.
@@ -175,8 +175,8 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/maquina-troca.test.js` e `AT/eventos.test.js` (parte do barramento interno): evento emitido dentro de 5 s; redirecionamento chama `parar()` e grava a linha de auditoria.
   - **Aceite:** teste verde.
   - **Depende de:** T066.
-- [ ] T068 [engenheiro-claude] Rotas de agentes e execução (escolher agentes e ordem, delegar, redirecionar, iniciar, parar, perfil amplo por projeto com confirmação) · RF-116, RF-118, RF-121, H4.a, RNF-103
-  - **Teste vermelho:** `AT/servidor.test.js` (casos novos): só os agentes escolhidos aparecem; perfil amplo exige confirmação explícita e fica gravado no estado local; mutação sem token recusada; `execFile` e `spawn` sempre com `shell: false`.
+- [ ] T068 [engenheiro-claude] Rotas de agentes e execução (escolher agentes e ordem, delegar, redirecionar, iniciar, parar, perfil amplo por projeto com confirmação) · RF-116, RF-118, RF-121, RF-129, H4.a, RNF-103
+  - **Teste vermelho:** `AT/servidor.test.js` (casos novos): só os agentes escolhidos aparecem; perfil amplo exige confirmação explícita, fica gravado no estado local e grava a linha `perfil_amplo` na auditoria (RF-129); mutação sem token recusada; `execFile` e `spawn` sempre com `shell: false`.
   - **Aceite:** teste verde.
   - **Depende de:** T067, T043.
 
@@ -189,17 +189,17 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/gate-conclusao.test.js`: teste com código ≠ 0 reprova e o motor gravado não é chamado; resultado gravado em `validacao` com o hash do commit.
   - **Aceite:** teste verde.
   - **Depende de:** T064, T070.
-- [ ] T072 [engenheiro-claude] Avaliação dos critérios em sessão nova do principal: critério sem evidência reprova; validador igual ao principal vigente; no máximo 3 chamadas; principal sem cota deixa a tarefa em `em_validacao` com aviso e horário · RF-124, RNF-107, D-087
-  - **Teste vermelho:** `AT/gate-conclusao.test.js`: critério sem evidência reprova; `validador` diferente do principal vigente é recusado; cota do principal esgotada mantém `em_validacao` com aviso; no máximo 3 chamadas.
+- [ ] T072 [engenheiro-claude] Avaliação dos critérios em sessão nova do principal: critério sem evidência reprova; validador igual ao principal vigente; no máximo 3 chamadas; principal sem cota deixa a tarefa em `em_validacao` com aviso e horário; plano alterado depois da aprovação impede concluir (H3.f) · RF-124, RNF-107, D-087
+  - **Teste vermelho:** `AT/gate-conclusao.test.js`: critério sem evidência reprova; `validador` diferente do principal vigente é recusado; cota do principal esgotada mantém `em_validacao` com aviso; no máximo 3 chamadas; **aprovação inválida (hash de `spec.md` ou `plan.md` diferente do de `aprovacao.json`) mantém `em_validacao` com motivo `plano_alterado` e não grava `concluida`, mesmo com testes verdes e critérios atendidos (H3.f)**.
   - **Aceite:** teste verde.
   - **Depende de:** T051, T071.
 - [ ] T073 [engenheiro-claude] Agente que grava `status: concluida` direto no arquivo da tarefa: autocorreção para `em_validacao` e auditoria `conclusao_invalida` ao ler ou ao reagir ao evento · RF-125, H5.f
   - **Teste vermelho:** `AT/tarefas.test.js` e `AT/gate-conclusao.test.js`: arquivo editado à mão com `concluida` sem `validacao` volta a `em_validacao` e dispara o gate; a CLI do pacote não grava `concluida`.
   - **Aceite:** teste verde.
   - **Depende de:** T072.
-- [ ] T074 [engenheiro-seguranca] Passo pós-conclusão (D-090): depois de `concluida`, só o harness faz `git push` do branch `harness/<tarefa>` e `gh pr create`; nunca merge, nunca push em outro branch, nunca `--force`; a ação é registrada na auditoria · D-090, D-089, Art. IV, ADR-0006
-  - **Teste vermelho:** `AT/executor.test.js` (pós-conclusão): argv do push só com o branch da tarefa e sem `--force`; nenhum argv contém `merge`; tarefa que não está `concluida` não faz push; falha do `gh` mantém a tarefa `concluida` e grava erro retentável.
-  - **Aceite:** teste verde; a ação na UI exige token e confirmação.
+- [ ] T074 [engenheiro-seguranca] Passo pós-conclusão (RF-130, D-090 e D-092): depois de `concluida`, o harness faz **automaticamente, sem confirmação na interface**, `git push` do branch `harness/<tarefa>` e `gh pr create` com o resumo da validação; nunca merge, nunca push em outro branch, nunca `--force`; só o harness executa o passo (o agente de execução não, RF-129); a ação é registrada na auditoria como `integracao` · RF-130, RF-129, D-090, D-092, Art. IV, ADR-0006
+  - **Teste vermelho:** `AT/executor.test.js` (pós-conclusão): ao gravar `concluida`, o passo dispara sozinho (nenhuma rota de confirmação é chamada); argv do push só com o branch da tarefa e sem `--force`; nenhum argv contém `merge`; tarefa que não está `concluida` não faz push; falha do push ou do `gh` mantém a tarefa `concluida`, grava `integracao` com `resultado: "falhou"` e `retentavel: true`, e emite o aviso; a rota de "repetir o passo" exige token.
+  - **Aceite:** teste verde; a interface mostra o aviso e o link do PR sem pedir confirmação; o merge não existe como ação do harness.
   - **Depende de:** T072.
 
 ## Fase 8 · Eventos, telas e pacote (F8)
@@ -240,8 +240,8 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
 - [ ] T090 [DONO] Execução real: rodar o roteiro com o Claude Code como principal e pelo menos um segundo CLI instalado e logado; se possível, gravar uma cota esgotada real para trocar a fixture `sintetica` · RF-116, RF-118, RNF-107
   - **Aceite:** o dono confirma o resultado; o relatório separa falha real de lacuna de fixture sintética.
   - **Depende de:** T087.
-- [ ] T091 [DONO] Push do branch `harness/sdd-harness-multiagente` e abertura do PR do projeto; o merge é do dono (D-062) e a revisão de código no PR é do CodeRabbit (D-075)
-  - **Aceite:** PR aberto para `main`; a esteira de segurança sem achado alto ou crítico.
+- [ ] T091 [orquestracao] Push do branch `harness/sdd-harness-multiagente` e abertura do PR do projeto para `main` pela orquestração (D-047); o merge é só do dono (D-062) e a revisão de código no PR é do CodeRabbit (D-075). Não é tarefa `[DONO]`: o dono só mergeia
+  - **Aceite:** PR aberto para `main`, sem merge feito por agente; a esteira de segurança sem achado alto ou crítico; o dono é avisado de que o PR está pronto.
   - **Depende de:** T087.
 - [ ] T092 [DONO] Publicação de `0.9.0` no npm (MA-P6, **pendente**: o dono ainda não decidiu; nada aqui assume o sim) · publicação é do dono
   - **Aceite:** só depois da resposta do dono à MA-P6.
@@ -276,22 +276,24 @@ T001 → T010 → T011 → T050 → T051 → T052 → T053 → T054 → T055 →
 | RF-121 | T067, T068 | `maquina-troca.test.js` |
 | RF-122 | T050, T051 | `motor-chat.contrato.test.js` |
 | RF-123 | T020, T036 | `harness-store.test.js`, `servidor.test.js` |
-| RF-124 | T070, T071, T072 | `gate-conclusao.test.js` |
+| RF-124 | T070, T071, T072 | `gate-conclusao.test.js` (inclui plano alterado, H3.f) |
 | RF-125 | T034, T073 | `tarefas.test.js`, `gate-conclusao.test.js` |
 | RF-126 | T034, T037 | `tarefas.test.js`, `cli-tarefa.test.js` |
 | RF-127 | T082 a T086 | `app.test.js`, roteiro manual |
 | RF-128 | T001, T080, T084 | `eventos.test.js`, `servidor.test.js` |
+| RF-129 (perfil de permissão, D-089) | T011, T020, T060 a T064, T068 | `adaptadores.contrato.test.js`, `executor.test.js`, `servidor.test.js`, `harness-store.test.js` |
+| RF-130 (pós-conclusão automática, D-090 e D-092) | T020, T074 | `executor.test.js`, `harness-store.test.js` |
 | RNF-101 | T023, T024 | `segredos.test.js` |
 | RNF-102 | T021, T022, T024 | `harness-store.test.js` |
 | RNF-103 | T013, T036, T043, T056, T068, T080, T081 | `servidor.test.js`, `perfis.test.js` |
 | RNF-104 | T087 | `pacote.test.js`, `test_pacote_npm.py` |
 | RNF-105 | T010, T011, T013, T050, T086, T087 (e toda a suíte) | `npm test` offline |
 | RNF-106 | T035 | `auditoria.test.js` |
-| RNF-107 | T051, T053, T054, T064, T072, T081 | `sessao-principal.test.js`, `gate-conclusao.test.js`, `executor.test.js` |
+| RNF-107 | T051, T053, T054, T060 a T063, T064, T072, T081 | `sessao-principal.test.js`, `gate-conclusao.test.js`, `executor.test.js` |
 | RNF-108 | T020, T032 | `memoria.test.js` |
 | RNF-109 | T032, T037, T065 | `memoria.test.js`, `maquina-troca.test.js` |
 | ADR-0005 comandos confirmados | T070 | `gate-conclusao.test.js` |
 | ADR-0006 worktree | T064, T074 | `executor.test.js` |
-| D-090 PR pós-conclusão | T074 | `executor.test.js` |
+| D-090 e D-092 PR pós-conclusão | T074 | `executor.test.js` |
 
-Histórias de usuário: H1 (T040 a T043), H2 (T031, T032, T023), H3 (T052 a T054, T033), H4 (T060 a T068), H5 (T055, T067, T071 a T074), H6 (T082 a T085). Lacunas de cobertura: nenhuma de RF ou RNF; a lacuna conhecida é a cota esgotada real dos CLIs (fixture `sintetica` até T090).
+Histórias de usuário: H1 (T040 a T043), H2 (T031, T032, T023), H3 (T052 a T054, T033; H3.f na conclusão: T072), H4 (T060 a T068), H5 (T055, T067, T071 a T074), H6 (T082 a T085). Lacunas de cobertura: nenhuma de RF ou RNF; a lacuna conhecida é a cota esgotada real dos CLIs (fixture `sintetica` até T090).
