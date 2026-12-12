@@ -284,3 +284,104 @@ test('revisar: exige spec e plano gravados', async () => {
   assert.equal(r.categoria, 'validacao');
   assert.equal(c.chamadas.length, 0);
 });
+
+// ---- T055: quebra do plano em tarefas com propostas validadas (RF-117, H5.b) ----
+import { criarQuebrador } from '../src/quebra-tarefas.js';
+import { criarTarefas } from '../src/tarefas.js';
+
+async function cenarioQuebra(roteiro) {
+  const c = await cenarioGrill(roteiro);
+  await c.plano.gravarSpec('# Especificação\n');
+  await c.plano.gravarPlano('# Plano\n');
+  const dirHarness = join(c.repo, '.harness');
+  const store = criarStore({ dirHarness, dono: 'teste', auditar: async () => {} });
+  const tarefas = criarTarefas({ store, plano: c.plano, dirHarness, auditar: async () => {}, ehPrincipal: () => true });
+  const quebrador = criarQuebrador({ sessao: c.sessao, plano: c.plano, tarefas });
+  return { ...c, tarefas, quebrador };
+}
+
+test('quebrar: proposta válida cria tarefa pendente pela API de tarefas', async () => {
+  const c = await cenarioQuebra(['quebra_ok']);
+  const r = await c.quebrador.quebrar();
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.criadas, ['T-001', 'T-002']);
+  assert.deepEqual(r.recusadas, []);
+  const t = await c.tarefas.ler('T-001');
+  assert.equal(t.status, 'pendente');
+  assert.equal(t.requisito, 'RF-1');
+  assert.equal(t.responsavel, null);
+});
+
+test('quebrar: mistura de válidas e inválidas grava só as válidas e devolve as recusadas com o motivo', async () => {
+  const c = await cenarioQuebra(['quebra_mista']);
+  const r = await c.quebrador.quebrar();
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.criadas, ['T-001', 'T-002']);
+  assert.deepEqual(r.recusadas.map((x) => x.indice), [1, 2]);
+  assert.ok(r.recusadas.every((x) => x.erros.length > 0 && typeof x.erros[0].regra === 'string'));
+  assert.equal((await c.tarefas.listar()).length, 2);
+});
+
+test('quebrar: ids novos continuam depois dos existentes, sem colidir', async () => {
+  const c = await cenarioQuebra(['quebra_ok', 'quebra_ok']);
+  await c.quebrador.quebrar();
+  const r = await c.quebrador.quebrar();
+  assert.deepEqual(r.criadas, ['T-003', 'T-004']);
+  assert.equal((await c.tarefas.listar()).length, 4);
+});
+
+test('quebrar: critérios com id repetido na mesma proposta são recusados', async () => {
+  const c = await cenarioQuebra(['quebra_criterios_repetidos']);
+  const r = await c.quebrador.quebrar();
+  assert.deepEqual(r.criadas, ['T-001']);
+  assert.equal(r.recusadas.length, 1);
+  assert.equal(r.recusadas[0].indice, 0);
+  assert.equal(r.recusadas[0].erros[0].regra, 'criterio_id_duplicado');
+});
+
+test('quebrar: colisão de id na gravação (ja_existe) vira recusada, sem exceção', async () => {
+  const c = await cenarioQuebra(['quebra_ok']);
+  const real = c.tarefas.criar.bind(c.tarefas);
+  let n = 0;
+  const tarefas = { ...c.tarefas, listar: async () => [], criar: (e) => { n += 1; return n === 1 ? real({ ...e, id: 'T-001' }).then(() => real(e)) : real(e); } };
+  const q = criarQuebrador({ sessao: c.sessao, plano: c.plano, tarefas });
+  const r = await q.quebrar();
+  assert.equal(r.ok, true);
+  assert.equal(r.recusadas[0].erros[0].regra, 'ja_existe');
+  assert.equal(r.recusadas[0].indice, 0);
+  assert.deepEqual(r.criadas, ['T-002']);
+});
+
+test('quebrar: saída fora do esquema do motor não grava nada', async () => {
+  const c = await cenarioQuebra(['fora_do_esquema']);
+  const r = await c.quebrador.quebrar();
+  assert.equal(r.ok, false);
+  assert.equal(r.categoria, 'fora_do_esquema');
+  assert.equal((await c.tarefas.listar()).length, 0);
+});
+
+test('quebrar: envelope inválido (lista vazia) recusa tudo e não grava', async () => {
+  const c = await cenarioQuebra(['quebra_envelope_vazio']);
+  const r = await c.quebrador.quebrar();
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.criadas, []);
+  assert.equal(r.recusadas[0].indice, -1);
+  assert.equal((await c.tarefas.listar()).length, 0);
+});
+
+test('quebrar: erro do motor é repassado como valor e nada é gravado', async () => {
+  const c = await cenarioQuebra(['autenticacao']);
+  const r = await c.quebrador.quebrar();
+  assert.equal(r.ok, false);
+  assert.equal(r.categoria, 'autenticacao');
+  assert.equal((await c.tarefas.listar()).length, 0);
+});
+
+test('quebrar: exige spec e plano gravados e não chama o motor sem eles', async () => {
+  const c = await cenarioGrill(['quebra_ok']);
+  const q = criarQuebrador({ sessao: c.sessao, plano: c.plano, tarefas: { listar: async () => [], criar: async () => { throw new Error('não deveria gravar'); } } });
+  const r = await q.quebrar();
+  assert.equal(r.ok, false);
+  assert.equal(r.categoria, 'validacao');
+  assert.equal(c.chamadas.length, 0);
+});
