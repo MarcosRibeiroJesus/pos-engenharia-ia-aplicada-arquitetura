@@ -43,7 +43,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/harness-store.test.js` (esquema): config sem principal, com dois principais e com principal fora do Claude Code recusada; arquivo fora do contrato gera desvio `{ arquivo, campo, regra }`; fato sem `fonte` ou `data` recusado; linha de auditoria `tipo: "integracao"` e `tipo: "perfil_amplo"` válidas passam e uma sem `branch` ou `resultado` é recusada; o esquema de `tasks/<id>.json` aceita `integracao` válida (`{ push, pr, urlPr? }`) em `concluida` e rejeita `integracao` fora de `concluida` ou com `push`/`pr` fora do enum `ok | falhou | null` (R3-02).
   - **Aceite:** teste verde; nenhuma dependência de runtime nova.
   - **Depende de:** T001.
-- [ ] T021 [P] [engenheiro-claude] `A/harness-store/atomico.js`: escrita em `.harness/tmp/` + `fsync` + `rename` no mesmo volume, retentativa curta em `EPERM` e `EBUSY` e temporário apagado em qualquer falha · RNF-102
+- [x] T021 [P] [engenheiro-claude] `A/harness-store/atomico.js`: escrita em `.harness/tmp/` + `fsync` + `rename` no mesmo volume, retentativa curta em `EPERM` e `EBUSY` e temporário apagado em qualquer falha · RNF-102
   - **Teste vermelho:** `AT/harness-store.test.js` (atômico): leitor em laço nunca vê JSON parcial durante 200 escritas; `rename` que falha com `EBUSY` simulado retenta e, esgotada a retentativa, apaga o temporário.
   - **Aceite:** teste verde.
   - **Depende de:** nenhuma.

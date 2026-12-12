@@ -1,6 +1,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFile, readdir, rename as renameReal } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -8,6 +10,7 @@ import {
   validarPropostas, parseCabecalho, validarFato, parseHandoff, chavesDuplicadas,
   carregarEsquema, NOMES_ESQUEMAS,
 } from '../src/harness-store/contrato.js';
+import { escreverAtomico, ErroEscrita } from '../src/harness-store/atomico.js';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const DIR_ESQUEMAS = join(AQUI, '..', 'src', 'harness-store', 'esquemas');
@@ -347,5 +350,111 @@ describe('esquema', () => {
     test('esquema desconhecido é erro de programação, não desvio', () => {
       assert.throws(() => validar('nao-existe', {}), /esquema desconhecido/);
     });
+  });
+});
+
+describe('atomico', () => {
+  function novoDir() { return mkdtempSync(join(tmpdir(), 'harness-atomico-')); }
+  const semEspera = async () => {};
+
+  test('leitor em laço nunca vê JSON parcial durante 200 escritas', async () => {
+    const dir = novoDir();
+    try {
+      const destino = join(dir, 'estado.json');
+      const montar = (n) => JSON.stringify({ n, enchimento: 'x'.repeat(200_000) });
+      const nada = () => new Promise((r) => setTimeout(r, 1));
+      let fim = false;
+      let pausa = false; // o leitor se cala só durante o rename: no Windows, abrir o destino nesse instante dá EPERM (caso coberto pela retentativa)
+      let lendo = false;
+      let leituras = 0;
+      const invalidas = [];
+      const fs = {
+        rename: async (...a) => {
+          pausa = true;
+          while (lendo) await nada();
+          try { return await renameReal(...a); } finally { pausa = false; }
+        },
+      };
+      await escreverAtomico(destino, montar(0), { dirHarness: dir, fs });
+      const leitor = (async () => {
+        while (!fim) {
+          if (pausa) { await nada(); continue; }
+          lendo = true;
+          try {
+            const txt = await readFile(destino, 'utf8');
+            leituras += 1;
+            try { JSON.parse(txt); } catch { invalidas.push(txt.length); }
+          } finally { lendo = false; }
+          await nada();
+        }
+      })();
+      try {
+        for (let i = 1; i <= 200; i += 1) await escreverAtomico(destino, montar(i), { dirHarness: dir, fs });
+      } finally { fim = true; }
+      await leitor;
+      assert.deepEqual(invalidas, []);
+      assert.ok(leituras > 20, `leituras concorrentes: ${leituras}`);
+      assert.equal(JSON.parse(await readFile(destino, 'utf8')).n, 200);
+      assert.deepEqual(await readdir(join(dir, 'tmp')), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('EBUSY transitório é retentado e a escrita conclui', async () => {
+    const dir = novoDir();
+    try {
+      const destino = join(dir, 'a.json');
+      let chamadas = 0;
+      const esperas = [];
+      const fs = { rename: async (...a) => { chamadas += 1; if (chamadas < 3) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return renameReal(...a); } };
+      await escreverAtomico(destino, '{"ok":true}', { dirHarness: dir, fs, esperar: async (ms) => { esperas.push(ms); } });
+      assert.equal(chamadas, 3);
+      assert.equal(esperas.length, 2);
+      assert.equal(await readFile(destino, 'utf8'), '{"ok":true}');
+      assert.deepEqual(await readdir(join(dir, 'tmp')), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('retentativa esgotada apaga o temporário e devolve erro estruturado', async () => {
+    const dir = novoDir();
+    try {
+      const destino = join(dir, 'b.json');
+      let chamadas = 0;
+      const fs = { rename: async () => { chamadas += 1; throw Object.assign(new Error('busy'), { code: 'EBUSY' }); } };
+      await assert.rejects(
+        escreverAtomico(destino, '{}', { dirHarness: dir, fs, esperar: semEspera, tentativas: 4 }),
+        (e) => {
+          assert.ok(e instanceof ErroEscrita);
+          assert.equal(e.codigo, 'escrita_falhou');
+          assert.equal(e.retentavel, true);
+          assert.equal(e.causa, 'EBUSY');
+          assert.deepEqual(Object.keys(e.corpo()).sort(), ['codigo', 'erro', 'retentavel']);
+          return true;
+        });
+      assert.equal(chamadas, 4);
+      assert.deepEqual(await readdir(join(dir, 'tmp')), []);
+      await assert.rejects(readFile(destino), { code: 'ENOENT' });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('erro não transitório não retenta, é não retentável e apaga o temporário', async () => {
+    const dir = novoDir();
+    try {
+      let chamadas = 0;
+      const fs = { rename: async () => { chamadas += 1; throw Object.assign(new Error('sem permissão de pasta'), { code: 'EACCES' }); } };
+      await assert.rejects(
+        escreverAtomico(join(dir, 'c.json'), '{}', { dirHarness: dir, fs, esperar: semEspera }),
+        (e) => e instanceof ErroEscrita && e.retentavel === false && e.causa === 'EACCES');
+      assert.equal(chamadas, 1);
+      assert.deepEqual(await readdir(join(dir, 'tmp')), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('destino fora de .harness/ é recusado sem tocar o disco', async () => {
+    const dir = novoDir();
+    try {
+      await assert.rejects(
+        escreverAtomico(join(dir, '..', 'fora.json'), '{}', { dirHarness: dir }),
+        (e) => e instanceof ErroEscrita && e.codigo === 'fora_do_projeto' && e.retentavel === false);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
