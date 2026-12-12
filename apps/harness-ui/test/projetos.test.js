@@ -222,3 +222,15 @@ test('diretório já existente é recusado sem rodar comando', async () => {
     assert.equal(chamadas.length, antes);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('T086: dirBase que ainda não existe (primeiro projeto novo de uma instalação limpa) é criado', async () => {
+  const dir = base();
+  const { fn } = executor();
+  const dirBase = juntar(dir, 'novos');
+  try {
+    assert.equal(existe(dirBase), false);
+    const r = await criarProjetoNovo({ nome: 'primeiro', dirBase, execFileFn: fn });
+    assert.equal(r.projeto.temHarness, true);
+    assert.ok(existe(juntar(dirBase, 'primeiro', '.harness')));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

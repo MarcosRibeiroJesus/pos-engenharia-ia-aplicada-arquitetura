@@ -248,7 +248,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/app.test.js`: estados vazio, carregando e erro; desvio de contrato aparece com arquivo, campo e regra.
   - **Aceite:** teste verde.
   - **Depende de:** T036, T081.
-- [ ] T086 [testador-integracao] Roteiro ponta a ponta local com motor e adaptadores gravados: projeto novo → grill → aprovação → quebra → execução → troca por cota → validação → concluída; mais o roteiro manual das quatro telas · RNF-105, RF-127 · Art. III
+- [x] T086 [testador-integracao] Roteiro ponta a ponta local com motor e adaptadores gravados: projeto novo → grill → aprovação → quebra → execução → troca por cota → validação → concluída; mais o roteiro manual das quatro telas · RNF-105, RF-127 · Art. III
   - **Teste vermelho:** `AT/roteiro-ponta-a-ponta.test.js` (node:test) percorre o fluxo e afirma o estado final de `.harness/` e a auditoria; falha enquanto qualquer etapa não estiver ligada.
   - **Aceite:** teste verde offline; relatório do roteiro manual em `testing/reports/` salvo sem dado pessoal; `npm test --prefix apps/harness-ui` sem rede e sem CLIs instalados.
   - **Depende de:** T082, T083, T084, T085.

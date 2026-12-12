@@ -172,6 +172,7 @@ export async function criarProjetoNovo({
   if (existsSync(caminho)) throw new ErroProjeto(`já existe: ${caminho}`, 'ja_existe');
 
   const exec = (cmd, args) => execFileFn(cmd, args, { cwd: caminho, shell: false, windowsHide: true });
+  mkdirSync(resolve(dirBase), { recursive: true }); // primeira vez numa instalação limpa: a pasta base ainda não existe
   mkdirSync(caminho, { recursive: false });
   await exec('git', ['init', '--quiet']);
   await inicializar({
