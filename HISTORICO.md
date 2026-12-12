@@ -6,6 +6,14 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-11 · D-081 a D-084 · sdd-harness v0.9 multiagente: motor do chat, Codex, `.harness/` só no pacote e fallback automático · fonte: Marcos
+Respostas por múltipla escolha no chat ao planejar a evolução do pacote `sdd-harness` (projeto ativo, memória `.harness/`, grill, fallback entre agentes e sessão principal no navegador):
+- **D-081 (motor do chat):** a sessão principal roda o CLI do Claude Code em modo headless (`claude -p --resume`, saída JSON), com o login já existente, sem chave de API. Boa prática: coordenador e trabalhadores; evita usar o terminal de um agente como orquestrador sem estado estruturado.
+- **D-082 (agentes):** o catálogo soma o Codex aos três atuais (Claude Code, Codex, Antigravity e Copilot), cada um com adaptador e teste de contrato. Boa prática: interfaces claras por agente; evita declarar suporte que ninguém testa.
+- **D-083 (escopo da memória):** a pasta `.harness/` vale só para os projetos geridos pelo pacote; este repositório migra depois, em spec própria. Boa prática: fonte de verdade única, com migração controlada; evita mexer em hooks e gates que funcionam.
+- **D-084 (fallback):** a troca é automática quando a cota esgota: grava o handoff, comita, inicia o próximo agente e avisa o usuário; toda troca é auditada. Boa prática: decisão por gate programático, não por prompt; evita trocar de agente no meio de uma escrita.
+**Aplicado em:** `specs/sdd-harness-multiagente/spec.md` (seção "Decisões do dono", branch `harness/sdd-harness-multiagente`, empilhado sobre `harness/pacote-npm-generico`) e `DECISOES.md` (delta ativo).
+
 ### 2026-11-28 · D-080 · Criação e publicação do pacote npm público genérico `@marcosribeirojesus/sdd-harness` v0.8.0 com GitHub multi-repositório · fonte: Marcos
 Em resposta às 4 perguntas por múltipla escolha sobre o pedido de criar e publicar o pacote npm do harness (atualizando a D-027):
 - **Escopo (A1):** pacote único completo reunindo núcleo SDD + `painel-ia` + `harness-ui`.
