@@ -291,3 +291,78 @@ test('execucao real: execFile sem shell entrega os argumentos literais e o codig
     assert.equal(ruim.codigo, 7);
   } finally { rmSync(raiz, { recursive: true, force: true }); }
 });
+
+// ---- Bloco T071: testes por código no commit avaliado (RF-124, H5.e) ----
+import { criarGateConclusao } from '../src/gate-conclusao.js';
+
+const COMMIT = 'a'.repeat(40);
+
+async function cenarioGate({ codigo = 0, head = COMMIT, config = configValida({ testes_permitidos: ['npm run lint'] }) } = {}) {
+  const c = await cenario({
+    config,
+    execFile: async () => {
+      if (codigo === 0) return { stdout: 'ok', stderr: '' };
+      const e = new Error('falhou'); e.code = codigo; e.stdout = 'x'; e.stderr = 'quebrou'; throw e;
+    },
+  });
+  let motorChamadas = 0;
+  const motor = async () => { motorChamadas += 1; return { criterios: [] }; };
+  const gate = criarGateConclusao({ testes: c.testes, lerHead: async () => head });
+  return { ...c, gate, motor, motorChamadas: () => motorChamadas };
+}
+
+test('T071: codigo != 0 reprova e o motor nao e chamado', async () => {
+  const c = await cenarioGate({ codigo: 2 });
+  try {
+    const r = await c.gate.avaliar({ comandos: ['npm test'], cwd: c.raiz, commit: COMMIT, motor: c.motor });
+    assert.equal(r.aprovado, false);
+    assert.equal(r.testes[0].codigo, 2);
+    assert.equal(r.commit, COMMIT);
+    assert.equal(c.motorChamadas(), 0);
+  } finally { c.fim(); }
+});
+
+test('T071: codigo 0 aprova e devolve validacao.testes e commit; motor liberado', async () => {
+  const c = await cenarioGate();
+  try {
+    const r = await c.gate.avaliar({ comandos: ['npm test', 'npm run lint'], cwd: c.raiz, commit: COMMIT, motor: c.motor });
+    assert.equal(r.aprovado, true);
+    assert.deepEqual(r.testes.map((t) => t.codigo), [0, 0]);
+    assert.deepEqual(Object.keys(r.testes[0]).sort(), ['codigo', 'comando', 'resumo']);
+    assert.equal(r.commit, COMMIT);
+    assert.equal(c.motorChamadas(), 1);
+  } finally { c.fim(); }
+});
+
+test('T071: HEAD do worktree diferente do commit avaliado reprova sem rodar teste nem motor', async () => {
+  const c = await cenarioGate({ head: 'b'.repeat(40) });
+  try {
+    const r = await c.gate.avaliar({ comandos: ['npm test'], cwd: c.raiz, commit: COMMIT, motor: c.motor });
+    assert.equal(r.aprovado, false);
+    assert.equal(r.motivo, 'commit_divergente');
+    assert.equal(c.chamadas.length, 0);
+    assert.equal(c.motorChamadas(), 0);
+  } finally { c.fim(); }
+});
+
+test('T071: teste nao confirmado reprova com aviso e nao roda', async () => {
+  const c = await cenarioGate();
+  try {
+    const r = await c.gate.avaliar({ comandos: ['npm test', 'make perigoso'], cwd: c.raiz, commit: COMMIT, motor: c.motor });
+    assert.equal(r.aprovado, false);
+    assert.equal(r.aviso, 'teste não confirmado');
+    assert.equal(r.motivo, 'teste_nao_confirmado');
+    assert.equal(c.chamadas.length, 0);
+    assert.equal(c.motorChamadas(), 0);
+  } finally { c.fim(); }
+});
+
+test('T071: tarefa sem comando de teste reprova (nada a provar)', async () => {
+  const c = await cenarioGate();
+  try {
+    const r = await c.gate.avaliar({ comandos: [], cwd: c.raiz, commit: COMMIT, motor: c.motor });
+    assert.equal(r.aprovado, false);
+    assert.equal(r.motivo, 'sem_testes');
+    assert.equal(c.motorChamadas(), 0);
+  } finally { c.fim(); }
+});
