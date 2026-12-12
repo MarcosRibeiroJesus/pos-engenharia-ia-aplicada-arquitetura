@@ -237,8 +237,9 @@ Você é o arquiteto e orquestrador deste repositório. Transforme os módulos d
 
 ## Modelo por tarefa
 Escolha o modelo pelo risco e pela dificuldade da tarefa, não pelo hábito. Ao abrir sessão ou subagente, defina o modelo explicitamente e registre a escolha no briefing.
-- **Opus** (padrão das sessões de unidade): decisões de arquitetura e ADRs, Terraform e código de produção, modelagem de ameaças, revisor e corretor de segurança na esteira, diagnóstico de falhas difíceis.
-- **Sonnet**: pesquisa e síntese de fontes, rascunho de posts e do LinkedIn, páginas do site, testes a partir de regras já escritas, revisor FinOps.
+- **Código em modelo econômico (D-094, decisão do dono):** todo código, inclusive Terraform, componente Claude, MCP, ML e evals, roda em **Sonnet**, e o que for mecânico roda em Haiku. O Claude Opus fica para a verificação de plano (análise SDD) e para o review quando o dono pedir. A exceção é o código e a revisão de segurança (`engenheiro-seguranca`, `corretor-seguranca`), que continuam em Opus. O `gate_delegacao.py` nega o disparo de especialista de código em Opus ou Fable, a menos que o briefing traga `Opus pedido pelo dono: <palavras dele e quando>`.
+- **Opus** (padrão das sessões de unidade): decisões de arquitetura e ADRs, verificação de plano, modelagem de ameaças, código e revisão de segurança, review pedido pelo dono, diagnóstico de falhas difíceis.
+- **Sonnet**: código de produção (D-094), pesquisa e síntese de fontes, rascunho de posts e do LinkedIn, páginas do site, testes a partir de regras já escritas, revisor FinOps.
 - **Haiku**: tarefas mecânicas e verificáveis, como formatação, renomeações, atualização de índices e do registro de uso, e checagens de links.
 - **Fable (camada Mythos)**: só com a minha aprovação, para uma segunda opinião em decisão cara de reverter.
 - Na dúvida entre dois modelos, use o mais capaz para decidir e o mais barato para executar o que já foi decidido.
