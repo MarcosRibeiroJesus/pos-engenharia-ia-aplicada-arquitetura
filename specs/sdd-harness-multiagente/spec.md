@@ -1,7 +1,8 @@
 # Spec: harness multiagente com projeto ativo, memória `.harness/` e orquestração no navegador
 
 - **Projeto:** `sdd-harness-multiagente` · **Base:** `specs/sdd-harness-npm/` (v0.8.0, branch `harness/pacote-npm-generico`) · **Versão alvo:** `0.9.0`
-- **Fase:** especificar (em escrita)
+- **Fase:** esclarecer (spec escrita; perguntas MA-P1 a MA-P6 abertas)
+- **Status:** esclarecida em parte: as ambiguidades técnicas foram decididas abaixo; as de produto e escopo estão em `## Perguntas ao dono`
 - **Artigos da constituição:** I, II, III, IV, V, VII, VIII
 
 ## Objetivo
@@ -23,5 +24,293 @@ Evoluir o pacote `sdd-harness` para que Claude Code, Codex, Antigravity e Copilo
 5. **Sessão principal:** conversar, planejar, replanejar, quebrar em tarefas, delegar e redirecionar a agentes e modelos. Os papéis por modelo são configuráveis (principal ou execução). Nenhuma tarefa é concluída sem a validação do modelo principal contra os critérios e os testes.
 6. **Telas:** seleção e criação de projeto, sessão principal, painel de tarefas e agentes, e memória e plano.
 
-## Histórias, requisitos e critérios de aceite
-[PENDENTE: escritos pelo especificador nesta fase]
+
+## O que a base já entrega (não se repete aqui)
+Esta spec descreve só o delta sobre a v0.8.0 (`specs/sdd-harness-npm/spec.md`). Continuam valendo, sem mudança:
+- **RF-002 a RF-005 (GitHub e workspaces da base):** autenticação GitHub, listagem de repositórios, inclusão múltipla, pasta local registrada, troca do ativo e remoção sem apagar arquivos.
+- **RF-006 (conexão de agentes da base):** escolha dos agentes e da forma de conexão; `agentes.json` com `0600`; chave nunca volta na API.
+- **RNF-001 (segurança da base):** bind em `127.0.0.1`, validação de `Host`, `Origin` e `X-Harness-Token` em toda mutação; clone sem token na URL.
+- **RNF-002 e RNF-004 (neutralidade da base):** nada da pós no pacote; o teste confere o `dist/`.
+- **RNF-003 (testabilidade da base):** `git`, `gh`, cliente HTTP e `ptyFactory` injetáveis.
+
+## Glossário
+- **Projeto gerido:** repositório registrado no pacote que tem a pasta `.harness/` (D-083).
+- **Sessão principal:** a conversa do usuário com o modelo principal, pelo `claude -p --resume` (D-081).
+- **Modelo principal:** o par agente e modelo com papel `principal` em `.harness/config.json`. Planeja, delega e valida.
+- **Agente de execução:** par agente e modelo com papel `execucao`. Executa tarefas e nunca as conclui.
+- **Adaptador:** módulo que fala com o CLI de um agente (D-082).
+- **Estado local:** o que só vale nesta máquina (id da sessão do `claude -p`, cota esgotada até quando, terminal aberto). Fica em `<SDD_HARNESS_HOME>/projetos/<id>/`, fora do repositório.
+- **Estado versionado:** o que vale para qualquer agente em qualquer máquina. Fica em `.harness/` e entra no git.
+
+## Histórias de usuário
+
+### H1 · Projeto ativo (requisito de entrada 1)
+Como usuário, quero escolher o projeto em que a sessão principal e os agentes vão trabalhar, para que todo o trabalho fique no repositório certo.
+- **H1.a (repositório do GitHub):** dado que o GitHub está conectado (RF-002 da base), quando abro a tela de projeto, então vejo a lista de repositórios da minha conta e das organizações, com os já registrados marcados; ao escolher um não clonado, ele é clonado pelo fluxo da base (RF-004) e vira o ativo.
+- **H1.b (local registrado):** dado um diretório git já registrado, quando o escolho, então ele vira o ativo sem clone nem rede.
+- **H1.c (projeto novo):** quando informo um nome válido, então o harness cria a pasta em `<SDD_HARNESS_HOME>/workspaces/local/<nome>`, roda `git init`, cria `.harness/` (H2) e registra o projeto; se eu marcar "criar no GitHub", o repositório remoto é criado com a visibilidade de MA-P2 [PENDENTE: MA-P2] e configurado como `origin`, sem token na URL.
+- **H1.d (troca preserva estado):** dado o projeto A com sessão principal aberta e tarefas em andamento, quando ativo o projeto B e depois volto ao A, então a sessão principal do A retoma a mesma conversa (mesmo `session_id`), o painel de tarefas mostra o mesmo estado e nenhum arquivo do A mudou durante a troca.
+- **H1.e (projeto sem `.harness/`):** dado um repositório registrado sem `.harness/`, quando o ativo, então a interface oferece "inicializar `.harness/`" e não cria nada sem a minha confirmação.
+
+### H2 · Memória no repositório (requisito de entrada 2)
+Como usuário que alterna agentes, quero memória, plano, tarefas e passagem versionados no próprio repositório, para que qualquer agente retome sem depender da conversa de outro.
+- **H2.a:** quando inicializo `.harness/`, então são criados os arquivos do contrato (seção "Contrato de `.harness/`") e o `CLAUDE.md` e o `AGENTS.md` do projeto ganham um bloco delimitado que aponta para `.harness/`; se os arquivos já existem, só o bloco é acrescentado, e o resto fica intacto byte a byte.
+- **H2.b:** quando a sessão principal ou um agente registra um fato, então é criado um arquivo em `.harness/memory/` e o `INDEX.md` ganha a linha correspondente na mesma operação.
+- **H2.c (segredo):** quando qualquer escrita em `.harness/` contém um valor que casa com o detector de segredos (RNF-101), então a escrita é recusada, nada é gravado e o erro diz para registrar só onde o segredo fica (por exemplo, "variável `X` no ambiente" ou "gerenciador de senhas").
+
+### H3 · Início de projeto com contexto e grill (requisito de entrada 3)
+Como usuário começando um projeto, quero, se eu quiser, dar contexto e ser entrevistado uma pergunta por vez, para que spec e plano reflitam o que eu quero antes de qualquer código.
+- **H3.a (contexto):** quando escolho "dar contexto", então posso colar texto e indicar arquivos do repositório; o conteúdo vira entrada da sessão principal e um fato de memória com a origem.
+- **H3.b (grill):** quando escolho "grill", então a sessão principal faz uma pergunta por vez, cada uma com o porquê e, quando houver, opções com tradeoff; a próxima só aparece depois da minha resposta ou de eu pular aquela pergunta.
+- **H3.c (artefatos):** ao fim, a sessão principal gera `.harness/plan/spec.md` e `.harness/plan/plan.md` e os revisa contra o checklist do RF-114; o resultado fica em `.harness/plan/revisao.json`.
+- **H3.d (aprovação):** dado o plano revisado, quando o aprovo, então `.harness/plan/aprovacao.json` registra quem, quando e o hash de `spec.md` e `plan.md`; sem aprovação válida, nenhuma tarefa passa para `em_andamento`.
+- **H3.e (pulo):** quando pulo contexto, grill ou ambos, então o pulo fica em `aprovacao.json` (`etapas_puladas`, com data) e aparece na tela de memória e plano; pular não dispensa a aprovação do plano.
+- **H3.f (plano alterado):** quando `spec.md` ou `plan.md` muda depois da aprovação, então a aprovação deixa de valer (hash diferente); tarefas pendentes esperam nova aprovação, e as em andamento terminam, mas não podem ser concluídas até lá.
+
+### H4 · Agentes e continuidade (requisito de entrada 4)
+Como usuário, quero escolher os agentes e a ordem de fallback, para que o trabalho continue quando a cota de um acabar.
+- **H4.a:** quando escolho os agentes (subconjunto de Claude Code, Codex, Antigravity e Copilot), então só eles aparecem na ordem de fallback, que posso reordenar; a ordem fica em `.harness/config.json`.
+- **H4.b (troca automática, D-084):** dado o agente X executando a tarefa T, quando o adaptador de X classifica a saída como `cota_esgotada`, então, nesta ordem: o harness grava `.harness/handoff.md`; comita o trabalho de T [PENDENTE: MA-P1, branch e push]; marca X indisponível no estado local até o horário informado pelo CLI ou, sem horário, por 60 minutos; inicia o próximo agente disponível da ordem com o prompt de retomada pelo handoff; registra a troca em `.harness/auditoria/trocas.jsonl`; e me avisa na interface.
+- **H4.c (sem agente):** quando nenhum agente da ordem está disponível, então a tarefa fica `bloqueada` com motivo `sem_agente_disponivel`, nenhum agente é iniciado, a troca é registrada com `resultado: "parado"` e o aviso diz quando o primeiro agente volta.
+- **H4.d (erro que não é cota):** quando a saída não é reconhecida como cota esgotada, então não há troca automática: erro transitório tem até 2 novas tentativas com espera crescente; erro de autenticação ou desconhecido para a tarefa e me avisa.
+
+### H5 · Sessão principal e gate de conclusão (requisito de entrada 5)
+Como usuário, quero conversar com o modelo principal para planejar, quebrar em tarefas, delegar e redirecionar, para coordenar vários agentes de um lugar só.
+- **H5.a (conversa):** quando envio uma mensagem, então ela vai ao motor do chat (D-081) com o `session_id` do projeto ativo, e a resposta aparece na tela; a primeira mensagem do projeto cria a sessão e guarda o `session_id` no estado local.
+- **H5.b (tarefas):** quando peço para quebrar o plano, então a sessão principal propõe tarefas no formato estruturado do contrato (RF-117); elas só entram em `.harness/tasks/` depois de passar pela validação de esquema.
+- **H5.c (delegar e redirecionar):** quando delego T a um agente e modelo, ou mudo o responsável, então o responsável fica registrado na tarefa e, se T estava `em_andamento`, o agente anterior recebe o pedido de parar, o handoff é gravado e a troca entra na auditoria com motivo `redirecionamento`.
+- **H5.d (papéis):** quando configuro os papéis, então escolho qual par agente e modelo é o `principal` [PENDENTE: MA-P4] e quais são de `execucao`, por tipo de tarefa.
+- **H5.e (gate):** dado T em `em_validacao`, quando o harness roda os testes declarados em T e o modelo principal avalia cada critério de aceite, então T só vira `concluida` se todos os comandos de teste saírem com código 0 e todos os critérios estiverem `atendido: true` com evidência; senão T vira `reprovada`, com o motivo, e volta ao responsável.
+- **H5.f (agente não conclui):** quando um agente de execução grava `status: concluida` direto no arquivo da tarefa, então, na próxima leitura, o harness detecta que falta o bloco de validação válido, devolve a tarefa a `em_validacao` e registra o evento na auditoria.
+
+### H6 · Telas (requisito de entrada 6)
+Como usuário, quero quatro telas, para operar tudo pelo navegador.
+- **H6.a (projeto):** listar, buscar e escolher projeto (GitHub, local, novo); mostra o ativo e se ele tem `.harness/`.
+- **H6.b (sessão principal):** chat com o histórico da sessão, indicador do modelo principal, ações "quebrar em tarefas" e "delegar", e o fluxo de contexto e grill (H3).
+- **H6.c (tarefas e agentes):** tarefas agrupadas por estado, com responsável (agente e modelo), critérios e último resultado de validação; agentes com estado (conectado, executando, cota esgotada até, desconectado), ordem de fallback editável e as últimas trocas.
+- **H6.d (memória e plano):** índice da memória com abertura de cada fato, `spec.md`, `plan.md`, resultado da revisão, estado da aprovação, etapas puladas, desvios do contrato (RF-108) e o handoff atual.
+- **Critério comum:** cada tela funciona com o servidor e os motores injetados com respostas gravadas (RNF-105), sem rede.
+
+## Requisitos funcionais (delta)
+
+### Projeto ativo
+- **RF-101 (fontes de projeto):** o sistema DEVE oferecer três fontes, normalizadas no mesmo formato `{ id, origem: "github" | "local" | "novo", caminho, remoto?, temHarness }`: (a) repositórios do GitHub pela listagem da base (RF-003) ou, quando a conexão é pelo `gh`, por `gh repo list` com saída JSON; (b) diretórios locais registrados (RF-004 da base); (c) projeto novo (RF-102).
+  - **Aceite:** com os executores injetados, as duas formas da fonte (a) devolvem a mesma lista normalizada para respostas gravadas equivalentes.
+- **RF-102 (projeto novo):** DEVE criar o projeto com nome que casa com `^[A-Za-z0-9_.-]{1,100}$`, `git init`, `.harness/` e registro; com a opção GitHub marcada, DEVE criar o remoto por `gh repo create` e configurar `origin` sem credencial na URL. Falha na criação remota não desfaz o projeto local: ele fica registrado com `remoto: null` e o erro é mostrado.
+  - **Aceite:** nome inválido é recusado antes de qualquer comando; teste confere que nenhum token aparece em `.git/config` nem nos argumentos passados ao `git`.
+- **RF-103 (estado por projeto):** o estado local de cada projeto DEVE ficar em `<SDD_HARNESS_HOME>/projetos/<id>/` (pasta `0700`, arquivos `0600`), com ao menos `sessao.json` (`session_id` do motor do chat) e `agentes-estado.json` (indisponibilidade por cota). A troca de projeto DEVE só mudar o `ativoId` da base e não DEVE escrever no repositório.
+  - **Aceite:** teste ativa A, B e A e confere o mesmo `session_id` e o hash dos arquivos de `.harness/` do A inalterado.
+- **RF-104 (inicialização explícita):** `.harness/` só DEVE ser criado por ação do usuário (H1.e) ou na criação de projeto novo.
+
+### Memória `.harness/`
+- **RF-105 (estrutura):** a inicialização DEVE criar a estrutura do contrato, com `.harness/.gitignore` que exclui `.lock` e `tmp/`.
+- **RF-106 (apontadores):** DEVE acrescentar a `CLAUDE.md` e `AGENTS.md` um bloco entre `<!-- sdd-harness:inicio -->` e `<!-- sdd-harness:fim -->` que manda ler `.harness/memory/INDEX.md`, `.harness/handoff.md` e a tarefa em andamento, e resume as regras (só o modelo principal conclui; status muda pelo CLI do pacote; nenhum segredo em `.harness/`). Reexecutar substitui só o bloco.
+  - **Aceite:** inicializar duas vezes produz o mesmo arquivo; o conteúdo fora do bloco é preservado.
+- **RF-107 (fato de memória):** cada fato DEVE ser um arquivo `memory/<slug>.md` com os campos do contrato; criar, mudar ou arquivar um fato DEVE atualizar o `INDEX.md` na mesma operação, sob lock (RNF-102).
+- **RF-108 (leitura consistente):** o sistema DEVE validar `.harness/` contra o contrato ao abrir o projeto e a cada leitura de tarefa, e mostrar na tela de memória e plano cada desvio (arquivo, campo, regra).
+
+### Início de projeto
+- **RF-109 (contexto opcional):** DEVE aceitar texto e caminhos dentro do repositório (caminho fora dele é recusado) como entrada da sessão principal.
+- **RF-110 (grill):** DEVE apresentar uma pergunta por vez, vinda da sessão principal em formato estruturado (`{ pergunta, porque, opcoes?: [{ rotulo, tradeoff }] }`); respostas e pulos ficam em `.harness/plan/grill.md`, na ordem.
+  - **Aceite:** com respostas gravadas, a segunda pergunta não aparece antes de a primeira ser respondida ou pulada.
+- **RF-111 (artefatos do plano):** DEVE gravar `plan/spec.md` e `plan/plan.md` gerados pela sessão principal.
+- **RF-112 (aprovação):** DEVE gravar `plan/aprovacao.json` só por ação explícita do usuário na interface, com o SHA-256 de `spec.md` e `plan.md`.
+- **RF-113 (pulos):** DEVE registrar `etapas_puladas` (`contexto`, `grill`) com data, inclusive quando as duas são puladas.
+- **RF-114 (revisão pelo principal):** antes da aprovação, a sessão principal DEVE revisar spec e plano com um checklist fixo e explícito (cada requisito tem critério verificável; cada tarefa prevista aponta para um requisito; riscos e fora de escopo existem; nenhum segredo) e devolver `{ itens: [{ regra, ok, observacao }] }` validado por esquema. Saída inválida é refeita até 2 vezes com o erro de validação no prompt; se persistir, a revisão fica `falhou` e é mostrada ao usuário, que ainda pode aprovar (a aprovação registra `revisao: "falhou"`).
+- **RF-115 (gate de início):** nenhuma tarefa DEVE passar a `em_andamento` sem `aprovacao.json` cujos hashes conferem com os arquivos atuais.
+
+### Agentes e fallback
+- **RF-116 (adaptadores):** cada agente (Claude Code, Codex, Antigravity, Copilot) DEVE ter um adaptador com a mesma interface: `disponivel()` (CLI instalado e conectado), `iniciar(tarefa, contexto)`, `retomar(handoff)`, `parar()` e `classificar(saida, codigo)`, que devolve `{ categoria: "ok" | "cota_esgotada" | "auth" | "transitorio" | "desconhecido", retentavel, disponivelEm? }`.
+  - **Aceite:** um teste de contrato único roda contra os quatro adaptadores com saídas gravadas de cada CLI, com ao menos um caso de cota esgotada por agente; adaptador sem esse caso gravado reprova o teste.
+- **RF-117 (tarefas pelo principal):** tarefas propostas pela sessão principal DEVEM vir em saída estruturada (`--json-schema` do motor, D-081) e passar no esquema do contrato antes de gravadas.
+- **RF-118 (máquina de troca, D-084):** a troca DEVE ser executada por código, na ordem de H4.b, e ser idempotente: se o processo cair no meio, ao reabrir o harness retoma do último passo concluído registrado em `auditoria/trocas.jsonl` (`passos_concluidos`).
+- **RF-119 (seleção do próximo):** o próximo agente DEVE ser o primeiro da ordem que está selecionado, `disponivel()` e sem indisponibilidade ativa no estado local; o agente que acabou de esgotar nunca é escolhido na mesma troca.
+- **RF-120 (aviso):** toda troca e toda parada DEVEM gerar aviso na interface em até 5 segundos depois da classificação, com agente anterior, próximo (ou "nenhum"), tarefa e motivo.
+- **RF-121 (redirecionamento manual):** mudar o responsável de uma tarefa em andamento DEVE passar pela mesma máquina de troca, com motivo `redirecionamento`.
+
+### Sessão principal e gate
+- **RF-122 (motor do chat atrás de interface):** a sessão principal DEVE falar com o motor por uma interface `enviar({ sessionId?, mensagem, esquema? }) → { sessionId, texto, estruturado?, erro? }`. A implementação real usa `claude -p` com `--output-format json`, `--resume <session_id>` a partir da segunda mensagem e `--json-schema` quando houver esquema; nenhuma chave de API é lida ou exigida (D-081).
+  - **Aceite:** com motor gravado, o segundo envio usa o `session_id` devolvido pelo primeiro; o processo do motor não recebe `ANTHROPIC_API_KEY` injetada pelo harness.
+- **RF-123 (papéis):** `config.json` DEVE ter exatamente um `principal` e zero ou mais `execucao`, cada um com agente e modelo; configuração sem principal é recusada.
+- **RF-124 (gate de conclusão):** a transição `em_validacao → concluida` DEVE exigir, gravado na tarefa: (a) cada comando de `testes` rodado pelo harness (não pelo modelo), com código de saída 0, saída resumida e o commit avaliado; (b) a avaliação estruturada do modelo principal com `atendido: true` e `evidencia` não vazia para cada critério; (c) o autor da validação com papel `principal` na configuração vigente.
+- **RF-125 (autocorreção do estado):** tarefa `concluida` sem validação que satisfaça o RF-124 DEVE voltar a `em_validacao`, com evento `conclusao_invalida` na auditoria.
+- **RF-126 (mudanças de estado pela API):** a interface e o CLI do pacote (`sdd-harness tarefa <id> <ação>`) DEVEM ser o único caminho que muda `status`, com verificação das transições; o bloco do RF-106 instrui os agentes a usar esse comando em vez de editar o arquivo.
+
+### Telas
+- **RF-127 (quatro telas):** DEVE haver as telas de H6, navegáveis sem recarregar a página, cada uma com estado vazio, carregando e erro.
+- **RF-128 (eventos ao vivo):** mudanças de tarefa, de agente e trocas DEVEM chegar à interface pelo canal WebSocket já existente, autenticado como na base.
+
+## Requisitos não funcionais (delta)
+- **RNF-101 (nenhum segredo em `.harness/`, Art. IV):** toda escrita em `.harness/` DEVE passar por um detector antes de ir ao disco. Ele cobre pelo menos: chaves de API da Anthropic, OpenAI e Google; tokens do GitHub (clássico, fine-grained e OAuth); chaves de acesso da AWS; blocos de chave privada PEM; e campos JSON cujo nome contenha `token`, `secret`, `senha`, `password` ou `apikey` com valor que não seja uma referência (`env:NOME`, `cofre:descricao`). Achado bloqueia a escrita inteira.
+  - **Aceite:** teste com um exemplo sintético de cada padrão confere a recusa e que nenhum arquivo, nem temporário, ficou no disco.
+- **RNF-102 (escrita atômica e concorrência):** toda escrita em `.harness/` DEVE ser atômica (arquivo temporário em `.harness/tmp/` e renomeação no mesmo volume) e feita sob o lock `.harness/.lock`, criado de forma exclusiva com `{ pid, dono, criadoEm }`. Lock com mais de 120 segundos e processo inexistente é abandonado e pode ser tomado, com evento na auditoria. Quem não obtém o lock em 10 segundos falha com erro `lock_ocupado`, retentável.
+  - **Aceite:** dois escritores concorrentes no mesmo arquivo terminam com um JSON válido igual a uma das duas versões, nunca uma mistura; leitura durante a escrita nunca vê arquivo parcial.
+- **RNF-103 (segurança herdada, Art. IV):** toda rota nova segue o RNF-001 da base (localhost, `Host`, `Origin`, `X-Harness-Token`); CLIs de agentes, `gh` e `git` são chamados com `execFile` e lista de argumentos, sem shell; caminhos recebidos são resolvidos e precisam estar dentro do projeto ativo.
+- **RNF-104 (neutralidade do pacote, Art. VIII):** os modelos de `.harness/`, o bloco de `CLAUDE.md`/`AGENTS.md` e os prompts embutidos não DEVEM citar o curso, a pós, este repositório nem ids de decisão `D-0xx`; o teste do `dist/` da base (RNF-004) passa a cobrir esses arquivos.
+- **RNF-105 (testabilidade offline, Art. III):** `gh`, `git`, os quatro CLIs de agentes, o motor do chat, o relógio e o gerador de ids DEVEM ser injetáveis; a suíte inteira roda sem rede e sem os CLIs instalados, com respostas gravadas em `test/fixtures/` (saídas sintéticas, sem dado real de conta).
+- **RNF-106 (auditoria só de acréscimo):** `auditoria/trocas.jsonl` só recebe linhas novas; o sistema DEVE recusar reescrever ou apagar linhas e DEVE apontar como desvio (RF-108) um arquivo com menos linhas que no último commit.
+- **RNF-107 (custo, Art. V):** nenhum custo de API: o motor usa o login do CLI (D-081) e os agentes, os logins da base. O harness não chama o motor em laço sem ação do usuário ou evento de tarefa: no máximo 2 retentativas por chamada de validação, revisão ou geração de tarefas. Não há infraestrutura em nuvem neste projeto; `teto_diario_usd` não se aplica.
+- **RNF-108 (proveniência, Art. VIII):** fato de memória sem `fonte` e `data` é recusado; fato inferido pelo modelo leva `certeza: inferido`.
+- **RNF-109 (tamanho de contexto):** o `INDEX.md` tem uma linha por fato, para os agentes carregarem o índice e abrirem só o necessário; o handoff tem no máximo 200 linhas.
+
+## Contrato de `.harness/`
+Formato e campos obrigatórios. A implementação (parser, esquemas) fica para o plano.
+
+```
+.harness/
+  config.json
+  handoff.md
+  memory/INDEX.md
+  memory/<slug>.md
+  plan/spec.md · plan/plan.md · plan/grill.md · plan/revisao.json · plan/aprovacao.json
+  tasks/INDEX.md
+  tasks/<id>.json
+  auditoria/trocas.jsonl
+  .gitignore            (exclui .lock e tmp/)
+```
+
+### `config.json`
+| campo | tipo | regra |
+|---|---|---|
+| `versao` | inteiro | `1` |
+| `agentes` | lista de ids | subconjunto de `claude-code`, `codex`, `antigravity`, `copilot` |
+| `fallback` | lista de ids | permutação de `agentes`; não vazia |
+| `papeis.principal` | `{ agente, modelo }` | exatamente um (RF-123); restrição de agente pendente (MA-P4) |
+| `papeis.execucao` | lista de `{ agente, modelo, tipos? }` | `tipos`: tipos de tarefa atendidos; ausente = todos |
+| `testes_padrao` | lista de comandos | usada quando a tarefa não declara `testes` |
+| `segredos` | lista de `{ nome, onde }` | só o local (`env:NOME`, `cofre:descricao`), nunca o valor |
+
+Credenciais, `session_id` e indisponibilidade por cota ficam fora daqui (estado local), porque são da máquina e da conta, não do projeto.
+
+### `memory/<slug>.md` e `memory/INDEX.md`
+- `slug`: `^[a-z0-9-]{3,60}$`, único.
+- Cabeçalho de linhas `chave: valor` (sem aninhamento), seguido do texto: `titulo`, `tipo` (`decisao` | `fato` | `restricao` | `preferencia` | `contexto`), `fonte` (usuário, arquivo ou agente), `data` (ISO 8601), `autor` (`agente/modelo` ou `usuario`), `certeza` (`confirmado` | `inferido`), `status` (`ativo` | `arquivado`), `substitui` (opcional, slug).
+- Um fato por arquivo. Mudar uma decisão cria um fato novo com `substitui` e arquiva o antigo, para preservar o histórico.
+- `INDEX.md`: uma linha por fato ativo, `- [titulo](slug.md) · tipo · data · resumo de uma linha`; arquivados numa seção separada.
+
+### `plan/`
+- `spec.md` e `plan.md`: texto livre gerado pela sessão principal.
+- `grill.md`: lista ordenada de `{ pergunta, resposta | "pulada", data }`.
+- `revisao.json`: `{ data, revisor: { agente, modelo }, resultado: "ok" | "com_achados" | "falhou", itens: [{ regra, ok, observacao }] }`.
+- `aprovacao.json`: `{ aprovadoPor: "usuario", data, hashSpec, hashPlano, revisao, etapas_puladas: [{ etapa: "contexto" | "grill", data }] }`. Hash diferente dos arquivos atuais = sem aprovação (H3.f).
+
+### `tasks/<id>.json`
+| campo | regra |
+|---|---|
+| `id` | `^T-[0-9]{3,5}$` |
+| `titulo`, `descricao` | não vazios |
+| `tipo` | texto curto em kebab (casa com `papeis.execucao[].tipos`) |
+| `requisito` | referência ao requisito do plano |
+| `criterios` | lista não vazia de `{ id, texto }`, cada texto verificável |
+| `testes` | lista de comandos; ausente herda `testes_padrao`; lista final vazia = a tarefa não pode ser concluída |
+| `responsavel` | `{ agente, modelo }` ou `null` |
+| `status` | estado da tabela abaixo |
+| `historico` | lista só de acréscimo de `{ de, para, por, data, motivo }` |
+| `validacao` | obrigatório em `concluida`: `{ commit, testes: [{ comando, codigo, resumo }], criterios: [{ id, atendido, evidencia }], validador: { agente, modelo }, data }` |
+| `bloqueio` | obrigatório em `bloqueada`: `{ motivo, desde }` |
+
+**Estados e transições permitidas** (qualquer outra é recusada):
+
+| de | para | quem | condição |
+|---|---|---|---|
+| `pendente` | `em_andamento` | harness, ao iniciar o agente | aprovação válida (RF-115) e `responsavel` definido |
+| `em_andamento` | `em_validacao` | agente de execução ou harness | trabalho comitado |
+| `em_andamento` | `pendente` | harness | troca de agente ou redirecionamento, com handoff gravado |
+| `em_andamento` | `bloqueada` | harness ou agente | motivo informado |
+| `bloqueada` | `pendente` | usuário ou principal | motivo resolvido |
+| `em_validacao` | `concluida` | só o principal | RF-124 satisfeito |
+| `em_validacao` | `reprovada` | principal, ou harness quando um teste falha | motivo por critério ou teste |
+| `reprovada` | `em_andamento` | harness | mesmo responsável ou outro |
+| `concluida` | `em_validacao` | harness | só pela autocorreção (RF-125) |
+| qualquer, exceto `concluida` | `cancelada` | usuário ou principal | motivo |
+
+`tasks/INDEX.md` é derivado (uma linha por tarefa: id, título, status, responsável) e regenerado a cada mudança.
+
+### `handoff.md`
+Seções obrigatórias, nesta ordem: `Projeto e branch` (com último commit); `Tarefa` (id e status); `De` e `Para` (agente e modelo, ou `a definir`); `Motivo` (`cota_esgotada` | `redirecionamento` | `manual` | `fim_de_sessao`); `Feito e testado`; `Falta`; `Arquivos tocados`; `Comandos de teste e último resultado`; `Decisões aplicadas` (slugs da memória); `Perguntas abertas`; `Data`. Há um handoff só; o anterior fica no histórico do git. Máximo de 200 linhas (RNF-109).
+
+### `auditoria/trocas.jsonl`
+Uma linha JSON por troca ou parada: `{ id, tipo: "troca", data, tarefa, de: { agente, modelo }, para: { agente, modelo } | null, motivo, categoria_detectada, versao_cli, disponivelEm?, commit?, passos_concluidos, resultado: "trocado" | "parado" | "falhou", erro? }`. `passos_concluidos` usa os nomes `handoff`, `commit`, `marcar_indisponivel`, `iniciar_proximo`, `avisar`. O mesmo arquivo recebe os eventos `tipo: "conclusao_invalida"` (RF-125) e `tipo: "lock_tomado"` (RNF-102).
+
+## Esclarecimentos técnicos decididos (delegados)
+| ambiguidade | decisão | porquê (boa prática) |
+|---|---|---|
+| Como garantir que só o principal conclui | Transição validada por código (RF-124) e autocorreção na leitura (RF-125); o bloco do `AGENTS.md` só orienta | **Gate programático em vez de instrução no prompt:** a regra crítica vira código que reprova. Evita confiar que o agente obedece a um texto (1.4 workflows com gates). |
+| Quem roda os testes do gate | O harness roda os comandos e lê o código de saída; o modelo avalia só os critérios | **Verificação determinística antes do julgamento do modelo:** o modelo não declara verde o que falhou (4.4 validação, 5.5 revisão humana e calibração). |
+| Quem valida o trabalho | O principal, em instância separada da que executou | **Revisão por instância independente:** quem escreveu não revisa o próprio trabalho (4.6 revisão multi-instância). |
+| Formato da saída do principal (tarefas, revisão, grill, validação) | Saída estruturada com esquema (`--json-schema`), validação e até 2 retentativas com o erro no prompt | **Saída estruturada validada com retentativa guiada pelo erro.** Evita parsear texto livre (3.6 CI com `-p`, 4.3 saída estruturada, 4.4 retentativa). |
+| Como detectar cota | Classificador por adaptador com saídas gravadas; o que não é reconhecido vira `desconhecido` e para, sem trocar | **Erros estruturados com categoria e falha fechada:** troca indevida espalharia trabalho entre agentes sem motivo (2.2 erros estruturados, 5.3 propagação de erros). |
+| Onde ficam o `session_id` e a cota esgotada | Estado local em `<SDD_HARNESS_HOME>/projetos/<id>/`, fora do git | São da máquina e da conta; versionar geraria conflito entre máquinas (1.7 sessões). |
+| Tarefas num arquivo ou em vários | Um JSON por tarefa, com índice derivado | Menos conflito de merge entre agentes, validação por esquema, índice curto que preserva contexto (5.1 preservação de contexto). |
+| Fato de memória | Um arquivo por fato (pedido do dono) com `fonte`, `data` e `certeza` | **Proveniência e incerteza explícitas**; o índice evita carregar toda a memória (5.6 proveniência). |
+| Troca interrompida no meio | Passos registrados e retomada idempotente | Uma queda não pode duplicar commit nem iniciar dois agentes (5.3 propagação de erros). |
+| Erro transitório | Até 2 retentativas com espera crescente, depois para e avisa | **Escalonamento com limite:** evita laço que gasta cota (5.2 escalonamento). |
+| Lock | Arquivo de criação exclusiva, prazo de 120 s, tomada auditada | Sem serviço extra, funciona em Windows, macOS e Linux; o prazo evita lock eterno após queda. |
+| Indisponibilidade sem horário informado | 60 minutos, ajustável pelo usuário na tela de agentes | Valor conservador que evita voltar ao agente esgotado em segundos; não muda produto nem custo. |
+| Fonte da lista do GitHub | Reusa a API da base e, com conexão `gh`, o `gh repo list`, ambos normalizados | Reuso do que já está testado; uma forma normalizada para a tela. |
+
+## Componente Claude e tarefas da prova
+O modelo principal (Claude Code headless, D-081) conversa, faz o grill, gera spec e plano, revisa, quebra em tarefas e valida; os agentes executam. Testes: o motor do chat e os quatro CLIs são trocados por respostas gravadas (RNF-105), incluindo resposta fora do esquema (para a retentativa), cota esgotada de cada agente, erro de autenticação e erro desconhecido.
+
+Tarefas CCAR-F exercitadas:
+- 1.2 (coordenador e subagentes): o principal coordena os agentes de execução.
+- 1.3 (passagem de contexto): handoff e prompt de retomada.
+- 1.4 (gates e handoff para humano): aprovação do plano, gate de conclusão, parada sem agente.
+- 1.6 (decomposição de tarefas): quebra do plano em tarefas com critérios.
+- 1.7 (sessões e `--resume`): uma sessão principal por projeto.
+- 2.2 (erros estruturados): classificação dos adaptadores.
+- 3.1 (hierarquia de CLAUDE.md): apontadores em `CLAUDE.md` e `AGENTS.md`.
+- 3.6 (Claude Code com `-p` e `--json-schema`): motor do chat.
+- 4.1 (critérios explícitos): checklist da revisão e critérios por tarefa.
+- 4.3 e 4.4 (saída estruturada, validação e retentativa).
+- 4.6 (revisão multi-instância): validação pelo principal.
+- 5.1 (preservação de contexto): memória por fato, índice curto, handoff.
+- 5.2 e 5.3 (escalonamento e propagação de erros): retentativas limitadas, parada e aviso.
+- 5.6 (proveniência e incerteza): `fonte`, `data` e `certeza` nos fatos.
+
+## Fontes dos CLIs (consultadas em 2026-12-11)
+| afirmação | fonte | certeza |
+|---|---|---|
+| `claude -p` com `--output-format json` devolve `result` e `session_id`; `--resume <id>` retoma a conversa; `--json-schema` devolve `structured_output` | Claude Code, "Run Claude Code programmatically" e "CLI reference" (https://code.claude.com/docs/en/headless, https://code.claude.com/docs/en/cli-reference) | confirmado na busca; flags exatas reconferidas no plano |
+| `codex exec` roda sem interface; `--json` emite eventos em JSON Lines; `codex exec resume <SESSION_ID>` ou `--last` retoma; usa as credenciais salvas do CLI | OpenAI, "Non-interactive mode" (https://developers.openai.com/codex/noninteractive) | confirmado na busca |
+| Texto ou código de saída de cota esgotada de cada CLI | nenhuma fonte oficial encontrada | NÃO VERIFICADO: o plano grava saídas de cada CLI antes de escrever os classificadores |
+| Modo não interativo e retomada do Antigravity CLI e do Copilot CLI | não consultado nesta fase | NÃO VERIFICADO |
+| `gh repo list` com saída JSON e `gh repo create` com visibilidade | manual do GitHub CLI, não consultado nesta fase | NÃO VERIFICADO |
+
+## Fora de escopo
+- Migrar este repositório para `.harness/`, ou mudar os hooks, gates e memória dele (D-083).
+- Chave de API no orquestrador ou cobrança por uso de API (D-081).
+- Dois agentes de execução ao mesmo tempo no mesmo projeto [PENDENTE: MA-P5].
+- Sincronizar `.harness/` entre máquinas além do git normal; push e pull continuam do usuário, salvo resposta de MA-P1.
+- Agentes além dos quatro do catálogo (D-082); um novo exige spec própria.
+- Guardar a transcrição da sessão principal em `.harness/` [PENDENTE: MA-P3].
+- Publicação da 0.9.0 no npm [PENDENTE: MA-P6].
+- Notificação fora do navegador (celular, e-mail).
+
+## Riscos
+| risco | efeito | mitigação |
+|---|---|---|
+| A mensagem de cota muda numa versão nova de um CLI | troca não acontece ou acontece por engano | classificação fechada (`desconhecido` para e avisa); teste de contrato com saídas gravadas; versão do CLI registrada na auditoria |
+| Agente edita `.harness/` fora da API | estado incoerente, conclusão sem validação | validação a cada leitura (RF-108) e autocorreção (RF-125) |
+| Repositório público com `.harness/` | exposição do contexto do projeto | detector de segredos (RNF-101); aviso na inicialização quando o remoto é público |
+| Falso negativo do detector de segredos | segredo versionado | padrões dos provedores e campos nomeados; o bloco do `AGENTS.md` recomenda gitleaks na esteira do projeto |
+| A cota do principal acaba | nada é planejado nem concluído | tarefas ficam em `em_validacao`, com aviso e horário de retorno; alternativa depende de MA-P4 |
+| Conflito de merge em `.harness/` entre máquinas | arquivo inválido | um arquivo por tarefa e por fato; a validação aponta o arquivo |
+| Lock abandonado após queda | escrita travada | prazo de 120 s com tomada auditada |
+| Mudança no `--resume` ou no `--json-schema` | sessão principal quebra | motor atrás de interface (RF-122) e teste de contrato do motor com respostas gravadas |
+
+## Decisões do dono que esta spec usa
+D-080 (pacote público genérico, base v0.8.0), D-081 (chat pelo `claude -p --resume`), D-082 (quatro agentes com adaptador), D-083 (`.harness/` só nos projetos do pacote), D-084 (fallback automático e auditado).
+
+## Perguntas ao dono
+| id | pergunta | bloqueia | opções | recomendação |
+|---|---|---|---|---|
+| MA-P1 | Na troca automática (D-084), em que branch o harness comita, e ele faz push? | RF-118 (passo `commit`), H4.b | (a) commit no branch atual, sem push: simples, mas outra máquina não vê o trabalho; (b) commit num branch de trabalho do harness (`harness/<tarefa>`), sem push: protege o branch principal, deixa branches para limpar; (c) como (b), com push: continuidade entre máquinas, mas escreve no remoto do usuário sem ação dele | (b): não toca o branch principal e não escreve no remoto sem ação do usuário |
+| MA-P2 | Visibilidade padrão do repositório criado pelo `gh repo create` | RF-102, H1.c | (a) privado por padrão, mudável na hora: seguro, um clique a mais para quem quer público; (b) sem padrão, o usuário sempre escolhe: explícito, um passo a mais; (c) público por padrão: rápido, risco de expor `.harness/` | (a): nada público por padrão (Art. IV) |
+| MA-P3 | A transcrição da sessão principal entra em `.harness/` (versionada)? | H5.a, RNF-101 | (a) não: só fatos e decisões viram memória, a conversa fica no CLI local; menos risco, perde o texto completo; (b) sim, resumida por sessão: rastro legível, mais tokens e risco de dado sensível; (c) sim, completa: tudo versionado, maior risco e repositório pesado | (a): a memória por fato preserva o que importa sem versionar a conversa |
+| MA-P4 | O papel `principal` pode ser de outro agente além do Claude Code? | RF-123, H5.d, risco "cota do principal" | (a) só Claude Code na 0.9, coerente com D-081; se a cota acabar, a validação espera; (b) qualquer agente, com motor de chat por adaptador: continuidade total, escopo bem maior; (c) Claude Code principal e um segundo par como "reserva" só para validar: meio-termo, exige validação por outro CLI | (a): mantém o escopo da 0.9 e a D-081; a reserva pode vir numa spec seguinte |
+| MA-P5 | Na 0.9, mais de um agente de execução pode trabalhar ao mesmo tempo no mesmo projeto? | fora de escopo, RNF-102, tela de agentes | (a) não, um por vez por projeto, mais a sessão principal: simples, sem conflito de arquivos; (b) sim, em worktrees separados: mais rápido, exige isolamento e merge | (a): o pedido fala em "um de cada vez ou alternando", e o lock fica simples |
+| MA-P6 | A 0.9.0 será publicada no npm ao fim do projeto? | só a fase publicar | (a) sim, pelo workflow OIDC da base; (b) só depois de uso local por um período; (c) decidir na fase verificar | (c): a spec e o plano não dependem disso |
+
+## Próximo passo
+Com MA-P1, MA-P4 e MA-P5 respondidas, a spec segue para o arquiteto (fase planejar). MA-P2, MA-P3 e MA-P6 não bloqueiam o plano, mas precisam de resposta antes da implementação das partes que tocam.
