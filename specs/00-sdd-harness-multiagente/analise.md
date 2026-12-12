@@ -177,3 +177,10 @@ Conclusão: nada contradiz o plano aprovado, e não é preciso levar a reaprova�
 - O avanço para `implementar` é do dono.
 
 **APROVADO**
+
+## Aplicação da rodada 3
+- R3-01: caso C8 (i, ii, iii) na T060 de `tasks.md`; `spec.md` (item 3 da falha fechada: "caso C8" e recusa por credencial embutida na URL; item 6: URL com credencial embutida recusada no início).
+- R3-02: campo opcional `integracao` no contrato `tasks/<id>.json` de `spec.md` e caso de esquema na T020 de `tasks.md`.
+- R3-03: C1 da T060 fixa `execFile` assíncrono, timeout de 10 s e `!node "<caminho>"` com aspas no Windows.
+- R3-04: "MA-P9 respondida (D-093)" e D-093 nas listas de `spec.md`, `tasks.md`, `matriz.md` e `adr/0007-*.md`; a MA-P6 segue pendente.
+- O veredito não muda; `plan.md` intocado.
