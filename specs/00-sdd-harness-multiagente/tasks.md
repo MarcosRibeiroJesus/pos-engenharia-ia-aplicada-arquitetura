@@ -65,7 +65,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/apontadores.test.js`: inicializar duas vezes gera o mesmo arquivo; conteúdo fora do bloco intacto byte a byte, com LF e com CRLF; arquivo inexistente é criado só com o bloco.
   - **Aceite:** teste verde.
   - **Depende de:** nenhuma.
-- [ ] T031 [engenheiro-claude] `A/inicializar-harness.js`: cria a estrutura do contrato a partir de `modelos/harness/` (neutros) só por ação explícita, `.gitignore` com `.lock` e `tmp/`, aviso quando o remoto é público · RF-104, RF-105 · Art. IV
+- [x] T031 [engenheiro-claude] `A/inicializar-harness.js`: cria a estrutura do contrato a partir de `modelos/harness/` (neutros) só por ação explícita, `.gitignore` com `.lock` e `tmp/`, aviso quando o remoto é público · RF-104, RF-105 · Art. IV
   - **Teste vermelho:** `AT/inicializar-harness.test.js`: todos os arquivos do contrato existem e o `.gitignore` tem `.lock` e `tmp/`; sem `confirmar: true` nada é criado; remoto público gera aviso; modelos sem termos da pós.
   - **Aceite:** teste verde.
   - **Depende de:** T024, T030.
