@@ -6,6 +6,11 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-12 · D-099 · 01-doom: telemetria sem ingestão pública (P8=A) e Guardrail só com a base (P9=A) · fonte: Marcos
+- **D01-P8 (múltipla escolha no chat):** "A: sem ingestão". O operador envia o arquivo de telemetria exportado com a própria CLI e credenciais; o Pages mostra relatórios pós-partida já gerados; nenhum endpoint público na AWS. Boa prática: segurança por padrão com superfície mínima; evita a conta pagando abuso de endpoint anônimo.
+- **D01-P9:** "A: nenhum extra". O Guardrail do produto usa só a base da plataforma (coerente com P8=A: só o operador alimenta o modelo). Boa prática: controle proporcional à exposição.
+**Aplicado em:** `DECISOES.md` (delta 01-doom); `specs/01-doom/spec.md` (RF-005, RF-013, RNF-001, RNF-002, Perguntas ao dono), branch `modulo/01-fundamentos-ia-llms/doom`, PR #72.
+
 ### 2026-12-12 · D-098 · 01-doom: respostas da fase esclarecer gravadas e P6 resolvida (sem hospedagem AWS) · fonte: Marcos
 - Respostas dadas no chat em 2026-11-26 e registradas só na spec (PR #72), agora gravadas: **P1=C** (Jev + Astra adiado; atualiza a D-078 no prazo, não no desenho); **P2** código do port no repositório e jogo no navegador, para qualquer pessoa baixar; **P3=A** modelo YOLO oficial de fonte pública baixado no build, com licença registrada; **P4** valores da aula não reproduzidos, só a ideia de jogar sozinho; **P5=B** a parte com Claude consome a `00-plataforma-agentes`; **P7** entradas do agente: pixels e estado do motor; escopo: zerar uma fase com navegação completa (risco registrado para o plano).
 - **P6 (2026-12-12, múltipla escolha no chat):** a spec tinha P6 como "site AWS privado" e também como pendente. O Marcos escolheu **"Só repositório/Pages"**: o jogo roda no navegador a partir do build do repositório ou do GitHub Pages, sem S3/CloudFront; a AWS entra só na parte com Claude. Boa prática: resolver ambiguidade antes do plano; evita planejar infraestrutura que ninguém pediu.
