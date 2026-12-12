@@ -6,6 +6,10 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-12 · D-096 · Corrigir o CI do PR #79 no próprio PR · fonte: Marcos
+- **D-096:** o PR #79 (pacote npm genérico) estava bloqueado por check vermelho (`harness/gates`: o `test_pacote_npm.py` exige o `dist/`, que o CI não gerava). Perguntado se a correção ia no próprio #79 ou em PR novo (D-032), o Marcos escolheu "Corrigir no próprio #79". Alcance: só este caso, um PR nunca mergeado com correção só de CI; não muda a D-032 em geral. Boa prática: corrigir a causa no gate do CI em vez de pular o check; evita forçar merge com check vermelho ou empilhar a correção num PR que depende do quebrado.
+**Aplicado em:** `.github/workflows/harness.yml` (passo "Build do pacote npm (dist/)" antes dos testes do harness), branch `harness/pacote-npm-generico`, commit `f6ec825`, PR #79.
+
 ### 2026-12-12 · D-095 · Gravar decisão na memória compartilhada é obrigatório e sem pergunta · fonte: Marcos
 - **D-095:** ao pedir que a D-094 fosse gravada, o Marcos disse no chat: "always record without questioning, recording decisions is a mandatory rule!". Regra: toda decisão dele ou delegada é gravada na memória compartilhada no mesmo turno, sem perguntar se pode gravar, pelo fluxo de escrita segura (D-046). Pendências continuam como pendências. Atualiza a D-025 e a D-046 no ponto da confirmação. Boa prática: estado persistente fora da conversa; evita decisão que se perde porque ficou esperando um ok que ninguém deu.
 **Aplicado em:** `CLAUDE.md` (Memória compartilhada, Quem grava), `AGENTS.md` §2, `.claude/skills/decisao-do-dono/SKILL.md` e `.agents/skills/decisao-do-dono/SKILL.md`; branch `harness/d095-gravar-decisao-sem-perguntar`, commit `bee8c59`; `DECISOES.md` (delta).
