@@ -99,11 +99,11 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/projetos.test.js`: a API da base e o `gh` gravado (T011) devolvem a mesma lista normalizada; falha de uma fonte não esconde a outra.
   - **Aceite:** teste verde; `gh` injetável.
   - **Depende de:** T011, T036.
-- [ ] T041 [P] [engenheiro-seguranca] Projeto novo em `A/projetos.js`: valida o nome antes de qualquer comando; `git init`, `.harness/` pela T031, `gh repo create --private` por padrão e sem `--push`; falha remota mantém `remoto: null` · RF-102, Art. IV
+- [x] T041 [P] [engenheiro-seguranca] Projeto novo em `A/projetos.js`: valida o nome antes de qualquer comando; `git init`, `.harness/` pela T031, `gh repo create --private` por padrão e sem `--push`; falha remota mantém `remoto: null` · RF-102, Art. IV
   - **Teste vermelho:** `AT/projetos.test.js`: nome inválido recusado antes de qualquer comando; argv do `gh` com `--private` e sem `--push`; nenhum token em `.git/config` nem no argv; falha remota mantém `remoto: null`.
   - **Aceite:** teste verde.
   - **Depende de:** T031, T040.
-- [ ] T042 [engenheiro-claude] Estado local por projeto em `<SDD_HARNESS_HOME>/projetos/<id>/` (`sessao.json`, `agentes-estado.json`, `execucao.json`, `chat.jsonl`, pasta `0700` e arquivos `0600`) e troca de projeto que muda só `ativoId` · RF-103
+- [x] T042 [engenheiro-claude] Estado local por projeto em `<SDD_HARNESS_HOME>/projetos/<id>/` (`sessao.json`, `agentes-estado.json`, `execucao.json`, `chat.jsonl`, pasta `0700` e arquivos `0600`) e troca de projeto que muda só `ativoId` · RF-103
   - **Teste vermelho:** `AT/projetos.test.js`: ativar A, B, A mantém o mesmo `session_id`; hash do `.harness/` de A inalterado; permissões `0700` e `0600` em POSIX (no Windows o teste confere só a criação).
   - **Aceite:** teste verde.
   - **Depende de:** T040.
