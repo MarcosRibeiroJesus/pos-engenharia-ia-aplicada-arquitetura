@@ -252,7 +252,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/roteiro-ponta-a-ponta.test.js` (node:test) percorre o fluxo e afirma o estado final de `.harness/` e a auditoria; falha enquanto qualquer etapa não estiver ligada.
   - **Aceite:** teste verde offline; relatório do roteiro manual em `testing/reports/` salvo sem dado pessoal; `npm test --prefix apps/harness-ui` sem rede e sem CLIs instalados.
   - **Depende de:** T082, T083, T084, T085.
-- [ ] T087 [desenvolvedor-site] Pacote: `P/scripts/build-dist.js` copia `modelos/` e `prompts/`; neutralidade do `dist/` (sem termos da pós, `D-0xx` nem "assinatura"); README com no máximo 5 passos; versão 0.9.0 em `package.json` do pacote e da app · RNF-104, RNF-105 · Art. VI, Art. VIII
+- [x] T087 [desenvolvedor-site] Pacote: `P/scripts/build-dist.js` copia `modelos/` e `prompts/`; neutralidade do `dist/` (sem termos da pós, `D-0xx` nem "assinatura"); README com no máximo 5 passos; versão 0.9.0 em `package.json` do pacote e da app · RNF-104, RNF-105 · Art. VI, Art. VIII
   - **Teste vermelho:** `P/test/pacote.test.js` e `harness/testes/test_pacote_npm.py`: varrem `dist/**/modelos/**` e `dist/**/prompts/**` e reprovam termos da pós, `D-\d{3}` e "assinatura"; o README tem no máximo 5 passos numerados; versão `0.9.0`; `dist/` sem arquivo fora da lista de publicação.
   - **Aceite:** testes verdes; `npm pack --dry-run` lista só o esperado; a guarda reprova uma fixture com termo proibido.
   - **Depende de:** T086.

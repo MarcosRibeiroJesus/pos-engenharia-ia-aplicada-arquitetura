@@ -49,7 +49,7 @@ test('CLI sdd-harness --version e subcomando bootstrap funcionam em qualquer pas
   });
 
   const ver = execFileSync(process.execPath, [BIN, '--version'], { encoding: 'utf8' }).trim();
-  assert.equal(ver, '0.8.0');
+  assert.equal(ver, '0.9.0');
 
   const out = execFileSync(process.execPath, [BIN, 'bootstrap', repoDir], {
     encoding: 'utf8',
