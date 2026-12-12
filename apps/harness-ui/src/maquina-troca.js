@@ -58,6 +58,8 @@ export function criarMaquinaTroca(opcoes = {}) {
   const iniciar = opcoes.iniciar ?? (async () => {});
   const avisar = opcoes.avisar ?? (async () => {});
   const aposPasso = opcoes.aposPasso ?? (() => {});
+  const eventos = opcoes.eventos ?? null; // barramento interno (eventos.js); o WebSocket da T080 o consome
+  const parar = opcoes.parar ?? null;
 
   const lerExec = async () => (await estadoLocal.carregar(projetoId, ARQ)) ?? {};
   async function salvar(troca) {
@@ -87,21 +89,28 @@ export function criarMaquinaTroca(opcoes = {}) {
     async marcar_indisponivel(t) {
       const est = (await estadoLocal.carregar(projetoId, 'agentes-estado.json')) ?? {};
       const indisponiveis = { ...(est.indisponiveis ?? {}) };
+      if (t.motivo === 'redirecionamento') return; // troca pedida pelo usuário: o agente anterior não esgotou
       indisponiveis[t.de.agente] = { ate: t.disponivelEm ?? null, motivo: t.motivo, troca: t.id };
       await estadoLocal.salvar(projetoId, 'agentes-estado.json', { ...est, indisponiveis });
     },
     async iniciar_proximo(t) {
-      t.para = (await escolherProximo({ tarefaId: t.tarefaId, de: t.de, motivo: t.motivo, categoria: t.categoria })) ?? null;
+      t.para = t.paraEscolhido ?? (await escolherProximo({ tarefaId: t.tarefaId, de: t.de, motivo: t.motivo, categoria: t.categoria })) ?? null;
       t.resultado = t.para ? 'trocado' : 'parado';
       await salvar(t); // `para` fixo antes de iniciar: a retomada não escolhe outro
       if (t.para) await iniciar({ tarefaId: t.tarefaId, para: t.para, worktree: t.worktree, branch: t.branch, trocaId: t.id });
     },
     async avisar(t) {
+      // RF-120: troca e parada geram aviso; o evento sai com a hora do relógio injetado, logo após a classificação
+      if (eventos && !t.avisoEmitido) {
+        eventos.emitir('troca', { anterior: t.de, proximo: t.para ?? null, tarefa: t.tarefaId, motivo: t.motivo, resultado: t.resultado, trocaId: t.id });
+        t.avisoEmitido = true;
+        await salvar(t); // a retomada não emite de novo
+      }
       if (t.para) await avisar({ tipo: 'troca', tarefa: t.tarefaId, anterior: t.de, proximo: t.para, motivo: t.motivo, trocaId: t.id, em: new Date(agora()).toISOString() });
       const ja = (await auditoria.ler()).eventos.some((e) => e.id === t.id);
       if (!ja) {
         await auditoria.acrescentar({
-          id: t.id, tipo: 'troca', tarefa: t.tarefaId, de: t.de, para: t.para, motivo: t.motivo,
+          id: t.id, tipo: t.motivo === 'redirecionamento' ? 'redirecionamento' : 'troca', tarefa: t.tarefaId, de: t.de, para: t.para, motivo: t.motivo,
           categoria_detectada: t.categoria, versao_cli: t.versaoCli ?? null,
           ...(t.disponivelEm ? { disponivelEm: t.disponivelEm } : {}),
           ...(t.commit ? { commit: t.commit } : {}),
@@ -124,17 +133,30 @@ export function criarMaquinaTroca(opcoes = {}) {
     return { resultado: t.resultado, passos_concluidos: [...t.passos_concluidos], para: t.para ?? null, commit: t.commit ?? null, trocaId: t.id };
   }
 
-  async function trocar({ tarefaId, worktree, branch, de, motivo, categoria = 'cota', versaoCli = null, disponivelEm, handoff = {} } = {}) {
+  async function trocar({ tarefaId, worktree, branch, de, motivo, categoria = 'cota', versaoCli = null, disponivelEm, handoff = {}, paraEscolhido = null } = {}) {
     for (const [k, v] of Object.entries({ tarefaId, worktree, branch, de, motivo })) if (!v) throw new TypeError(`trocar exige \`${k}\``);
     const atual = (await lerExec()).troca;
     if (atual && !atual.concluida) throw new Error(`troca ${atual.id} em andamento: use retomar()`);
     const criada = agora();
     const t = {
-      id: `troca-${tarefaId}-${criada}`, tarefaId, worktree, branch, de, motivo, categoria, versaoCli, disponivelEm, handoff,
+      id: `troca-${tarefaId}-${criada}`, tarefaId, worktree, branch, de, motivo, categoria, versaoCli, disponivelEm, handoff, paraEscolhido,
       criadaEm: new Date(criada).toISOString(), passos_concluidos: [], concluida: false,
     };
     await salvar(t);
     return percorrer(t);
+  }
+
+  /**
+   * RF-121 / H5.c: o usuário muda o responsável de uma tarefa em andamento. Pede `parar()` ao agente atual
+   * e passa pela mesma máquina de troca (handoff, commit, iniciar, aviso), com motivo `redirecionamento`.
+   */
+  async function redirecionar({ tarefaId, worktree, branch, de, para, handoff = {} } = {}) {
+    if (!parar) throw new TypeError('redirecionar exige `parar` injetado (parar() do agente atual)');
+    for (const [k, v] of Object.entries({ tarefaId, worktree, branch, de, para })) if (!v) throw new TypeError(`redirecionar exige \`${k}\``);
+    const atual = (await lerExec()).troca;
+    if (atual && !atual.concluida) throw new Error(`troca ${atual.id} em andamento: use retomar()`);
+    await parar({ tarefaId, agente: de.agente, de });
+    return trocar({ tarefaId, worktree, branch, de, motivo: 'redirecionamento', categoria: 'manual', handoff, paraEscolhido: para });
   }
 
   /** Retoma a troca interrompida; `null` se não há nenhuma pendente. */
@@ -144,5 +166,5 @@ export function criarMaquinaTroca(opcoes = {}) {
     return percorrer(t);
   }
 
-  return { trocar, retomar, pendente: async () => { const t = (await lerExec()).troca; return t && !t.concluida ? t : null; } };
+  return { trocar, redirecionar, retomar, pendente: async () => { const t = (await lerExec()).troca; return t && !t.concluida ? t : null; } };
 }

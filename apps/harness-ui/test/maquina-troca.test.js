@@ -11,6 +11,7 @@ import { criarEstadoLocal } from '../src/estado-projeto.js';
 import { criarMaquinaTroca, PASSOS } from '../src/maquina-troca.js';
 import { criarSelecaoAgente } from '../src/selecao-agente.js';
 import { criarTarefas } from '../src/tarefas.js';
+import { criarBarramento } from '../src/eventos.js';
 
 const DE = { agente: 'claude-code', modelo: 'sonnet' };
 const PARA = { agente: 'codex', modelo: 'gpt' };
@@ -43,6 +44,7 @@ function cenario(opcoes = {}) {
     avisar: gancho('avisar'),
     agora: () => Date.parse('2026-12-12T10:00:00Z'),
     aposPasso: (p) => { if (queda.apos === p) { queda.apos = null; throw new Error(`queda após ${p}`); } },
+    ...(opcoes.maquina ?? {}),
   });
   const pedido = { tarefaId: 'T-001', worktree: wt, branch: 'harness/T-001', de: DE, motivo: 'cota_esgotada', categoria: 'cota', versaoCli: '1.0', disponivelEm: '2026-12-12T15:00:00Z', ...(opcoes.pedido ?? {}) };
   return { raiz, wt, store, auditoria, estadoLocal, maquina, chamadas, pedido, fim: () => rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) };
@@ -193,5 +195,84 @@ test('seleção: só cota esgotada dispara troca; transitório retenta; autentic
     assert.equal(c.sel.decidirAposFalha('auth'), 'avisar');
     assert.equal(c.sel.decidirAposFalha('desconhecido'), 'avisar');
     assert.equal(c.sel.decidirAposFalha('qualquer-coisa'), 'avisar');
+  } finally { c.fim(); }
+});
+
+// ---- T067: aviso de troca e redirecionamento (RF-120, RF-121, H5.c) ----
+test('troca emite evento no barramento em até 5 s com anterior, próximo, tarefa e motivo', async () => {
+  let relogio = Date.parse('2026-12-12T10:00:00Z');
+  const eventos = criarBarramento({ agora: () => relogio });
+  const recebidos = [];
+  eventos.assinar((e) => recebidos.push(e));
+  const c = cenario({ maquina: { eventos, agora: () => relogio } });
+  try {
+    const inicio = relogio;
+    await c.maquina.trocar(c.pedido);
+    assert.equal(recebidos.length, 1);
+    const e = recebidos[0];
+    assert.equal(e.tipo, 'troca');
+    assert.deepEqual(e.dados.anterior, DE);
+    assert.deepEqual(e.dados.proximo, PARA);
+    assert.equal(e.dados.tarefa, 'T-001');
+    assert.equal(e.dados.motivo, 'cota_esgotada');
+    assert.ok(Date.parse(e.em) - inicio <= 5000);
+  } finally { c.fim(); }
+});
+
+test('parada (nenhum agente) também emite evento, com próximo nulo', async () => {
+  const eventos = criarBarramento({ agora: () => Date.parse('2026-12-12T10:00:00Z') });
+  const recebidos = [];
+  eventos.assinar((e) => recebidos.push(e));
+  const c = cenario({ proximo: null, maquina: { eventos } });
+  try {
+    await c.maquina.trocar(c.pedido);
+    assert.equal(recebidos.length, 1);
+    assert.equal(recebidos[0].dados.proximo, null);
+    assert.equal(recebidos[0].dados.tarefa, 'T-001');
+  } finally { c.fim(); }
+});
+
+test('retomada após queda não emite o evento duas vezes', async () => {
+  const eventos = criarBarramento({ agora: () => Date.parse('2026-12-12T10:00:00Z') });
+  const recebidos = [];
+  eventos.assinar((e) => recebidos.push(e));
+  const c = cenario({ quedaApos: 'avisar', maquina: { eventos } });
+  try {
+    await assert.rejects(c.maquina.trocar(c.pedido), /queda/);
+    await c.maquina.retomar();
+    assert.equal(recebidos.length, 1);
+  } finally { c.fim(); }
+});
+
+test('redirecionamento: chama parar() do agente atual, grava handoff e audita `redirecionamento`', async () => {
+  const eventos = criarBarramento({ agora: () => Date.parse('2026-12-12T10:00:00Z') });
+  const recebidos = [];
+  eventos.assinar((e) => recebidos.push(e));
+  const ordem = [];
+  const c = cenario({ maquina: { eventos, parar: async (ctx) => { ordem.push(['parar', ctx.agente, ctx.tarefaId]); } } });
+  try {
+    const r = await c.maquina.redirecionar({ tarefaId: 'T-001', worktree: c.wt, branch: 'harness/T-001', de: DE, para: PARA });
+    assert.deepEqual(ordem, [['parar', 'claude-code', 'T-001']]);
+    assert.equal(r.resultado, 'trocado');
+    assert.equal(parseHandoff(await c.store.ler('handoff.md')).desvios.length, 0);
+    assert.match(await c.store.ler('handoff.md'), /redirecionamento/);
+    const aud = (await c.auditoria.ler()).eventos.filter((e) => e.tipo === 'redirecionamento');
+    assert.equal(aud.length, 1);
+    assert.equal(aud[0].tarefa, 'T-001');
+    assert.deepEqual(aud[0].para, PARA);
+    assert.equal(aud[0].motivo, 'redirecionamento');
+    assert.ok(c.chamadas.includes('iniciar'));
+    assert.ok(!c.chamadas.includes('escolher'), 'o destino é o escolhido pelo usuário');
+    assert.equal(recebidos[0].dados.motivo, 'redirecionamento');
+    // o agente anterior não esgotou cota: não fica indisponível
+    assert.equal((await c.estadoLocal.carregar('p1', 'agentes-estado.json'))?.indisponiveis?.['claude-code'], undefined);
+  } finally { c.fim(); }
+});
+
+test('redirecionamento sem parar() injetado falha antes de qualquer efeito', async () => {
+  const c = cenario();
+  try {
+    await assert.rejects(c.maquina.redirecionar({ tarefaId: 'T-001', worktree: c.wt, branch: 'harness/T-001', de: DE, para: PARA }), /parar/);
+    assert.equal((await c.auditoria.ler()).eventos.length, 0);
   } finally { c.fim(); }
 });

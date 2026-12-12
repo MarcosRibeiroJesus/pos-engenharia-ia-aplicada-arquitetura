@@ -180,7 +180,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/maquina-troca.test.js`: os quatro casos de seleção; saída `desconhecido` não dispara troca.
   - **Aceite:** teste verde.
   - **Depende de:** T065.
-- [ ] T067 [engenheiro-claude] Aviso de troca e redirecionamento: evento em até 5 s do relógio injetado com anterior, próximo, tarefa e motivo; mudar responsável de tarefa em andamento chama `parar()`, grava handoff e audita `redirecionamento` · RF-120, RF-121, H5.c
+- [x] T067 [engenheiro-claude] Aviso de troca e redirecionamento: evento em até 5 s do relógio injetado com anterior, próximo, tarefa e motivo; mudar responsável de tarefa em andamento chama `parar()`, grava handoff e audita `redirecionamento` · RF-120, RF-121, H5.c
   - **Teste vermelho:** `AT/maquina-troca.test.js` e `AT/eventos.test.js` (parte do barramento interno): evento emitido dentro de 5 s; redirecionamento chama `parar()` e grava a linha de auditoria.
   - **Aceite:** teste verde.
   - **Depende de:** T066.

@@ -6,12 +6,12 @@
   "required": ["id", "tipo", "data"],
   "properties": {
     "id": { "type": "string", "minLength": 1, "maxLength": 100 },
-    "tipo": { "type": "string", "enum": ["troca", "conclusao_invalida", "lock_tomado", "edicao_fora_da_api", "perfil_amplo", "integracao"] },
+    "tipo": { "type": "string", "enum": ["troca", "redirecionamento", "conclusao_invalida", "lock_tomado", "edicao_fora_da_api", "perfil_amplo", "integracao"] },
     "data": { "$ref": "comum.json#/$defs/data" }
   },
   "allOf": [
     {
-      "if": { "properties": { "tipo": { "const": "troca" } }, "required": ["tipo"] },
+      "if": { "properties": { "tipo": { "enum": ["troca", "redirecionamento"] } }, "required": ["tipo"] },
       "then": {
         "required": ["tarefa", "de", "para", "motivo", "categoria_detectada", "versao_cli", "passos_concluidos"],
         "additionalProperties": false,
