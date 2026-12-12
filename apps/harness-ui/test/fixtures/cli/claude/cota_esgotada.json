@@ -1,0 +1,13 @@
+{
+  "origem": "sintetica",
+  "versaoCli": "2.1.346 (Claude Code)",
+  "argv": [
+    "-p",
+    "prompt",
+    "--output-format",
+    "json"
+  ],
+  "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Usage limit reached. Your limit resets at 3pm.\",\"terminal_reason\":\"completed\"}\n",
+  "stderr": "",
+  "codigo": 1
+}

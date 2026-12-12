@@ -1,0 +1,15 @@
+{
+  "origem": "sintetica",
+  "versaoCli": "1.5.19",
+  "argv": [
+    "--print",
+    "prompt",
+    "--output-format",
+    "json",
+    "--mode",
+    "plan"
+  ],
+  "stdout": "",
+  "stderr": "sintetica: o agy --help nao lista flag de permitir/negar subcomando git, de negar gh nem de desligar MCP por execucao; o efeito de --mode plan e --sandbox nao foi observado porque a conta nao esta elegivel no Antigravity\n",
+  "codigo": null
+}
