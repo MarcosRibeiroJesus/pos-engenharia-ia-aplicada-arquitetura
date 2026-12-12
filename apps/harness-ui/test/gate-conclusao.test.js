@@ -366,3 +366,161 @@ test('T071: tarefa sem comando de teste reprova (nada a provar)', async () => {
     assert.equal(c.motorChamadas(), 0);
   } finally { c.fim(); }
 });
+
+// ---- Bloco T072: avaliação dos critérios em sessão nova do principal (RF-124, RNF-107, D-087) ----
+import { criarMotorGravado } from '../src/motor-chat/motor-gravado.js';
+import { criarPlano } from '../src/plano.js';
+import { criarTarefas } from '../src/tarefas.js';
+import { criarAvaliadorCriterios, criarConclusao, MAX_CHAMADAS } from '../src/avaliacao-criterios.js';
+
+const PRINC = { agente: 'claude-code', modelo: 'opus' };
+const REV72 = { data: '2026-12-12', revisor: PRINC, resultado: 'ok', itens: [{ regra: 'r1', ok: true, observacao: '' }] };
+const BASE72 = { id: 'T-001', titulo: 'Primeira', descricao: 'd', tipo: 'codigo', requisito: 'RF-1', criterios: [{ id: 'c1', texto: 'faz a coisa' }], responsavel: null };
+
+async function cenario72({ roteiro, testeCodigo = 0, head = COMMIT, aprovar = true } = {}) {
+  const raiz = mkdtempSync(join(tmpdir(), 'aval-'));
+  const dirHarness = join(raiz, '.harness');
+  const auditoria = criarAuditoria({ dirHarness, dono: 'teste' });
+  const store = criarStore({ dirHarness, dono: 'teste', auditar: auditoria.auditarSobLock });
+  const plano = criarPlano({ store });
+  if (aprovar) {
+    await plano.gravarSpec('s'); await plano.gravarPlano('p'); await plano.gravarRevisao(REV72);
+    await plano.aprovar({ confirmar: true });
+  }
+  const ehPrincipal = async (par) => par.agente === PRINC.agente && par.modelo === PRINC.modelo;
+  const tarefas = criarTarefas({ store, plano, auditar: auditoria.acrescentar, dirHarness, ehPrincipal });
+  await tarefas.criar(BASE72);
+  await tarefas.transicionar('T-001', 'em_andamento', { ator: 'harness', motivo: 'x', responsavel: { agente: 'codex', modelo: 'gpt-5' } });
+  await tarefas.transicionar('T-001', 'em_validacao', { ator: 'agente', motivo: 'pronto' });
+  const gravado = criarMotorGravado({ roteiro });
+  const envios = [];
+  const motor = { enviar: async (p) => { envios.push(p); return gravado.enviar(p); } };
+  const testes = {
+    classificar: async () => ({ aviso: null, naoConfirmados: [], recusados: [] }),
+    executar: async (comando) => ({ comando, codigo: testeCodigo, resumo: testeCodigo === 0 ? 'ok' : 'falhou' }),
+  };
+  const gate = criarGateConclusao({ testes, lerHead: async () => head });
+  const avaliador = criarAvaliadorCriterios({ motor, ehPrincipal, agora: () => Date.parse('2026-12-12T10:00:00Z') });
+  const conclusao = criarConclusao({ gate, avaliador, tarefas });
+  return { raiz, plano, tarefas, envios, avaliador, conclusao, fim: () => rmSync(raiz, { recursive: true, force: true }) };
+}
+const pedido72 = (c, extra = {}) => ({ id: 'T-001', comandos: ['npm test'], cwd: c.raiz, commit: COMMIT, validador: PRINC, ...extra });
+
+test('T072: criterios atendidos com evidencia, em sessao nova, concluem a tarefa', async () => {
+  const c = await cenario72({ roteiro: ['avaliacao_ok'] });
+  try {
+    const r = await c.conclusao.concluir(pedido72(c));
+    assert.equal(r.estado, 'concluida');
+    const t = await c.tarefas.ler('T-001');
+    assert.equal(t.status, 'concluida');
+    assert.deepEqual(t.validacao.validador, PRINC);
+    assert.equal(t.validacao.commit, COMMIT);
+    assert.equal(t.validacao.criterios[0].evidencia.length > 0, true);
+    assert.equal(c.envios.length, 1);
+    assert.equal(c.envios[0].sessionId, undefined, 'sessao nova: nunca retoma a sessao do chat');
+    assert.ok(c.envios[0].esquema, 'saida estruturada com esquema');
+  } finally { c.fim(); }
+});
+
+test('T072: criterio atendido sem evidencia reprova a tarefa', async () => {
+  const c = await cenario72({ roteiro: ['avaliacao_sem_evidencia'] });
+  try {
+    const r = await c.conclusao.concluir(pedido72(c));
+    assert.equal(r.estado, 'reprovada');
+    assert.match(r.motivo, /c1/);
+    assert.equal((await c.tarefas.ler('T-001')).status, 'reprovada');
+  } finally { c.fim(); }
+});
+
+test('T072: criterio nao atendido reprova; criterio ausente na resposta tambem', async () => {
+  const c = await cenario72({ roteiro: ['avaliacao_nao_atendido'] });
+  try {
+    assert.equal((await c.conclusao.concluir(pedido72(c))).estado, 'reprovada');
+  } finally { c.fim(); }
+});
+
+test('T072: no maximo 3 chamadas; saida invalida todas as vezes deixa em_validacao e nao reprova', async () => {
+  assert.equal(MAX_CHAMADAS, 3);
+  const c = await cenario72({ roteiro: ['fora_do_esquema', 'avaliacao_id_desconhecido', 'fora_do_esquema', 'avaliacao_ok'] });
+  try {
+    const r = await c.conclusao.concluir(pedido72(c));
+    assert.equal(c.envios.length, 3);
+    assert.ok(c.envios.every((e) => e.sessionId === undefined));
+    assert.equal(r.estado, 'em_validacao');
+    assert.equal((await c.tarefas.ler('T-001')).status, 'em_validacao');
+  } finally { c.fim(); }
+});
+
+test('T072: saida invalida na 1a chamada e valida na 2a conclui, reenviando o erro de validacao', async () => {
+  const c = await cenario72({ roteiro: ['avaliacao_id_desconhecido', 'avaliacao_ok'] });
+  try {
+    const r = await c.conclusao.concluir(pedido72(c));
+    assert.equal(r.estado, 'concluida');
+    assert.equal(c.envios.length, 2);
+    assert.match(c.envios[1].mensagem, /x9|c1/);
+  } finally { c.fim(); }
+});
+
+test('T072: cota do principal esgotada mantem em_validacao com aviso e horario', async () => {
+  const c = await cenario72({ roteiro: ['cota_esgotada'] });
+  try {
+    const r = await c.conclusao.concluir(pedido72(c));
+    assert.equal(r.estado, 'em_validacao');
+    assert.equal(r.motivo, 'cota_esgotada');
+    assert.equal(r.aviso.horario, '2026-12-12T10:00:00.000Z');
+    assert.equal(c.envios.length, 1, 'cota nao e retentavel');
+    assert.equal((await c.tarefas.ler('T-001')).status, 'em_validacao');
+  } finally { c.fim(); }
+});
+
+test('T072: validador diferente do principal vigente e recusado sem chamar o motor', async () => {
+  const c = await cenario72({ roteiro: ['avaliacao_ok'] });
+  try {
+    const r = await c.conclusao.concluir(pedido72(c, { validador: { agente: 'codex', modelo: 'gpt-5' } }));
+    assert.equal(r.estado, 'em_validacao');
+    assert.equal(r.motivo, 'validador_nao_principal');
+    assert.equal(c.envios.length, 0);
+    assert.equal((await c.tarefas.ler('T-001')).status, 'em_validacao');
+  } finally { c.fim(); }
+});
+
+test('T072: teste com codigo != 0 reprova sem chamar o motor', async () => {
+  const c = await cenario72({ roteiro: ['avaliacao_ok'], testeCodigo: 1 });
+  try {
+    const r = await c.conclusao.concluir(pedido72(c));
+    assert.equal(r.estado, 'reprovada');
+    assert.equal(c.envios.length, 0);
+  } finally { c.fim(); }
+});
+
+test('T072: HEAD diferente do commit avaliado nao reprova nem conclui', async () => {
+  const c = await cenario72({ roteiro: ['avaliacao_ok'], head: 'b'.repeat(40) });
+  try {
+    const r = await c.conclusao.concluir(pedido72(c));
+    assert.equal(r.estado, 'em_validacao');
+    assert.equal(r.motivo, 'commit_divergente');
+    assert.equal(c.envios.length, 0);
+  } finally { c.fim(); }
+});
+
+test('T072/H3.f: plano alterado depois da aprovacao mantem em_validacao com plano_alterado e nao grava concluida', async () => {
+  const c = await cenario72({ roteiro: ['avaliacao_ok'] });
+  try {
+    await c.plano.gravarPlano('plano alterado depois da aprovacao');
+    const r = await c.conclusao.concluir(pedido72(c));
+    assert.equal(r.estado, 'em_validacao');
+    assert.equal(r.motivo, 'plano_alterado');
+    const t = await c.tarefas.ler('T-001');
+    assert.equal(t.status, 'em_validacao');
+    assert.equal(t.validacao, undefined);
+  } finally { c.fim(); }
+});
+
+test('T072: tarefa que nao esta em_validacao e recusada', async () => {
+  const c = await cenario72({ roteiro: ['avaliacao_ok'] });
+  try {
+    await c.tarefas.transicionar('T-001', 'reprovada', { ator: 'harness', motivo: 'x' });
+    await assert.rejects(c.conclusao.concluir(pedido72(c)), (e) => e.codigo === 'transicao_invalida');
+    assert.equal(c.envios.length, 0);
+  } finally { c.fim(); }
+});
