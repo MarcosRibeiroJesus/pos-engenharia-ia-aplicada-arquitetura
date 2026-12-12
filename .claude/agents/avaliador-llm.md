@@ -1,7 +1,7 @@
 ---
 name: avaliador-llm
 description: "Monta golden sets, avaliações e red team (prompt injection, ação sem aprovação, vazamento) dos componentes com LLM, com gate no CI por respostas gravadas. Use na D02 e em todo componente com Claude."
-model: opus
+model: sonnet
 tools:
   - Read
   - Grep

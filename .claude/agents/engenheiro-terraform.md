@@ -1,7 +1,7 @@
 ---
 name: engenheiro-terraform
 description: "Implementa infraestrutura AWS em Terraform com TDD (terraform test com mock provider, checkov, tflint) e os workflows de apply e destroy. Use na fase implementar para tarefas de infraestrutura."
-model: opus
+model: sonnet
 tools:
   - Read
   - Grep

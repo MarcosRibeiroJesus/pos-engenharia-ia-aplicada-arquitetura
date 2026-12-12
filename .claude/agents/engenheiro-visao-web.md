@@ -1,7 +1,7 @@
 ---
 name: engenheiro-visao-web
 description: "Implementa o projeto de IA aplicada Doom da D01 (detecção YOLO em TensorFlow.js num Web Worker, Doom em WASM), fiel às notas da unidade. Use para código do navegador desse projeto."
-model: opus
+model: sonnet
 tools:
   - Read
   - Grep

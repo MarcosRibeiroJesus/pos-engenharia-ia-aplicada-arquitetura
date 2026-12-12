@@ -9,6 +9,12 @@
       "Agent"
     ]
   },
+  "modelo_codigo": {
+    "decisao": "D-094",
+    "regra": "Código em Sonnet (o mecânico em Haiku). O Opus fica para a verificação de plano, o código e a revisão de segurança e o review quando o dono pedir. O gate_delegacao.py nega o disparo de especialista de código em Opus ou Fable sem a linha `Opus pedido pelo dono:` no briefing.",
+    "tarefas": ["codigo", "infra", "componente-claude", "mcp", "ml", "visao-web", "avaliacao"],
+    "modelos_permitidos": ["sonnet", "haiku"]
+  },
   "especialistas": {
     "especificador": {
       "descricao": "Escreve ou completa a spec SDD de um projeto (inclusive spec retroativa de código existente) e resolve ambiguidades. Use nas fases especificar e esclarecer.",
@@ -87,7 +93,7 @@
     },
     "engenheiro-terraform": {
       "descricao": "Implementa infraestrutura AWS em Terraform com TDD (terraform test com mock provider, checkov, tflint) e os workflows de apply e destroy. Use na fase implementar para tarefas de infraestrutura.",
-      "modelo": "opus",
+      "modelo": "sonnet",
       "tarefas": [
         "codigo",
         "infra"
@@ -114,7 +120,7 @@
     },
     "engenheiro-claude": {
       "descricao": "Implementa e testa o componente com Claude de um projeto (loop por stop_reason, tool_use com schema, validação e retentativa, erros estruturados, Bedrock). Use para qualquer código que chama o Claude.",
-      "modelo": "opus",
+      "modelo": "sonnet",
       "tarefas": [
         "componente-claude"
       ],
@@ -139,7 +145,7 @@
     },
     "engenheiro-mcp": {
       "descricao": "Implementa o servidor MCP da D03 (regras do CDB com liquidez diária): tools, resources, erros com isError, protocolo 2026-07-28 com lane de compatibilidade e testes de contrato.",
-      "modelo": "opus",
+      "modelo": "sonnet",
       "tarefas": [
         "mcp"
       ],
@@ -166,7 +172,7 @@
     },
     "engenheiro-ml": {
       "descricao": "Implementa o pipeline de recomendação da D01 (dados sintéticos, features, treino e inferência no SageMaker, orquestração e explicação com Claude). Use para tarefas de dados e ML do projeto de recomendação.",
-      "modelo": "opus",
+      "modelo": "sonnet",
       "tarefas": [
         "ml"
       ],
@@ -190,7 +196,7 @@
     },
     "engenheiro-visao-web": {
       "descricao": "Implementa o projeto de IA aplicada Doom da D01 (detecção YOLO em TensorFlow.js num Web Worker, Doom em WASM), fiel às notas da unidade. Use para código do navegador desse projeto.",
-      "modelo": "opus",
+      "modelo": "sonnet",
       "tarefas": [
         "visao-web"
       ],
@@ -213,7 +219,7 @@
     },
     "avaliador-llm": {
       "descricao": "Monta golden sets, avaliações e red team (prompt injection, ação sem aprovação, vazamento) dos componentes com LLM, com gate no CI por respostas gravadas. Use na D02 e em todo componente com Claude.",
-      "modelo": "opus",
+      "modelo": "sonnet",
       "tarefas": [
         "avaliacao"
       ],
