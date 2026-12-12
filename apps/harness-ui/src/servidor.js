@@ -10,6 +10,7 @@ import { lerEstadoHarness, montarPromptPassagem } from './harness.js';
 import { ConectorGitHub } from './github-auth.js';
 import { GerenciadorWorkspaces } from './workspaces.js';
 import { GerenciadorAgentes } from './agentes.js';
+import { criarRotasHarness } from './rotas-harness.js';
 
 const requireLocal = createRequire(import.meta.url);
 const DIR_APP = dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
@@ -107,6 +108,8 @@ export function criarServidor({
     }
     return raiz;
   };
+
+  const rotasHarness = criarRotasHarness({ obterRaiz: obterRaizAtiva });
 
   const hostValido = (cabecalho) => {
     if (!cabecalho) return false;
@@ -234,6 +237,8 @@ export function criarServidor({
         return enviarJson(res, 401, { erro: 'Token de sessão ausente ou inválido' });
       }
     }
+
+    if ((rota === '/api/harness' || rota.startsWith('/api/harness/')) && await rotasHarness({ req, res, rota, metodo, enviarJson })) return;
 
     if (metodo === 'POST' && rota === '/api/github/conectar-gh') {
       try {

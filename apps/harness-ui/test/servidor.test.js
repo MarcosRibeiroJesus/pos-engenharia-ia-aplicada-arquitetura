@@ -150,3 +150,184 @@ test('servidor aplica cabeçalhos de segurança, bloqueia Host/Origin inválidos
   assert.equal(promptXss.status, 400);
   assert.ok(!promptXss.body.includes('<script>'));
 });
+
+// ---------------------------------------------------------------------------------------------
+// T036: rotas do domínio do harness (RF-104, RF-108, RF-112, RF-123, RNF-103)
+// ---------------------------------------------------------------------------------------------
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { GerenciadorWorkspaces } from '../src/workspaces.js';
+
+const TOKEN_H = 'tok-harness-036';
+
+async function subirHarness(t, { git = true } = {}) {
+  const projeto = mkdtempSync(join(tmpdir(), 'hui-t036-'));
+  if (git) execFileSync('git', ['init', '-q', projeto]);
+  const home = mkdtempSync(join(tmpdir(), 'hui-home-'));
+  t.after(() => { rmSync(projeto, { recursive: true, force: true }); rmSync(home, { recursive: true, force: true }); });
+  const { factory } = criarPtyFake();
+  const mgr = new GerenciadorTerminais({ ptyFactory: factory, raizPadrao: projeto, resolverPerfil: resolverFake });
+  const srv = criarServidor({
+    gerenciador: mgr, raiz: projeto, porta: 0, token: TOKEN_H,
+    workspaces: new GerenciadorWorkspaces({ homeDir: home }),
+  });
+  const { porta } = await srv.iniciar();
+  t.after(() => srv.parar());
+  const chamar = (method, path, corpo, { token = true, bruto = null } = {}) => requisicao(porta, {
+    method, path,
+    headers: {
+      Origin: `http://127.0.0.1:${porta}`, 'Content-Type': 'application/json',
+      ...(token ? { 'X-Harness-Token': TOKEN_H } : {}),
+    },
+    body: bruto ?? (corpo === undefined ? null : JSON.stringify(corpo)),
+  }).then((r) => ({ ...r, json: r.body ? JSON.parse(r.body) : null }));
+  return { projeto, porta, chamar };
+}
+
+const MUTACOES = [
+  ['POST', '/api/harness/inicializar', { confirmar: true }],
+  ['POST', '/api/harness/memoria', {}],
+  ['POST', '/api/harness/plano/pular', { etapa: 'grill' }],
+  ['POST', '/api/harness/plano/aprovar', { confirmar: true }],
+  ['POST', '/api/harness/tarefas', {}],
+  ['POST', '/api/harness/config', {}],
+];
+
+test('T036: toda mutação do harness sem token é recusada com 401 e não cria nada', async (t) => {
+  const { projeto, chamar } = await subirHarness(t);
+  for (const [m, p, corpo] of MUTACOES) {
+    const r = await chamar(m, p, corpo, { token: false });
+    assert.equal(r.status, 401, `${m} ${p}`);
+  }
+  assert.equal(existsSync(join(projeto, '.harness')), false);
+});
+
+test('T036: projeto sem .harness/ não é tocado por ler nem por ativar; só confirmar:true inicializa', async (t) => {
+  const { projeto, chamar } = await subirHarness(t);
+  const inc = await chamar('POST', '/api/workspaces/local', { caminho: projeto });
+  assert.equal(inc.status, 201);
+  const ativar = await chamar('POST', '/api/workspaces/ativar', { id: JSON.parse(inc.body).workspaces.repositorios[0].id });
+  assert.equal(ativar.status, 200);
+
+  const antes = await chamar('GET', '/api/harness');
+  assert.equal(antes.status, 200);
+  assert.equal(antes.json.inicializado, false);
+  assert.equal(existsSync(join(projeto, '.harness')), false);
+
+  const sem = await chamar('POST', '/api/harness/inicializar', {});
+  assert.equal(sem.status, 400);
+  assert.equal(sem.json.codigo, 'confirmacao_necessaria');
+  const falso = await chamar('POST', '/api/harness/inicializar', { confirmar: 'true' });
+  assert.equal(falso.status, 400);
+  assert.equal(existsSync(join(projeto, '.harness')), false);
+
+  const ok = await chamar('POST', '/api/harness/inicializar', { confirmar: true });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.json.criados.includes('config.json'));
+  assert.ok(existsSync(join(projeto, '.harness', 'config.json')));
+  const depois = await chamar('GET', '/api/harness');
+  assert.equal(depois.json.inicializado, true);
+  assert.equal(depois.json.config.papeis.principal.agente, 'claude-code');
+});
+
+test('T036: GET /api/harness devolve o desvio de arquivo fora do contrato', async (t) => {
+  const { projeto, chamar } = await subirHarness(t);
+  await chamar('POST', '/api/harness/inicializar', { confirmar: true });
+  mkdirSync(join(projeto, '.harness', 'notas'), { recursive: true });
+  writeFileSync(join(projeto, '.harness', 'notas', 'solto.txt'), 'edição fora da API');
+  const r = await chamar('GET', '/api/harness');
+  assert.equal(r.status, 200);
+  assert.ok(
+    r.json.desvios.some((d) => d.arquivo === 'notas/solto.txt' && d.regra === 'fora_do_contrato'),
+    JSON.stringify(r.json.desvios),
+  );
+});
+
+test('T036: config com dois principais é recusada (chave duplicada e principal em lista) e a config não muda', async (t) => {
+  const { projeto, chamar } = await subirHarness(t);
+  await chamar('POST', '/api/harness/inicializar', { confirmar: true });
+  const arq = join(projeto, '.harness', 'config.json');
+  const original = readFileSync(arq, 'utf8');
+
+  const duplicada = '{"papeis":{"principal":{"agente":"claude-code","modelo":"a"},"principal":{"agente":"claude-code","modelo":"b"},"execucao":[]}}';
+  const r1 = await chamar('POST', '/api/harness/config', undefined, { bruto: duplicada });
+  assert.equal(r1.status, 422);
+  assert.equal(r1.json.codigo, 'chave_duplicada');
+
+  const lista = await chamar('POST', '/api/harness/config', {
+    papeis: { principal: [{ agente: 'claude-code', modelo: 'a' }, { agente: 'claude-code', modelo: 'b' }], execucao: [] },
+  });
+  assert.equal(lista.status, 422);
+  assert.equal(readFileSync(arq, 'utf8'), original);
+
+  const ok = await chamar('POST', '/api/harness/config', { papeis: { principal: { agente: 'claude-code', modelo: 'opus' }, execucao: [] } });
+  assert.equal(ok.status, 200);
+  assert.equal(JSON.parse(readFileSync(arq, 'utf8')).papeis.principal.modelo, 'opus');
+});
+
+test('T036: pular antes de aprovar expõe aprovação "rascunho"; aprovar sem confirmar é recusado', async (t) => {
+  const { chamar } = await subirHarness(t);
+  await chamar('POST', '/api/harness/inicializar', { confirmar: true });
+  const antes = await chamar('GET', '/api/harness');
+  assert.equal(antes.json.aprovacao.estado, 'ausente');
+
+  const pulo = await chamar('POST', '/api/harness/plano/pular', { etapa: 'grill' });
+  assert.equal(pulo.status, 200);
+  const r = await chamar('GET', '/api/harness');
+  assert.equal(r.json.aprovacao.estado, 'rascunho');
+  assert.equal(r.json.aprovacao.etapasPuladas.length, 1);
+  assert.equal(r.json.aprovacao.etapasPuladas[0].etapa, 'grill');
+  assert.ok(!('hashSpec' in r.json.aprovacao), 'hashes zerados não vazam para o consumidor');
+
+  const semConf = await chamar('POST', '/api/harness/plano/aprovar', {});
+  assert.equal(semConf.status, 400);
+  assert.equal(semConf.json.codigo, 'confirmacao_necessaria');
+  const incompleto = await chamar('POST', '/api/harness/plano/aprovar', { confirmar: true });
+  assert.equal(incompleto.status, 409);
+  assert.equal(incompleto.json.codigo, 'plano_incompleto');
+  const etapaMa = await chamar('POST', '/api/harness/plano/pular', { etapa: 'xyz' });
+  assert.equal(etapaMa.status, 400);
+});
+
+test('T036: memória, plano e tarefas pelas rotas; erros estruturados viram 4xx e nunca 500', async (t) => {
+  const { chamar } = await subirHarness(t);
+  const antes = await chamar('POST', '/api/harness/memoria', { slug: 'x' });
+  assert.equal(antes.status, 409);
+  assert.equal(antes.json.codigo, 'nao_inicializado');
+  await chamar('POST', '/api/harness/inicializar', { confirmar: true });
+
+  const fato = { slug: 'usa-sqlite', titulo: 'Usa SQLite', tipo: 'decisao', fonte: 'conversa', data: '2026-12-12', autor: 'usuario', corpo: 'texto' };
+  assert.equal((await chamar('POST', '/api/harness/memoria', fato)).status, 200);
+  const dup = await chamar('POST', '/api/harness/memoria', fato);
+  assert.equal(dup.status, 409);
+  assert.equal(dup.json.codigo, 'slug_existente');
+  const invalido = await chamar('POST', '/api/harness/memoria', { ...fato, slug: 'A' });
+  assert.equal(invalido.status, 400);
+  const segredo = await chamar('POST', '/api/harness/memoria', { ...fato, slug: 'com-segredo', corpo: 'AKIAIOSFODNN7EXAMPLE' });
+  assert.equal(segredo.status, 422);
+  assert.equal(segredo.json.codigo, 'segredo_detectado');
+
+  assert.equal((await chamar('POST', '/api/harness/plano/spec', { texto: '# spec' })).status, 200);
+  assert.equal((await chamar('POST', '/api/harness/plano/plano', { texto: '# plano' })).status, 200);
+  const semRev = await chamar('POST', '/api/harness/plano/aprovar', { confirmar: true });
+  assert.equal(semRev.status, 409);
+  assert.equal(semRev.json.codigo, 'sem_revisao');
+
+  const tarefa = { id: 'T-001', titulo: 'Primeira', descricao: 'd', tipo: 'codigo', requisito: 'RF-1', criterios: [{ id: 'c1', texto: 'faz' }] };
+  const criada = await chamar('POST', '/api/harness/tarefas', tarefa);
+  assert.equal(criada.status, 200);
+  assert.equal(criada.json.status, 'pendente');
+  const lista = await chamar('GET', '/api/harness/tarefas');
+  assert.equal(lista.json.tarefas.length, 1);
+  const ja = await chamar('POST', '/api/harness/tarefas', tarefa);
+  assert.equal(ja.status, 409);
+  const naoAch = await chamar('POST', '/api/harness/tarefas/T-999/transicao', { para: 'em_andamento', ator: 'harness' });
+  assert.equal(naoAch.status, 404);
+  const semAprov = await chamar('POST', '/api/harness/tarefas/T-001/transicao', { para: 'em_andamento', ator: 'harness', responsavel: { agente: 'claude-code', modelo: 'sonnet' } });
+  assert.equal(semAprov.status, 409);
+  assert.equal(semAprov.json.codigo, 'sem_aprovacao');
+  const principal = await chamar('POST', '/api/harness/tarefas/T-001/transicao', { para: 'concluida', ator: 'principal' });
+  assert.equal(principal.status, 400, 'a rota nunca aceita o ator principal');
+});

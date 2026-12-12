@@ -96,6 +96,20 @@ export function criarPlano({ store, agora = Date.now } = {}) {
       return aprovacao;
     },
 
+    /**
+     * Situação legível da aprovação, para o consumidor não interpretar hashes: `ausente` (sem arquivo),
+     * `rascunho` (só pulos registrados, hashes zerados), `valida` (hashes conferem com spec e plano)
+     * ou `invalida` (spec ou plano mudaram depois da aprovação, ou o arquivo está ilegível).
+     */
+    async situacaoAprovacao() {
+      let ap;
+      try { ap = await lerJson(ARQ.aprovacao); } catch { return { estado: 'invalida', etapasPuladas: [] }; }
+      if (!ap) return { estado: 'ausente', etapasPuladas: [] };
+      const etapasPuladas = Array.isArray(ap.etapas_puladas) ? ap.etapas_puladas : [];
+      if (ap.hashSpec === HASH_ZERO || ap.hashPlano === HASH_ZERO) return { estado: 'rascunho', etapasPuladas };
+      return { estado: (await aprovacaoValida()) ? 'valida' : 'invalida', etapasPuladas };
+    },
+
     /** Forma de `GET /api/plano`. */
     async estado() {
       const [spec, plano, grill, revisao, aprovacao] = await Promise.all([
