@@ -212,7 +212,7 @@
         "packages/sdd-harness/"
       ],
       "specs": "specs/00-sdd-harness-multiagente/",
-      "fase": "planejar",
+      "fase": "tarefas",
       "retroativo": false,
       "pr": null,
       "cloud": null,
