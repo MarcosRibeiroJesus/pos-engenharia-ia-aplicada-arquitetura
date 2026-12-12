@@ -10,6 +10,8 @@ import { criarTarefas, ErroTarefa } from '../src/tarefas.js';
 const REV = { data: '2026-12-12', revisor: { agente: 'claude-code', modelo: 'opus' }, resultado: 'ok', itens: [{ regra: 'r1', ok: true, observacao: '' }] };
 const PAR = { agente: 'claude-code', modelo: 'sonnet' };
 const PRINCIPAL = { agente: 'claude-code', modelo: 'opus' };
+const SECOES = ['Projeto e branch', 'Tarefa', 'De', 'Para', 'Motivo', 'Feito e testado', 'Falta', 'Arquivos tocados', 'Comandos de teste e último resultado', 'Decisões aplicadas', 'Perguntas abertas', 'Data'];
+const HANDOFF = `# Handoff\n\n${SECOES.map((n) => `## ${n}\n${n === 'Motivo' ? 'redirecionamento' : 'x'}\n`).join('\n')}`;
 const BASE = { id: 'T-001', titulo: 'Primeira', descricao: 'd', tipo: 'codigo', requisito: 'RF-1', criterios: [{ id: 'c1', texto: 'faz' }], responsavel: null };
 const VALIDACAO = {
   commit: 'abcdef1', testes: [{ comando: 'npm test', codigo: 0, resumo: 'ok' }],
@@ -83,6 +85,7 @@ test('transicoes validas da tabela', async () => {
     assert.deepEqual(k.validacao, VALIDACAO);
 
     await emAndamento(c, 'T-002');
+    await c.store.escrever('handoff.md', HANDOFF);
     await ir(c, 'T-002', 'pendente');
     await ir(c, 'T-002', 'em_andamento', { responsavel: PAR });
     await ir(c, 'T-002', 'bloqueada', { ator: 'agente', bloqueio: { motivo: 'espera', desde: '2026-12-12T10:00:00.000Z' } });
@@ -233,5 +236,27 @@ test('ler tarefa inexistente: nao_encontrada; criar duplicada recusa', async () 
     await assert.rejects(c.tarefas.ler('T-009'), (e) => e.codigo === 'nao_encontrada');
     await c.tarefas.criar(BASE);
     await assert.rejects(c.tarefas.criar(BASE), (e) => e.codigo === 'ja_existe');
+  } finally { c.fim(); }
+});
+
+test('ehPrincipal e obrigatorio: sem ele criarTarefas falha na criacao', async () => {
+  const c = await cenario();
+  try {
+    const base = { store: c.store, plano: c.plano, auditar: async () => {} };
+    assert.throws(() => criarTarefas(base), (e) => e instanceof TypeError && /ehPrincipal/.test(e.message));
+    assert.throws(() => criarTarefas({ ...base, ehPrincipal: true }), /ehPrincipal/);
+  } finally { c.fim(); }
+});
+
+test('devolucao em_andamento -> pendente exige handoff gravado (sem_handoff)', async () => {
+  const c = await cenario();
+  try {
+    await emAndamento(c);
+    await assert.rejects(ir(c, 'T-001', 'pendente'), (e) => e instanceof ErroTarefa && e.codigo === 'sem_handoff');
+    writeFileSync(join(c.dirHarness, 'handoff.md'), '# editado a mao, sem secoes\n');
+    await assert.rejects(ir(c, 'T-001', 'pendente'), (e) => e.codigo === 'sem_handoff');
+    assert.equal((await c.tarefas.ler('T-001')).status, 'em_andamento');
+    await c.store.escrever('handoff.md', HANDOFF);
+    assert.equal((await ir(c, 'T-001', 'pendente')).status, 'pendente');
   } finally { c.fim(); }
 });

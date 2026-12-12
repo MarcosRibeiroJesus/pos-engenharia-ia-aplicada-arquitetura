@@ -5,6 +5,7 @@
 // Relógio, `auditar` e `ehPrincipal` são injetáveis. Nada aqui grava fora da API do store.
 import { promises as fsReal } from 'node:fs';
 import { join } from 'node:path';
+import { parseHandoff } from './harness-store/contrato.js';
 
 export const ESTADOS = Object.freeze(['pendente', 'em_andamento', 'em_validacao', 'concluida', 'reprovada', 'bloqueada', 'cancelada']);
 
@@ -44,8 +45,9 @@ const ehIdTarefa = (id) => typeof id === 'string' && /^T-[0-9]{3,5}$/.test(id);
  *   auditar?: (linha:object)=>Promise<void>, dirHarness?: string, fs?: object,
  *   ehPrincipal?: (par:{agente:string,modelo:string})=>boolean|Promise<boolean> }} opcoes
  */
-export function criarTarefas({ store, plano, agora = Date.now, auditar, dirHarness, fs = fsReal, ehPrincipal = () => true } = {}) {
+export function criarTarefas({ store, plano, agora = Date.now, auditar, dirHarness, fs = fsReal, ehPrincipal } = {}) {
   if (!store || !plano) throw new TypeError('criarTarefas exige `store` e `plano`');
+  if (typeof ehPrincipal !== 'function') throw new TypeError('criarTarefas exige `ehPrincipal` (papel principal da configuração vigente)');
   if (typeof auditar !== 'function') throw new TypeError('criarTarefas exige `auditar`');
   const iso = () => new Date(agora()).toISOString();
 
@@ -187,6 +189,10 @@ export function criarTarefas({ store, plano, agora = Date.now, auditar, dirHarne
           if (!(await plano.aprovacaoValida())) throw new ErroTarefa('a tarefa só começa com aprovação válida do plano', 'sem_aprovacao');
           if (responsavel) nova.responsavel = responsavel;
           if (!nova.responsavel) throw new ErroTarefa('a tarefa precisa de responsável para começar', 'sem_responsavel');
+        }
+        if (para === 'pendente' && de === 'em_andamento') {
+          const h = await store.ler('handoff.md');
+          if (h === null || parseHandoff(h).desvios.length) throw new ErroTarefa('a devolução exige handoff.md gravado e dentro do contrato', 'sem_handoff');
         }
         if (para === 'em_andamento' && de === 'reprovada' && responsavel) nova.responsavel = responsavel;
         if (para === 'bloqueada') {
