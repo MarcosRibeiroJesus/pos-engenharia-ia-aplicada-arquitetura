@@ -129,11 +129,11 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/sessao-principal.test.js`: com o motor gravado, a 2ª pergunta só sai depois de a 1ª ser respondida ou pulada; `grill.md` em ordem; `spec.md` e `plan.md` gravados pelo store; no máximo 3 chamadas ao motor por operação estruturada.
   - **Aceite:** teste verde.
   - **Depende de:** T033, T052.
-- [ ] T054 [engenheiro-claude] Revisão do plano com checklist e saída estruturada com até 2 retentativas guiadas pelo erro · RF-114, RNF-107
+- [x] T054 [engenheiro-claude] Revisão do plano com checklist e saída estruturada com até 2 retentativas guiadas pelo erro · RF-114, RNF-107
   - **Teste vermelho:** `AT/sessao-principal.test.js`: saída fora do esquema refeita até 2 vezes com o erro no prompt; depois vira `falhou` e a aprovação registra `revisao: "falhou"`; nunca mais de 3 chamadas.
   - **Aceite:** teste verde.
   - **Depende de:** T053.
-- [ ] T055 [engenheiro-claude] Quebra do plano em tarefas: propostas validadas no esquema, inválidas não gravadas e devolvidas em `recusadas` · RF-117, H5.b
+- [x] T055 [engenheiro-claude] Quebra do plano em tarefas: propostas validadas no esquema, inválidas não gravadas e devolvidas em `recusadas` · RF-117, H5.b
   - **Teste vermelho:** `AT/sessao-principal.test.js`: proposta inválida não é gravada e volta em `recusadas`; proposta válida cria tarefa `pendente` pela API de `tarefas.js`.
   - **Aceite:** teste verde.
   - **Depende de:** T034, T054.
@@ -168,11 +168,11 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/adaptadores.contrato.test.js` (parametrizado com `copilot`): quatro categorias; perfil restrito usa `--allow-tool` com escopo e nunca `--allow-all-tools`, e o argv traz `--deny-tool` para `git push`, `git remote` e `gh` (ou a negação equivalente da T011); o `--allow-tool` não cobre `git -c`, `env`, `ssh` nem `git` genérico; o servidor MCP do GitHub embutido no CLI fica desligado no perfil restrito (flag da T011; sem ela, ADR-0007); `iniciar` e `retomar` entregam exatamente o ambiente de `ambienteDoFilho()` nos dois perfis, sem chaves de API.
   - **Aceite:** teste verde.
   - **Depende de:** T060.
-- [ ] T064 [engenheiro-claude] `A/executor.js`: um agente de execução por projeto, worktree `harness/<tarefa>` sob `<SDD_HARNESS_HOME>`, retentativas de `transitorio` (2, recuo crescente), alterações do agente em caminhos do harness revertidas e auditadas (`edicao_fora_da_api`); o agente nunca faz push · RF-118 (base), RF-129, RNF-107, D-088, D-089, ADR-0006
+- [x] T064 [engenheiro-claude] `A/executor.js`: um agente de execução por projeto, worktree `harness/<tarefa>` sob `<SDD_HARNESS_HOME>`, retentativas de `transitorio` (2, recuo crescente), alterações do agente em caminhos do harness revertidas e auditadas (`edicao_fora_da_api`); o agente nunca faz push · RF-118 (base), RF-129, RNF-107, D-088, D-089, ADR-0006
   - **Teste vermelho:** `AT/executor.test.js`: a tarefa roda em `harness/<tarefa>`; dois agentes no mesmo projeto não coexistem; edição de `.harness/` pelo agente é revertida e auditada; `transitorio` retenta 2 vezes e depois entrega. **Separação agente × harness (R2-03):** o executor recebe por injeção dois executores distintos, o `rodarAgente` (adaptador, com `ambienteDoFilho()`) e o `gitHarness` (processo pai). O assert vale só para o lado do agente: nenhuma permissão concedida ao agente (lista de permissão do adaptador) cobre `push`, `remote` ou `gh`, e nenhuma chamada git feita pelo executor em nome do agente (com o ambiente do filho) tem `push` no argv. `push` só pode aparecer nas listas de negação do agente e, a partir da T074, no `gitHarness` do passo pós-conclusão. O teste da T074 não precisa mudar este assert.
   - **Aceite:** teste verde; erro de caminho longo no Windows traz a sugestão `core.longpaths`.
   - **Depende de:** T035, T060.
-- [ ] T065 [engenheiro-claude] `A/maquina-troca.js`: passos `handoff → commit → marcar_indisponivel → iniciar_proximo → avisar`, idempotentes e retomáveis; commit no branch `harness/<tarefa>` com trailer de idempotência, sem push · RF-118, RNF-109, D-084, D-085
+- [x] T065 [engenheiro-claude] `A/maquina-troca.js`: passos `handoff → commit → marcar_indisponivel → iniciar_proximo → avisar`, idempotentes e retomáveis; commit no branch `harness/<tarefa>` com trailer de idempotência, sem push · RF-118, RNF-109, D-084, D-085
   - **Teste vermelho:** `AT/maquina-troca.test.js`: ordem dos passos; queda simulada após cada passo retoma do seguinte sem duplicar commit (trailer) nem iniciar dois agentes; handoff acima de 200 linhas resumido antes de gravar.
   - **Aceite:** teste verde.
   - **Depende de:** T064.
@@ -194,7 +194,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/gate-conclusao.test.js` (comandos): `npm test && curl ...`, `;`, `|`, `$(`, crase e redirecionamento recusados; comando fora da lista confirmada não roda; comando novo exige confirmação.
   - **Aceite:** teste verde.
   - **Depende de:** T034.
-- [ ] T071 [engenheiro-claude] `A/gate-conclusao.js` (testes por código): roda os testes da tarefa no worktree, no commit avaliado; código ≠ 0 reprova sem chamar o motor · RF-124, H5.e
+- [x] T071 [engenheiro-claude] `A/gate-conclusao.js` (testes por código): roda os testes da tarefa no worktree, no commit avaliado; código ≠ 0 reprova sem chamar o motor · RF-124, H5.e
   - **Teste vermelho:** `AT/gate-conclusao.test.js`: teste com código ≠ 0 reprova e o motor gravado não é chamado; resultado gravado em `validacao` com o hash do commit.
   - **Aceite:** teste verde.
   - **Depende de:** T064, T070.
