@@ -85,11 +85,11 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/auditoria.test.js`: reescrever ou apagar linha é recusado; arquivo com menos linhas que no `HEAD` vira desvio (git injetável); linhas de progresso com o mesmo `id` reduzem à última.
   - **Aceite:** teste verde.
   - **Depende de:** T024.
-- [ ] T036 [engenheiro-claude] Rotas do domínio no `A/servidor.js`: `GET /api/harness` (leitura consistente e desvios), inicializar com `confirmar: true`, memória, plano, aprovação, pulos, tarefas e configuração de papéis; toda mutação exige token · RF-104, RF-108, RF-112, RF-123, RNF-103
+- [x] T036 [engenheiro-claude] Rotas do domínio no `A/servidor.js`: `GET /api/harness` (leitura consistente e desvios), inicializar com `confirmar: true`, memória, plano, aprovação, pulos, tarefas e configuração de papéis; toda mutação exige token · RF-104, RF-108, RF-112, RF-123, RNF-103
   - **Teste vermelho:** `AT/servidor.test.js` (casos novos): ativar projeto sem `.harness/` não cria nada; só a rota com `confirmar: true` cria; `GET /api/harness` devolve o desvio de arquivo fora do contrato; config com dois principais recusada; mutação sem token recusada.
   - **Aceite:** teste verde; suíte antiga do servidor intacta.
   - **Depende de:** T031, T032, T033, T034, T035.
-- [ ] T037 [engenheiro-claude] CLI do pacote `P/bin/sdd-harness.js`: subcomandos `tarefa <id> <acao>`, `memoria fato`, `harness iniciar|validar`; localiza o plano de controle a partir de um worktree por `git rev-parse --git-common-dir`; a CLI nunca grava `concluida` · RF-126, RNF-109
+- [x] T037 [engenheiro-claude] CLI do pacote `P/bin/sdd-harness.js`: subcomandos `tarefa <id> <acao>`, `memoria fato`, `harness iniciar|validar`; localiza o plano de controle a partir de um worktree por `git rev-parse --git-common-dir`; a CLI nunca grava `concluida` · RF-126, RNF-109
   - **Teste vermelho:** `P/test/cli-tarefa.test.js`: `tarefa T1 concluir` é recusado; transição válida grava pelo store; dentro de um worktree o plano de controle é achado no checkout principal; handoff acima de 200 linhas recusado ou resumido antes de gravar.
   - **Aceite:** teste verde; `npm test --prefix packages/sdd-harness` verde.
   - **Depende de:** T034.
@@ -113,7 +113,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Depende de:** T041, T042.
 
 ## Fase 5 · Motor do chat e sessão principal (F5)
-- [ ] T050 [engenheiro-claude] `A/motor-chat/interface.js` e `motor-gravado.js`: `enviar({ sessionId?, mensagem, esquema? })`; o gravado serve respostas de fixtures, incluindo saída fora do esquema, sessão inexistente, cota do principal esgotada e erro de autenticação · RF-122, RNF-105, Art. III
+- [x] T050 [engenheiro-claude] `A/motor-chat/interface.js` e `motor-gravado.js`: `enviar({ sessionId?, mensagem, esquema? })`; o gravado serve respostas de fixtures, incluindo saída fora do esquema, sessão inexistente, cota do principal esgotada e erro de autenticação · RF-122, RNF-105, Art. III
   - **Teste vermelho:** `AT/motor-chat.test.js`: contrato da interface com o motor gravado em cada um dos quatro casos de erro.
   - **Aceite:** teste verde.
   - **Depende de:** T011.
