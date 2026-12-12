@@ -17,6 +17,19 @@ const BASE = { id: 'T-001', titulo: 'Primeira', descricao: 'd', tipo: 'codigo', 
 
 const g = (cwd, ...args) => execFileSync('git', args, { cwd, shell: false, encoding: 'utf8' });
 
+// Limpeza do tmp no Windows: se algum processo ainda segurar a pasta (EBUSY, EPERM), retenta por alguns segundos;
+// qualquer outro erro continua falhando na hora. A causa do EBUSY visto na suíte cheia está no teste
+// 'dois agentes no mesmo projeto nao coexistem' (sleep fixo com o executor ainda vivo), corrigida lá.
+const dormirSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function removerComRetentativa(dir, { tentativas = 40, esperaMs = 250 } = {}) {
+  for (let i = 1; ; i += 1) {
+    try { rmSync(dir, { recursive: true, force: true }); return; } catch (e) {
+      if (!['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(e?.code) || i >= tentativas) throw e;
+      dormirSync(esperaMs);
+    }
+  }
+}
+
 async function cenario(opcoes = {}) {
   const raiz = mkdtempSync(join(tmpdir(), 'exec-'));
   const repo = join(raiz, 'repo');
@@ -47,7 +60,7 @@ async function cenario(opcoes = {}) {
     projetoId: 'p1', repo, harnessHome: home, tarefas, auditoria, gitHarness, rodarAgente,
     adaptadores: { 'claude-code': adaptador }, esperar: async (ms) => { esperas.push(ms); },
   });
-  return { raiz, repo, home, auditoria, tarefas, executor, esperas, chamadasGit, pedidos, fim: () => rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) };
+  return { raiz, repo, home, auditoria, tarefas, executor, esperas, chamadasGit, pedidos, fim: () => removerComRetentativa(raiz) };
 }
 const eventos = async (c) => (await c.auditoria.ler()).eventos;
 
@@ -68,15 +81,23 @@ test('a tarefa roda no worktree harness/<tarefa> sob HARNESS_HOME e fica em_anda
 test('dois agentes no mesmo projeto nao coexistem', async () => {
   let liberar;
   const c = await cenario({ rodarAgente: () => new Promise((res) => { liberar = () => res({ codigo: 0 }); }) });
+  let p1;
   try {
-    const p1 = c.executor.executar('T-001', { responsavel: PAR, prompt: 'x' });
-    await new Promise((r) => setTimeout(r, 200));
+    p1 = c.executor.executar('T-001', { responsavel: PAR, prompt: 'x' });
+    // Espera o agente de fato começar (criar o worktree custa mais com a suíte cheia): um sleep fixo deixava
+    // `liberar` indefinido, o teste caía e o `p1` seguia vivo mexendo no tmp, o que dava o EBUSY na limpeza.
+    for (let i = 0; i < 600 && !liberar; i += 1) await new Promise((r) => setTimeout(r, 25));
+    assert.equal(typeof liberar, 'function', 'o agente não chegou a iniciar em 15 s');
     await assert.rejects(c.executor.executar('T-002', { responsavel: PAR, prompt: 'x' }), (e) => e instanceof ErroExecutor && e.codigo === 'agente_ocupado');
     liberar();
     await p1;
     // liberado depois do fim
     assert.equal(c.executor.ocupado(), false);
-  } finally { c.fim(); }
+  } finally {
+    liberar?.(); // se uma asserção falhou antes, solta o agente e espera o executor terminar antes de apagar o tmp
+    await p1?.catch(() => {});
+    c.fim();
+  }
 });
 
 test('edicao de .harness/ pelo agente e descartada e auditada (edicao_fora_da_api)', async () => {

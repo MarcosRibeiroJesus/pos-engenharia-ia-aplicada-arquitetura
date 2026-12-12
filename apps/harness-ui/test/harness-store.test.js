@@ -651,7 +651,9 @@ describe('store (API única de escrita, integração)', () => {
       const resultados = filhos.map((f) => once(f, 'message').then(([m]) => m));
       const saidas = filhos.map((f) => once(f, 'exit'));
       for (const f of filhos) f.send('ir');
-      // Leitor contínuo: nunca bloqueia e nunca vê meia escrita.
+      // Leitor contínuo: nunca bloqueia e nunca vê meia escrita. Lê a cada 5 ms. Em laço apertado (setImmediate) ele mantém
+      // o destino quase sempre aberto, o que no Windows atrasa o rename dos filhos (medido: o teste leva ~12 s com ele e ~4 s com
+      // a leitura a cada 5 ms) e, com a suíte cheia, um filho estoura a espera de 10 s do lock. Nenhum leitor real lê assim.
       const leitor = novoStore(dir);
       let leituras = 0;
       let rodando = true;
@@ -659,7 +661,7 @@ describe('store (API única de escrita, integração)', () => {
         while (rodando) {
           const t = await leitor.ler('config.json');
           if (t !== null) { JSON.parse(t); leituras += 1; }
-          await new Promise((r) => setImmediate(r));
+          await new Promise((r) => setTimeout(r, 5)); // ver comentário acima: leitor contínuo, mas com cadência de leitor real
         }
       })();
       const finais = await Promise.all(resultados);
