@@ -1,6 +1,6 @@
 # ADR-0007 · Neutralização de credencial do agente de execução e risco residual aceito
 
-- **Status:** proposto (o resíduo do perfil amplo depende da MA-P9, isolamento no nível do SO) · **Data:** 2026-12-12 · **Requisitos:** RF-129, RF-130, RNF-107, Art. IV · **Decisões do dono:** D-089 (perfil restrito por padrão, amplo por projeto e auditado), D-090 e D-092 (só o harness publica, depois de `concluida`) · **Origem:** achado R2-01 (alto) da rodada 2 da análise
+- **Status:** aceito (D-093, MA-P9: resíduo do perfil amplo aceito na 0.9, com aviso) · **Data:** 2026-12-12 · **Requisitos:** RF-129, RF-130, RNF-107, Art. IV · **Decisões do dono:** D-089 (perfil restrito por padrão, amplo por projeto e auditado), D-090 e D-092 (só o harness publica, depois de `concluida`) · **Origem:** achado R2-01 (alto) da rodada 2 da análise
 
 ## Contexto
 A D-090 diz que só o harness publica: ele faz o push do branch `harness/<tarefa>` e abre o PR depois de o gate de conclusão aprovar. O agente de execução nunca publica. A rodada 2 mostrou que a versão anterior do RF-129 não sustentava essa promessa:
@@ -19,7 +19,7 @@ Essa barreira é a única em dois casos: no Antigravity sem flag de negação (`
 2. **Teste de comportamento, não de presença de variável:** o `credencial-filho.test.js` (T060) usa o git real contra `127.0.0.1`, com controle positivo obrigatório. O teste só vale se, com o ambiente do pai, a credencial vazar. Com `ambienteDoFilho()`, nada vaza e o commit local continua funcionando.
 3. **Falha fechada:** com git abaixo de 2.32, ou com configuração local que a sobreposição não zera, o agente não inicia.
 4. **O push legítimo é do processo pai:** o RF-130 publica o commit avaliado (`<commit>:refs/heads/harness/<tarefa>`) com o ambiente normal, nunca com `ambienteDoFilho()`.
-5. **Risco residual aceito**, listado abaixo e mostrado ao usuário no aviso de habilitação do perfil amplo (T068). Exigir isolamento no nível do SO é decisão do dono [PENDENTE: MA-P9].
+5. **Risco residual aceito**, listado abaixo e mostrado ao usuário no aviso de habilitação do perfil amplo (T068). O dono decidiu não exigir isolamento no nível do SO na 0.9 (D-093, 2026-12-12); o sandbox fica para uma spec seguinte.
 
 ## Vetores que não fecham por ambiente (risco residual)
 O agente roda com o mesmo usuário do SO. Quem decide contornar o ambiente de propósito, num perfil em que o shell não é limitado (o amplo, ou o Antigravity `sem_flag`), ainda pode:
