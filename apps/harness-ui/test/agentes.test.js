@@ -79,7 +79,7 @@ test('ambiente do agente recebe a variável só para forma com chave', () => {
 test('login pelo terminal usa só o comando do catálogo', () => {
   const ag = new GerenciadorAgentes({ homeDir: novoHome() });
   assert.deepEqual(ag.execucaoLogin('claude-code', 'token-oauth'), { comando: null, args: ['setup-token'] });
-  assert.deepEqual(ag.execucaoLogin('copilot', 'login-navegador'), { comando: 'gh', args: ['auth', 'login'] });
+  assert.deepEqual(ag.execucaoLogin('copilot', 'login-navegador'), { comando: 'copilot', args: ['login'] });
   assert.throws(() => ag.execucaoLogin('antigravity', 'chave-api'), /não tem login/);
 });
 

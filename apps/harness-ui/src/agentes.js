@@ -18,7 +18,8 @@ export const CATALOGO_AGENTES = Object.freeze([
         id: 'login-navegador',
         rotulo: 'Entrar com a conta pelo navegador',
         tipo: 'terminal',
-        instrucao: 'Abra o terminal de login. O Claude Code mostra o endereço de login; conclua no navegador e volte ao terminal.',
+        verificado: false,
+        instrucao: 'Abra o terminal de login e siga o fluxo de entrada do Claude Code no navegador. Confirme o procedimento na documentação oficial do Claude Code.',
         login: { args: [] },
       },
       {
@@ -44,10 +45,9 @@ export const CATALOGO_AGENTES = Object.freeze([
     metodos: [
       {
         id: 'login-navegador',
-        rotulo: 'Entrar pelo navegador (Antigravity)',
+        rotulo: 'Entrar com a conta Google (navegador)',
         tipo: 'terminal',
-        verificado: false,
-        instrucao: 'Abra o terminal de login e siga o fluxo do Antigravity. Confirme o procedimento na documentação oficial do agente.',
+        instrucao: 'Abra o terminal de login: o Antigravity pede a entrada Google (conta pessoal ou projeto Google Cloud).',
         login: { args: [] },
       },
       {
@@ -55,8 +55,10 @@ export const CATALOGO_AGENTES = Object.freeze([
         rotulo: 'Chave de API do Google (Gemini)',
         tipo: 'chave',
         variavel: 'GEMINI_API_KEY',
-        verificado: false,
-        instrucao: 'Cole a chave de API do Google AI Studio. Confirme o nome da variável na documentação do agente.',
+        // Fonte: documentação oficial de instalação do Antigravity CLI. Sem a linha abaixo,
+        // a variável sozinha não basta: o CLI continua pedindo login.
+        configuracao: { arquivo: '~/.gemini/antigravity-cli/settings.json', chave: 'modelProvider', valor: 'gemini' },
+        instrucao: 'Cole a chave. Depois, em ~/.gemini/antigravity-cli/settings.json, defina "modelProvider": "gemini". Atenção: com essa linha e sem a chave, o CLI encerra ao abrir.',
       },
     ],
   },
@@ -66,18 +68,19 @@ export const CATALOGO_AGENTES = Object.freeze([
     metodos: [
       {
         id: 'login-navegador',
-        rotulo: 'Entrar com a conta GitHub pelo navegador',
+        rotulo: 'Entrar com a conta GitHub pelo navegador (copilot login)',
         tipo: 'terminal',
-        instrucao: 'Abra o terminal de login do GitHub CLI e conclua o login no navegador. A conta precisa ter acesso ao Copilot.',
-        login: { comando: 'gh', args: ['auth', 'login'] },
+        instrucao: 'Abra o terminal de login do Copilot CLI e conclua o login no navegador. A conta precisa ter acesso ao Copilot.',
+        login: { comando: 'copilot', args: ['login'] },
       },
       {
         id: 'token',
-        rotulo: 'Token de acesso do GitHub',
+        rotulo: 'Token de acesso pessoal (fine-grained)',
         tipo: 'chave',
-        variavel: 'GH_TOKEN',
-        verificado: false,
-        instrucao: 'Cole um token de acesso com permissão de Copilot. Confirme as permissões na documentação do GitHub.',
+        variavel: 'COPILOT_GITHUB_TOKEN',
+        // Ordem de busca do Copilot CLI na documentação oficial: COPILOT_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN.
+        // Variável definida sobrepõe o login salvo; tokens clássicos não são aceitos.
+        instrucao: 'Cole um token fine-grained com permissão de Copilot. Tokens clássicos não são aceitos. Uma variável GH_TOKEN ou GITHUB_TOKEN de outro programa pode sobrepor o login salvo.',
       },
     ],
   },
@@ -145,6 +148,7 @@ export class GerenciadorAgentes {
             instrucao: m.instrucao,
             verificado: m.verificado !== false,
             temLogin: Boolean(m.login),
+            configuracao: m.configuracao ? { ...m.configuracao } : null,
           })),
         };
       }),
