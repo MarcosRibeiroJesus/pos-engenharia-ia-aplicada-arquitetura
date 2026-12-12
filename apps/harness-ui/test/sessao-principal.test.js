@@ -117,7 +117,7 @@ async function cenarioGrill(roteiro) {
   const motor = { async enviar(p) { chamadas.push(p); return c.motor.enviar(p); } };
   const sessao = criarSessaoPrincipal({ motor, estado: c.estado, projetoId: PROJ, raiz: c.repo });
   const grill = criarGrill({ sessao, plano });
-  return { ...c, plano, grill, chamadas };
+  return { ...c, sessao, plano, grill, chamadas };
 }
 
 test('grill: a 2ª pergunta só sai depois de a 1ª ser respondida ou pulada', async () => {
@@ -198,4 +198,89 @@ test('prompts neutros: sem termos da pós', () => {
   assert.ok(arquivos.length >= 3);
   const proibidos = /pós|\bpos-|D-0\d|disciplina|marcos|assinatura|ccar/i;
   for (const f of arquivos) assert.doesNotMatch(readFileSync(join(dir, f), 'utf8'), proibidos, f);
+});
+
+// ---- T054: revisão do plano com saída estruturada e retentativa guiada (RF-114, RNF-107) ----
+import { criarRevisor } from '../src/revisao.js';
+
+async function cenarioRevisao(roteiro) {
+  const c = await cenarioGrill(roteiro);
+  await c.plano.gravarSpec('# Especificação\n');
+  await c.plano.gravarPlano('# Plano\n');
+  const revisor = criarRevisor({ sessao: c.sessao, plano: c.plano, revisor: { agente: 'claude-code', modelo: 'sonnet' }, agora: () => 1_700_000_000_000 });
+  return { ...c, revisor };
+}
+
+test('revisar: saída válida de primeira grava revisao.json com resultado e itens', async () => {
+  const c = await cenarioRevisao(['revisao_ok']);
+  const r = await c.revisor.revisar();
+  assert.equal(r.ok, true);
+  assert.equal(c.chamadas.length, 1);
+  const rev = JSON.parse(await c.plano.ler('revisao'));
+  assert.equal(rev.resultado, 'com_achados');
+  assert.equal(rev.itens.length, 2);
+  assert.deepEqual(rev.revisor, { agente: 'claude-code', modelo: 'sonnet' });
+});
+
+test('revisar: inválida 2x e válida na 3ª tentativa vira ok com 3 chamadas', async () => {
+  const c = await cenarioRevisao(['revisao_itens_vazio', 'revisao_item_invalido', 'revisao_ok']);
+  const r = await c.revisor.revisar();
+  assert.equal(r.ok, true);
+  assert.equal(c.chamadas.length, 3);
+  assert.ok(JSON.parse(await c.plano.ler('revisao')).itens.length >= 1);
+});
+
+test('revisar: a retentativa reenvia o erro de validação específico, não repete às cegas', async () => {
+  const c = await cenarioRevisao(['revisao_itens_vazio', 'revisao_item_invalido', 'revisao_ok']);
+  await c.revisor.revisar();
+  assert.doesNotMatch(c.chamadas[0].mensagem, /Erro de validação/);
+  assert.match(c.chamadas[1].mensagem, /Erro de validação/);
+  assert.match(c.chamadas[1].mensagem, /itens.*ao menos 1/i);
+  assert.match(c.chamadas[2].mensagem, /itens\[0\]\.ok/);
+  assert.ok(c.chamadas.every((x) => x.esquema));
+});
+
+test('revisar: inválida 3x vira "falhou", sem 4ª chamada e sem fingir sucesso', async () => {
+  const c = await cenarioRevisao(['revisao_itens_vazio', 'revisao_itens_vazio', 'revisao_itens_vazio']);
+  const r = await c.revisor.revisar();
+  assert.equal(r.ok, false);
+  assert.equal(r.resultado, 'falhou');
+  assert.equal(c.chamadas.length, 3);
+  const rev = JSON.parse(await c.plano.ler('revisao'));
+  assert.equal(rev.resultado, 'falhou');
+  assert.ok(rev.itens.length >= 1);
+  assert.ok(rev.itens.every((i) => i.ok === false));
+});
+
+test('revisar: a aprovação depois de revisão falhada registra revisao "falhou"', async () => {
+  const c = await cenarioRevisao(['revisao_itens_vazio', 'revisao_itens_vazio', 'revisao_itens_vazio']);
+  await c.revisor.revisar();
+  const ap = await c.plano.aprovar({ confirmar: true });
+  assert.equal(ap.revisao, 'falhou');
+});
+
+test('revisar: erro não retentável do motor (autenticação) para sem retentar e não grava', async () => {
+  const c = await cenarioRevisao(['autenticacao']);
+  const r = await c.revisor.revisar();
+  assert.equal(r.ok, false);
+  assert.equal(r.categoria, 'autenticacao');
+  assert.equal(c.chamadas.length, 1);
+  assert.equal(await c.plano.ler('revisao'), null);
+});
+
+test('revisar: saída fora do esquema do motor também é retentada com o erro dele', async () => {
+  const c = await cenarioRevisao(['fora_do_esquema', 'revisao_ok']);
+  const r = await c.revisor.revisar();
+  assert.equal(r.ok, true);
+  assert.equal(c.chamadas.length, 2);
+  assert.match(c.chamadas[1].mensagem, /não cumpre o esquema/);
+});
+
+test('revisar: exige spec e plano gravados', async () => {
+  const c = await cenarioGrill(['revisao_ok']);
+  const revisor = criarRevisor({ sessao: c.sessao, plano: c.plano, revisor: { agente: 'claude-code', modelo: 'sonnet' } });
+  const r = await revisor.revisar();
+  assert.equal(r.ok, false);
+  assert.equal(r.categoria, 'validacao');
+  assert.equal(c.chamadas.length, 0);
 });

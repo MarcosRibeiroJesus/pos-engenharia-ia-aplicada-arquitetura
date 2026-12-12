@@ -1,0 +1,8 @@
+{
+  "origem": "sintetica",
+  "nota": "Formato do claude -p (T011) com structured_output sintético para a revisão do plano (T054).",
+  "versaoCli": "2.1.346 (Claude Code)",
+  "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"0f573c70-f027-40a3-b847-a55a9bac85af\",\"total_cost_usd\":0.01,\"result\":\"{\\\"itens\\\":[{\\\"regra\\\":\\\"Cobre todos os requisitos\\\",\\\"observacao\\\":\\\"sem campo ok\\\"}]}\",\"structured_output\":{\"itens\":[{\"regra\":\"Cobre todos os requisitos\",\"observacao\":\"sem campo ok\"}]}}\n",
+  "stderr": "",
+  "codigo": 0
+}
