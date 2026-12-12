@@ -15,9 +15,9 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 
 ### Delta ativo (ainda não absorvido no `main`)
 - **sdd-harness v0.9 multiagente** (D-081 a D-093, `specs/00-sdd-harness-multiagente/`, plano aprovado): chat principal pelo `claude -p --resume` headless, sem chave de API; Codex somado a Claude Code, Antigravity e Copilot; `.harness/` só nos projetos do pacote (este repo migra depois); fallback automático com handoff, commit no branch `harness/<tarefa>` sem push, aviso e auditoria (D-085); repo novo privado (D-086); principal só Claude Code (D-087); um por vez (D-088); restrito por padrão, resíduo aceito (D-089, D-093); PR automático após concluída (D-090, D-092); sem transcrição versionada (D-091).
-- **Sem pedir ok** (D-095, D-100): decisão vai à memória no mesmo turno; projeto definido e perguntas respondidas: seguir sem perguntar "posso continuar?" (gate `gate_pergunta.py`).
+- **Sem pedir ok** (D-095, D-100): decisão vai à memória no mesmo turno; projeto definido e perguntas respondidas: seguir sem perguntar "posso continuar?" (gate `gate_pergunta.py`); trabalho concluído: abrir PR para o `main` (D-101, hook Stop).
 - **Código em modelo econômico** (D-094): código em Sonnet (mecânico em Haiku); Opus só em plano, segurança e review pedido pelo dono; gate no `gate_delegacao.py` (PR #81).
-- **Pacote npm `@marcosribeirojesus/sdd-harness` v0.8.0** (D-080, atualiza D-027): pacote público único (`packages/sdd-harness/`) com núcleo SDD, `painel-ia` e `harness-ui` genéricos (PR #79).
+- **Pacote npm `@marcosribeirojesus/sdd-harness` v0.8.0** (D-080): pacote público (`packages/sdd-harness/`) com núcleo SDD, `painel-ia` e `harness-ui` genéricos (PR #79).
 - **Compactação da memória** (D-079): `DECISOES.md` traz por extenso só `Projetos`, `Pendências` e este delta; decisões já no `main` ficam no índice abaixo (teto 8 KB em `memoria.py auditar`, branch `harness/compactar-memoria-compartilhada`).
 - **01-doom** (D-078, D-098, D-099): Jev + Astra adiado (P1=C); port no repo (P2); YOLO oficial no build (P3); Claude via plataforma (P5=B); pixels + estado do motor (P7); zerar 1 fase, navegação completa; **sem hospedagem AWS, só repo/Pages (P6)**; operador envia telemetria (P8=A); Guardrail base (P9=A).
 - **Sessões agora** (D-097, exceção à D-066): D03 + plano do Doom; recomendação depois.

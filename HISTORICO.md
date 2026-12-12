@@ -6,6 +6,10 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-12 · D-101 · Sempre abrir PR quando o trabalho estiver concluído · fonte: Marcos
+- Pedido do Marcos no chat: "Crie uma regra no harness pra sempre abrir um pr quando o trabalho estiver concluído". Regra: ao concluir um trabalho (fase do SDD, tarefa avulsa, mudança de harness ou de docs) com os testes verdes, o agente faz push do branch e abre o PR para o `main` (ou atualiza o PR aberto do branch), sem perguntar (D-100). O merge continua do dono (D-032, D-062). Boa prática: entrega com gate programático no fim da sessão; evita trabalho pronto parado só no branch local ou no worktree, que se perde quando a sessão acaba.
+**Aplicado em:** `DECISOES.md` (delta "Sem pedir ok"); hook `Stop` do Claude Code e testes em `harness/testes/`, `CLAUDE.md` e `AGENTS.md` §4, branch `harness/d101-pr-ao-concluir` (PR a abrir).
+
 ### 2026-12-12 · D-100 · Seguir sem perguntar "posso continuar?" quando o projeto já está definido · fonte: Marcos
 - Pedido do Marcos no chat: "Se eu já respondi o grill-me, crie uma regra no harness que sempre siga sem me perguntar com o projeto já definido, perguntas como pode continuar?". Regra: com o projeto definido e as perguntas de esclarecimento respondidas, nenhum agente pergunta se pode continuar, prosseguir ou seguir para a próxima etapa; segue direto. Perguntas de decisão real do dono (escopo, produto, orçamento, merge, publicação, aprovação do plano) continuam, no formato da D-041. Atualiza a D-041 no ponto das perguntas de confirmação. Boa prática: gate programático em vez de instrução em texto, e humano no ciclo só onde há decisão; evita interromper o dono com confirmação vazia.
 **Aplicado em:** `DECISOES.md` (delta "Sem pedir ok"); `.claude/hooks/gate_pergunta.py` (nega pergunta de continuação), teste em `harness/testes/`, `CLAUDE.md` (Perguntas ao dono) e `AGENTS.md` §2, branch `harness/d100-seguir-sem-perguntar`, commit `5223e38`, PR #83 (testes em `test_regras_do_dono.py`, skill `executar-tarefas`, `VERSAO.md` 0.7.1).
