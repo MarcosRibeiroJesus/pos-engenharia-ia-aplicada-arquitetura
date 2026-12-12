@@ -84,6 +84,21 @@ export const CATALOGO_AGENTES = Object.freeze([
       },
     ],
   },
+  {
+    id: 'codex',
+    nome: 'Codex',
+    metodos: [
+      {
+        id: 'login-navegador',
+        rotulo: 'Entrar com a conta pelo navegador (codex login)',
+        tipo: 'terminal',
+        // Não confirmado em documentação oficial da OpenAI neste catálogo; a T011 confirma os comandos.
+        verificado: false,
+        instrucao: 'Abra o terminal de login do Codex CLI e conclua a entrada no navegador. A sessão fica no próprio CLI; o harness não guarda segredo do Codex.',
+        login: { comando: 'codex', args: ['login'] },
+      },
+    ],
+  },
 ]);
 
 const ID_AGENTE_RE = /^[a-z0-9-]{2,40}$/;

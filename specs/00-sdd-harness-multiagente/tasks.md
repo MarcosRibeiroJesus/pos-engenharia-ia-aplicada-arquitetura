@@ -29,7 +29,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/fixtures-cli.test.js`: todo arquivo de `AT/fixtures/cli/**` tem `origem` `real` ou `sintetica`, versão do CLI e passa pelo detector de padrões sanitizados; faltar fixture de um dos cinco CLIs reprova; `flags-confirmadas.md` tem, para cada agente de execução, a linha de permissão (restrito, amplo, negação de `git push`/`gh` e desligamento de MCP) ou a marca `sem_flag` com a fixture `sintetica`.
   - **Aceite:** fixtures sanitizadas commitadas; flag que não existir muda o plano de argv na tarefa do adaptador, e a divergência volta à orquestração (mudança no `plan.md` exige nova aprovação). CLI não instalado: a tarefa devolve `parcial` com a lista do que falta para o dono instalar e logar.
   - **Depende de:** T010.
-- [ ] T012 [P] [engenheiro-claude] Codex entra no catálogo de agentes (`A/agentes.js`) com as formas de conexão por login do CLI · D-082, RF-116
+- [x] T012 [P] [engenheiro-claude] Codex entra no catálogo de agentes (`A/agentes.js`) com as formas de conexão por login do CLI · D-082, RF-116
   - **Teste vermelho:** `AT/agentes.test.js` (caso novo): o catálogo lista `codex` com `executavel`, formas de conexão por login e sem campo de chave de API; os três agentes antigos continuam iguais.
   - **Aceite:** teste verde e suíte de `agentes.test.js` anterior intacta.
   - **Depende de:** T001.
