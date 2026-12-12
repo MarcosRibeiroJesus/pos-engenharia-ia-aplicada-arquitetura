@@ -91,25 +91,58 @@ export function criarStore(opcoes = {}) {
     throw new ErroStore(`conteúdo inválido para ${rel}`, { codigo: 'contrato' });
   }
 
+  /** Caminho, links, segredos e contrato (sem lock): tudo que pode recusar antes de gravar. */
+  async function prepararEscrita(caminhoRelativo, conteudo) {
+    const rel = normalizar(caminhoRelativo);
+    if (ehInterno(rel)) throw invalido(`${rel} é interno do harness-store e não aceita escrita`);
+    await recusarLinks(rel);
+    const dados = prepararConteudo(rel, conteudo);
+    const achados = detectarSegredos(dados);
+    if (achados.length) throw new ErroSegredo(achados, rel);
+    const desvios = validarArquivo(rel, dados);
+    if (desvios.length) {
+      const fora = desvios.some((d) => d.regra === 'fora_do_contrato');
+      throw new ErroStore(
+        `${fora ? 'caminho fora do contrato' : 'conteúdo fora do contrato'}: ${rel} (${desvios.map((d) => d.campo ? `${d.campo}:${d.regra}` : d.regra).join(', ')})`,
+        { codigo: fora ? 'fora_do_contrato' : 'contrato', detalhes: desvios });
+    }
+    return { rel, dados };
+  }
+
   return {
     /** Única porta de escrita. Nada é gravado se qualquer etapa recusar. */
     async escrever(caminhoRelativo, conteudo) {
-      const rel = normalizar(caminhoRelativo);
-      if (ehInterno(rel)) throw invalido(`${rel} é interno do harness-store e não aceita escrita`);
-      await recusarLinks(rel);
-      const dados = prepararConteudo(rel, conteudo);
-      const achados = detectarSegredos(dados);
-      if (achados.length) throw new ErroSegredo(achados, rel);
-      const desvios = validarArquivo(rel, dados);
-      if (desvios.length) {
-        const fora = desvios.some((d) => d.regra === 'fora_do_contrato');
-        throw new ErroStore(
-          `${fora ? 'caminho fora do contrato' : 'conteúdo fora do contrato'}: ${rel} (${desvios.map((d) => d.campo ? `${d.campo}:${d.regra}` : d.regra).join(', ')})`,
-          { codigo: fora ? 'fora_do_contrato' : 'contrato', detalhes: desvios });
-      }
+      const { rel, dados } = await prepararEscrita(caminhoRelativo, conteudo);
       await comLock(base, async () => {
         await recusarLinks(rel);
         await escreverAtomico(resolve(base, ...rel.split('/')), dados, optAtomico);
+      }, optLock);
+    },
+
+    /**
+     * Operação de leitura-e-escrita de vários arquivos sob UM lock (RF-107: fato e índice juntos).
+     * `fn({ ler })` roda com o lock em mãos e devolve `[[caminho, conteudo], ...]`; tudo é validado
+     * (caminho, segredos, contrato) antes de gravar o primeiro arquivo, então recusa nada grava.
+     */
+    async atualizar(fn) {
+      return comLock(base, async () => {
+        const lerSobLock = async (c) => {
+          const rel = normalizar(c);
+          await recusarLinks(rel);
+          try {
+            return await fs.readFile(resolve(base, ...rel.split('/')), 'utf8');
+          } catch (e) {
+            if (e?.code === 'ENOENT') return null;
+            throw e;
+          }
+        };
+        const pedidos = await fn({ ler: lerSobLock });
+        const prontos = [];
+        for (const [c, conteudo] of pedidos ?? []) prontos.push(await prepararEscrita(c, conteudo));
+        for (const { rel, dados } of prontos) {
+          await recusarLinks(rel);
+          await escreverAtomico(resolve(base, ...rel.split('/')), dados, optAtomico);
+        }
       }, optLock);
     },
 
