@@ -331,3 +331,157 @@ test('T036: memória, plano e tarefas pelas rotas; erros estruturados viram 4xx 
   const principal = await chamar('POST', '/api/harness/tarefas/T-001/transicao', { para: 'concluida', ator: 'principal' });
   assert.equal(principal.status, 400, 'a rota nunca aceita o ator principal');
 });
+
+// ---- T043: rotas de projetos (RF-101, RF-102, RF-103, RNF-103) ----
+import { criarEstadoLocal } from '../src/estado-projeto.js';
+
+async function subirProjetos(t, { ghLista = [], execExtra = null } = {}) {
+  const base = mkdtempSync(join(tmpdir(), 'hui-t043-'));
+  const home = join(base, 'home');
+  const dirBase = join(base, 'novos');
+  const raiz = join(base, 'raiz');
+  mkdirSync(raiz); mkdirSync(dirBase);
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const chamadasExec = [];
+  const execFileFn = async (cmd, args, opts) => {
+    chamadasExec.push({ cmd, args, cwd: opts?.cwd });
+    if (cmd === 'git' && args[0] === 'clone') mkdirSync(args.at(-1), { recursive: true });
+    if (cmd === 'git' && args[0] === 'init') mkdirSync(join(opts.cwd, '.git'), { recursive: true });
+    if (execExtra) return execExtra(cmd, args, opts);
+    return { stdout: '' };
+  };
+  const workspaces = new GerenciadorWorkspaces({ homeDir: home, execFileFn });
+  const estadoLocal = criarEstadoLocal({ homeDir: home });
+  const { factory } = criarPtyFake();
+  const mgr = new GerenciadorTerminais({ ptyFactory: factory, raizPadrao: raiz, resolverPerfil: resolverFake });
+  const srv = criarServidor({
+    gerenciador: mgr, raiz, porta: 0, token: 'tok-043', workspaces,
+    projetos: {
+      dirBase, estadoLocal, execFileFn,
+      listarGh: async () => ghLista.map((id) => ({ id, origem: 'github', caminho: null, remoto: `https://github.com/${id}`, temHarness: false })),
+    },
+  });
+  const { porta } = await srv.iniciar();
+  t.after(() => srv.parar());
+  const chamar = (method, path, corpo, { token = true } = {}) => requisicao(porta, {
+    method, path,
+    headers: { Origin: `http://127.0.0.1:${porta}`, 'Content-Type': 'application/json', ...(token ? { 'X-Harness-Token': 'tok-043' } : {}) },
+    body: corpo === undefined ? null : JSON.stringify(corpo),
+  }).then((r) => ({ ...r, json: r.body ? JSON.parse(r.body) : null }));
+  return { base, dirBase, raiz, estadoLocal, workspaces, chamar, chamadasExec };
+}
+
+test('T043: listar e buscar projetos juntam locais e GitHub, sem criar nada', async (t) => {
+  const { base, chamar } = await subirProjetos(t, { ghLista: ['acme/api', 'acme/web'] });
+  const lista = await chamar('GET', '/api/projetos');
+  assert.equal(lista.status, 200);
+  assert.deepEqual(lista.json.projetos.map((p) => p.id).sort(), ['acme/api', 'acme/web']);
+  const busca = await chamar('GET', '/api/projetos/buscar?q=WEB');
+  assert.equal(busca.status, 200);
+  assert.deepEqual(busca.json.projetos.map((p) => p.id), ['acme/web']);
+  assert.equal(existsSync(join(base, 'home', 'projetos')), false);
+});
+
+test('T043: mutações de projetos sem token são recusadas com 401 e não criam nada', async (t) => {
+  const { dirBase, chamar, chamadasExec } = await subirProjetos(t);
+  for (const [p, corpo] of [
+    ['/api/projetos/ativar-local', { caminho: dirBase }],
+    ['/api/projetos/ativar-github', { owner: 'acme', repo: 'api' }],
+    ['/api/projetos/novo', { nome: 'x' }],
+  ]) {
+    const r = await chamar('POST', p, corpo, { token: false });
+    assert.equal(r.status, 401, p);
+  }
+  assert.equal(existsSync(join(dirBase, 'x')), false);
+  assert.equal(chamadasExec.length, 0);
+});
+
+test('T043: ativar local sem .harness/ registra e ativa sem criar nada no projeto', async (t) => {
+  const { base, raiz, estadoLocal, chamar } = await subirProjetos(t);
+  const proj = join(base, 'meu-proj');
+  mkdirSync(proj);
+  const r = await chamar('POST', '/api/projetos/ativar-local', { caminho: proj });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.ativoId, 'local/meu-proj');
+  assert.equal(estadoLocal.ativoId(), 'local/meu-proj');
+  assert.equal(existsSync(join(proj, '.harness')), false);
+  assert.notEqual(raiz, proj);
+  const inexistente = await chamar('POST', '/api/projetos/ativar-local', { caminho: join(base, 'nao-existe') });
+  assert.equal(inexistente.status, 400);
+  assert.equal(inexistente.json.codigo, 'validacao');
+});
+
+test('T043: ativar do GitHub clona via workspaces, ativa e valida owner/repo', async (t) => {
+  const { chamar, chamadasExec, estadoLocal } = await subirProjetos(t);
+  const r = await chamar('POST', '/api/projetos/ativar-github', { owner: 'acme', repo: 'api' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.ativoId, 'acme/api');
+  assert.equal(estadoLocal.ativoId(), 'acme/api');
+  assert.ok(chamadasExec.some((c) => c.cmd === 'git' && c.args.includes('clone')));
+  const ruim = await chamar('POST', '/api/projetos/ativar-github', { owner: '../x', repo: 'api' });
+  assert.equal(ruim.status, 400);
+  assert.equal(ruim.json.codigo, 'validacao');
+});
+
+test('T043: projeto novo usa dirBase da configuração, privado por padrão, e recusa dirBase no corpo', async (t) => {
+  const { dirBase, base, chamar, chamadasExec, estadoLocal } = await subirProjetos(t);
+  const fora = join(base, 'fora');
+  const recusado = await chamar('POST', '/api/projetos/novo', { nome: 'ok', dirBase: fora });
+  assert.equal(recusado.status, 400);
+  assert.equal(recusado.json.codigo, 'campo_desconhecido');
+  assert.equal(existsSync(fora), false);
+  assert.equal(existsSync(join(dirBase, 'ok')), false);
+
+  const r = await chamar('POST', '/api/projetos/novo', { nome: 'novo-proj' });
+  assert.equal(r.status, 201);
+  assert.equal(r.json.projeto.caminho, join(dirBase, 'novo-proj'));
+  assert.equal(existsSync(join(dirBase, 'novo-proj', '.harness')), true);
+  assert.equal(estadoLocal.ativoId(), r.json.projeto.id);
+  assert.equal(chamadasExec.some((c) => c.cmd === 'gh'), false);
+});
+
+test('T043: projeto novo com GitHub pedido cria privado por padrão', async (t) => {
+  const { chamar, chamadasExec } = await subirProjetos(t, {
+    execExtra: async (cmd, args) => (cmd === 'gh' ? { stdout: 'https://github.com/acme/com-remoto\n' } : { stdout: '' }),
+  });
+  const r = await chamar('POST', '/api/projetos/novo', { nome: 'com-remoto', github: { criar: true } });
+  assert.equal(r.status, 201);
+  const gh = chamadasExec.find((c) => c.cmd === 'gh');
+  assert.ok(gh.args.includes('--private'));
+  assert.equal(gh.args.includes('--public'), false);
+});
+
+test('T043: nome hostil vira 400 sem efeito', async (t) => {
+  const { dirBase, chamar, chamadasExec } = await subirProjetos(t);
+  for (const nome of ['../fuga', 'a/b', '-rf', 'CON', '..', 'x;y', '']) {
+    const r = await chamar('POST', '/api/projetos/novo', { nome });
+    assert.equal(r.status, 400, nome);
+    assert.equal(r.json.codigo, 'validacao');
+  }
+  assert.equal(chamadasExec.length, 0);
+  assert.equal(existsSync(join(dirBase, '..', 'fuga')), false);
+});
+
+test('T043: erro desconhecido vira 500 genérico sem vazar mensagem', async (t) => {
+  const { chamar } = await subirProjetos(t, {
+    execExtra: async (cmd, args) => { if (cmd === 'git' && args[0] === 'init') throw new Error('segredo-interno /caminho/privado'); return { stdout: '' }; },
+  });
+  const r = await chamar('POST', '/api/projetos/novo', { nome: 'quebra' });
+  assert.equal(r.status, 500);
+  assert.equal(r.json.codigo, 'interno');
+  assert.doesNotMatch(r.body, /segredo-interno|privado/);
+});
+
+test('T043: trocar de projeto mantém o session_id de cada um', async (t) => {
+  const { base, estadoLocal, chamar } = await subirProjetos(t);
+  const a = join(base, 'pa'); const b = join(base, 'pb');
+  mkdirSync(a); mkdirSync(b);
+  await chamar('POST', '/api/projetos/ativar-local', { caminho: a });
+  await estadoLocal.salvar('local/pa', 'sessao.json', { session_id: 'sess-A' });
+  await chamar('POST', '/api/projetos/ativar-local', { caminho: b });
+  await estadoLocal.salvar('local/pb', 'sessao.json', { session_id: 'sess-B' });
+  await chamar('POST', '/api/projetos/ativar-local', { caminho: a });
+  assert.equal(estadoLocal.ativoId(), 'local/pa');
+  assert.deepEqual(await estadoLocal.carregar('local/pa', 'sessao.json'), { session_id: 'sess-A' });
+  assert.deepEqual(await estadoLocal.carregar('local/pb', 'sessao.json'), { session_id: 'sess-B' });
+});

@@ -11,6 +11,8 @@ import { ConectorGitHub } from './github-auth.js';
 import { GerenciadorWorkspaces } from './workspaces.js';
 import { GerenciadorAgentes } from './agentes.js';
 import { criarRotasHarness } from './rotas-harness.js';
+import { criarRotasProjetos } from './rotas-projetos.js';
+import { criarEstadoLocal } from './estado-projeto.js';
 
 const requireLocal = createRequire(import.meta.url);
 const DIR_APP = dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
@@ -92,6 +94,7 @@ export function criarServidor({
   conectorGithub = null,
   workspaces = null,
   agentes = null,
+  projetos = {},
 }) {
   const gh = conectorGithub || new ConectorGitHub();
   const ag = agentes || new GerenciadorAgentes();
@@ -110,6 +113,17 @@ export function criarServidor({
   };
 
   const rotasHarness = criarRotasHarness({ obterRaiz: obterRaizAtiva });
+  // `dirBase` dos projetos novos vem da configuração local, nunca do corpo da requisição (RNF-103).
+  const rotasProjetos = criarRotasProjetos({
+    workspaces: wsRepos,
+    estadoLocal: projetos.estadoLocal || criarEstadoLocal({ homeDir: wsRepos.homeDir }),
+    dirBase: projetos.dirBase || join(wsRepos.homeDir, 'novos'),
+    obterToken: () => gh.obterTokenInterno(),
+    listarApi: projetos.listarApi || (async () => (gh.obterTokenInterno() ? gh.listarRepositorios() : [])),
+    ...(projetos.listarGh ? { listarGh: projetos.listarGh } : {}),
+    ...(projetos.execFileFn ? { execFileFn: projetos.execFileFn } : {}),
+    ...(projetos.inicializar ? { inicializar: projetos.inicializar } : {}),
+  });
 
   const hostValido = (cabecalho) => {
     if (!cabecalho) return false;
@@ -239,6 +253,8 @@ export function criarServidor({
     }
 
     if ((rota === '/api/harness' || rota.startsWith('/api/harness/')) && await rotasHarness({ req, res, rota, metodo, enviarJson })) return;
+
+    if ((rota === '/api/projetos' || rota.startsWith('/api/projetos/')) && await rotasProjetos({ req, res, rota, metodo, enviarJson, url })) return;
 
     if (metodo === 'POST' && rota === '/api/github/conectar-gh') {
       try {
