@@ -1,0 +1,8 @@
+{
+  "origem": "sintetica",
+  "nota": "Texto de erro ao retomar uma sessão que não existe; não gravado de execução real.",
+  "versaoCli": "2.1.346 (Claude Code)",
+  "stdout": "",
+  "stderr": "No conversation found with session ID: nao-existe\n",
+  "codigo": 1
+}

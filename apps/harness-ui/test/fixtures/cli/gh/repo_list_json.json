@@ -1,0 +1,15 @@
+{
+  "origem": "real",
+  "versaoCli": "gh version 2.105.0 (2026-11-17)",
+  "argv": [
+    "repo",
+    "list",
+    "--json",
+    "name",
+    "--limit",
+    "3"
+  ],
+  "stdout": "[{\"name\":\"<REPO>\"},{\"name\":\"<REPO>\"},{\"name\":\"<REPO>\"}]\n",
+  "stderr": "",
+  "codigo": 0
+}

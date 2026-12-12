@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "principal-revisao.json",
+  "title": "Saída estruturada do principal: checklist da revisão (RF-114)",
+  "type": "object",
+  "required": ["itens"],
+  "additionalProperties": false,
+  "properties": {
+    "itens": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["regra", "ok", "observacao"],
+        "additionalProperties": false,
+        "properties": {
+          "regra": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "ok": { "type": "boolean" },
+          "observacao": { "type": "string", "maxLength": 2000 }
+        }
+      }
+    }
+  }
+}

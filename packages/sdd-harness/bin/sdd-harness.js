@@ -18,6 +18,9 @@ Uso:
   sdd-harness relatorio [--formato md|csv] [--saida <arquivo>]
   sdd-harness snapshot --agente <claude-code|antigravity|copilot> [--colar] [--sessao-pct N] [--semana-pct N]
   sdd-harness bootstrap [diretorio]
+  sdd-harness tarefa <id> <iniciar|validar|devolver|bloquear|reprovar|retomar> [--agente A --modelo M] [--motivo T] [--handoff <arquivo>]
+  sdd-harness memoria fato --slug S --titulo T --tipo TIPO --fonte F --autor A [--data AAAA-MM-DD] [--corpo TEXTO]
+  sdd-harness harness <iniciar --confirmar|validar>
   sdd-harness <estado|memoria|agente|infra|novo-projeto|sincronizar> [argumentos...]
 `;
 
@@ -43,6 +46,11 @@ const COMANDOS_PYTHON = {
 const primeiro = args[0] && !args[0].startsWith('-') ? args[0] : 'up';
 const resto = args[0] && !args[0].startsWith('-') ? args.slice(1) : args;
 
+if (primeiro === 'tarefa' || primeiro === 'harness' || (primeiro === 'memoria' && resto[0] === 'fato')) {
+  const { executarCli } = await import('../src/cli-harness.js');
+  process.exit(await executarCli(primeiro, resto));
+}
+
 if (primeiro === 'bootstrap') {
   const { inicializarSddNoRepositorio, GerenciadorWorkspaces } = await import('../dist/harness-ui/src/workspaces.js');
   const alvo = resolve(resto[0] || process.cwd());
@@ -67,7 +75,7 @@ if (Object.hasOwn(COMANDOS_PYTHON, primeiro)) {
   const scriptAlvo = existsSync(scriptLocal) ? scriptLocal : scriptEmbutido;
 
   for (const binPy of ['python3', 'python']) {
-    const r = spawnSync(binPy, [scriptAlvo, ...resto], { cwd: cwdAtivo, stdio: 'inherit' });
+    const r = spawnSync(binPy, [scriptAlvo, ...resto], { cwd: cwdAtivo, stdio: 'inherit', shell: false });
     if (!r.error) process.exit(r.status ?? 0);
   }
   process.stderr.write('Erro: python3/python não encontrado no PATH para executar o comando SDD.\n');

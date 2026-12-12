@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verificarNeutralidade } from './neutralidade.js';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const PACOTE = resolve(AQUI, '..');
@@ -18,19 +19,6 @@ const SUBSTITUICOES_GENERICAS = [
   ['01-doom', '01-app-exemplo'],
   ['CURSO-PRIVADO', 'CONFIG-LOCAL'],
 ];
-
-const TERMOS_PROIBIDOS = [
-  'pos-engenharia-ia-aplicada-arquitetura',
-  'CURSO-PRIVADO',
-  '03-mcp-regras-cdb',
-  '02-assistente-agendamento',
-  '01-doom',
-  '01-recomendacao',
-];
-
-// Padrões que nunca podem ir para o pacote público: referência a assinatura de conta, a
-// decisões internas do dono (D-0xx) e a plano pessoal. O build reprova se algum aparecer.
-const PADROES_PROIBIDOS_PUBLICO = [/assinatura/i, /D-\d{3}/, /Pro do dono/i, /plano Pro\b/i];
 
 function sanitizarTexto(conteudo) {
   let out = conteudo;
@@ -75,29 +63,6 @@ function copiarPastaSanitizada(origem, destino) {
       writeFileSync(dest, limpo, 'utf8');
     } else {
       cpSync(orig, dest);
-    }
-  }
-}
-
-function verificarAusenciaDeTermosProibidos(pasta) {
-  for (const nome of readdirSync(pasta)) {
-    if (nome === 'node_modules') continue;
-    const caminho = join(pasta, nome);
-    const st = statSync(caminho);
-    if (st.isDirectory()) {
-      verificarAusenciaDeTermosProibidos(caminho);
-    } else {
-      const txt = readFileSync(caminho, 'utf8');
-      for (const termo of TERMOS_PROIBIDOS) {
-        if (txt.includes(termo)) {
-          throw new Error(`Termo proibido '${termo}' encontrado em ${caminho}`);
-        }
-      }
-      for (const padrao of PADROES_PROIBIDOS_PUBLICO) {
-        if (padrao.test(txt)) {
-          throw new Error(`Padrão proibido no pacote público (${padrao}) em ${caminho}`);
-        }
-      }
     }
   }
 }
@@ -158,7 +123,10 @@ if (existsSync(join(origPy, 'modelos'))) {
   copiarPastaSanitizada(join(origPy, 'modelos'), join(destPy, 'modelos'));
 }
 
-verificarAusenciaDeTermosProibidos(DIST);
-verificarAusenciaDeTermosProibidos(join(PACOTE, 'bin'));
-if (existsSync(join(PACOTE, 'src'))) verificarAusenciaDeTermosProibidos(join(PACOTE, 'src'));
+for (const obrigatoria of [join('python-harness', 'modelos'), join('harness-ui', 'src', 'prompts')]) {
+  if (!existsSync(join(DIST, obrigatoria))) throw new Error(`dist/ sem ${obrigatoria}`);
+}
+verificarNeutralidade(DIST);
+verificarNeutralidade(join(PACOTE, 'bin'));
+if (existsSync(join(PACOTE, 'src'))) verificarNeutralidade(join(PACOTE, 'src'));
 process.stdout.write('dist/ gerado e verificado sem referências específicas.\n');

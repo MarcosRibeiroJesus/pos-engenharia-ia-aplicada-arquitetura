@@ -1,0 +1,8 @@
+{
+  "origem": "sintetica",
+  "versaoCli": "1.5.19",
+  "argv": ["--print", "prompt", "--output-format", "json"],
+  "stdout": "",
+  "stderr": "erro inesperado sem padrão conhecido\n",
+  "codigo": 2
+}

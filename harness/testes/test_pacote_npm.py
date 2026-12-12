@@ -39,7 +39,7 @@ class TestPacoteNpmGenerico(unittest.TestCase):
         self.assertTrue(pkg_path.is_file(), "falta packages/sdd-harness/package.json")
         pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
         self.assertEqual(pkg.get("name"), "@marcosribeirojesus/sdd-harness")
-        self.assertEqual(pkg.get("version"), "0.8.0")
+        self.assertEqual(pkg.get("version"), "0.9.0")
         self.assertFalse(pkg.get("private", False))
         self.assertEqual((pkg.get("publishConfig") or {}).get("access"), "public")
         self.assertEqual((pkg.get("bin") or {}).get("sdd-harness"), "bin/sdd-harness.js")

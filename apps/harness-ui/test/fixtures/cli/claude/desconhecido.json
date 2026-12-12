@@ -1,0 +1,8 @@
+{
+  "origem": "sintetica",
+  "versaoCli": "2.1.346 (Claude Code)",
+  "argv": ["-p", "prompt", "--output-format", "json"],
+  "stdout": "",
+  "stderr": "erro inesperado sem padrão conhecido\n",
+  "codigo": 2
+}

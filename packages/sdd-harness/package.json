@@ -1,6 +1,6 @@
 {
   "name": "@marcosribeirojesus/sdd-harness",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Harness genérico de Spec-Driven Development (SDD) para code agents (Claude Code, Antigravity, GitHub Copilot) com terminais PTY em abas, conexão GitHub multi-repositório e Painel de IA em tempo real.",
   "type": "module",
   "bin": {

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "aprovacao.json",
+  "title": ".harness/plan/aprovacao.json",
+  "type": "object",
+  "required": ["aprovadoPor", "data", "hashSpec", "hashPlano", "revisao", "etapas_puladas"],
+  "additionalProperties": false,
+  "properties": {
+    "aprovadoPor": { "const": "usuario" },
+    "data": { "$ref": "comum.json#/$defs/data" },
+    "hashSpec": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "hashPlano": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "revisao": { "type": "string", "enum": ["ok", "com_achados", "falhou"] },
+    "etapas_puladas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["etapa", "data"],
+        "additionalProperties": false,
+        "properties": {
+          "etapa": { "type": "string", "enum": ["contexto", "grill"] },
+          "data": { "$ref": "comum.json#/$defs/data" }
+        }
+      }
+    }
+  }
+}
