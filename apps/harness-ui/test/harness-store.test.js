@@ -1,6 +1,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
 import { readFile, readdir, rename as renameReal } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -11,6 +13,7 @@ import {
   carregarEsquema, NOMES_ESQUEMAS,
 } from '../src/harness-store/contrato.js';
 import { escreverAtomico, ErroEscrita } from '../src/harness-store/atomico.js';
+import { adquirirLock, ErroLock } from '../src/harness-store/lock.js';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const DIR_ESQUEMAS = join(AQUI, '..', 'src', 'harness-store', 'esquemas');
@@ -455,6 +458,174 @@ describe('atomico', () => {
       await assert.rejects(
         escreverAtomico(join(dir, '..', 'fora.json'), '{}', { dirHarness: dir }),
         (e) => e instanceof ErroEscrita && e.codigo === 'fora_do_projeto' && e.retentavel === false);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('lock', () => {
+  const T0 = Date.parse('2026-12-12T10:00:00.000Z');
+  const PID_MORTO = 424242;
+  function novoDir() { return mkdtempSync(join(tmpdir(), 'harness-lock-')); }
+  /** Relógio injetado: `esperar` só avança o tempo, sem dormir (RNF-105). */
+  function relogio(inicio = T0) {
+    const r = { t: inicio, esperas: [] };
+    r.agora = () => r.t;
+    r.esperar = async (ms) => { r.esperas.push(ms); r.t += ms; };
+    return r;
+  }
+  function gravarLock(dir, registro) {
+    writeFileSync(join(dir, '.lock'), JSON.stringify(registro));
+  }
+  const sobras = (dir) => readdirSync(dir).filter((n) => n.startsWith('.lock') && n !== '.lock');
+
+  test('dois processos (fork) disputam o lock e nunca entram juntos na seção crítica', async () => {
+    const dir = novoDir();
+    const N = 25;
+    const filho = join(AQUI, 'fixtures', 'lock-filho.js');
+    try {
+      const filhos = ['proc-a', 'proc-b'].map((dono) => fork(filho, [dir, dono, String(N)], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] }));
+      const prontos = filhos.map((f) => once(f, 'message'));
+      await Promise.all(prontos);
+      const resultados = filhos.map((f) => once(f, 'message').then(([m]) => m));
+      const saidas = filhos.map((f) => once(f, 'exit'));
+      for (const f of filhos) f.send('ir');
+      const finais = await Promise.all(resultados);
+      await Promise.all(saidas);
+      for (const r of finais) assert.equal(r.ok, true, r.erro);
+      assert.deepEqual(finais.map((r) => r.sobreposicoes), [0, 0]);
+      assert.equal(readFileSync(join(dir, 'contador.txt'), 'utf8'), String(2 * N));
+      assert.deepEqual(readdirSync(dir).filter((n) => n.startsWith('.lock')), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('lock velho (mais de 120 s) com pid morto é tomado e o evento lock_tomado é auditado', async () => {
+    const dir = novoDir();
+    try {
+      const anterior = { pid: PID_MORTO, dono: 'sessao-antiga', criadoEm: new Date(T0).toISOString() };
+      gravarLock(dir, anterior);
+      const r = relogio(T0 + 120_001);
+      const eventos = [];
+      const consultados = [];
+      const lock = await adquirirLock(dir, {
+        dono: 'harness-ui', pid: 1001, agora: r.agora, esperar: r.esperar,
+        pidVivo: (p) => { consultados.push(p); return p !== PID_MORTO; },
+        auditar: async (ev) => {
+          // A auditoria roda já com o lock novo no disco: a escrita do evento fica sob lock (RNF-102).
+          eventos.push({ ev, lockNoDisco: JSON.parse(readFileSync(join(dir, '.lock'), 'utf8')) });
+        },
+      });
+      assert.deepEqual(consultados, [PID_MORTO]);
+      assert.equal(eventos.length, 1);
+      const { ev, lockNoDisco } = eventos[0];
+      assert.deepEqual(validarLinhaAuditoria(ev), []);
+      assert.equal(ev.tipo, 'lock_tomado');
+      assert.deepEqual(ev.anterior, anterior);
+      assert.equal(ev.dono, 'harness-ui');
+      assert.equal(ev.data, new Date(T0 + 120_001).toISOString());
+      assert.deepEqual(lockNoDisco, { pid: 1001, dono: 'harness-ui', criadoEm: new Date(T0 + 120_001).toISOString() });
+      assert.deepEqual(lock.registro, lockNoDisco);
+      assert.deepEqual(sobras(dir), []);
+      assert.equal(await lock.liberar(), true);
+      assert.deepEqual(readdirSync(dir).filter((n) => n.startsWith('.lock')), []);
+      assert.equal(await lock.liberar(), false, 'liberar é idempotente');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('lock vivo leva a lock_ocupado retentável depois de 10 s do relógio injetado, com recuo', async () => {
+    const dir = novoDir();
+    try {
+      const vivo = { pid: 2002, dono: 'outro-agente', criadoEm: new Date(T0 - 600_000).toISOString() };
+      gravarLock(dir, vivo);
+      const r = relogio();
+      let auditado = false;
+      await assert.rejects(
+        adquirirLock(dir, { dono: 'harness-ui', pid: 1001, agora: r.agora, esperar: r.esperar, pidVivo: () => true, auditar: async () => { auditado = true; } }),
+        (e) => {
+          assert.ok(e instanceof ErroLock);
+          assert.equal(e.codigo, 'lock_ocupado');
+          assert.equal(e.retentavel, true);
+          assert.deepEqual(Object.keys(e.corpo()).sort(), ['codigo', 'erro', 'retentavel']);
+          return true;
+        });
+      assert.equal(r.t - T0, 10_000, 'desiste exatamente no prazo de 10 s');
+      assert.ok(r.esperas.length >= 5, `tentativas: ${r.esperas.length}`);
+      assert.ok(r.esperas[1] > r.esperas[0], 'o recuo cresce');
+      assert.ok(r.esperas.every((ms) => ms > 0 && ms <= 1000), `esperas: ${r.esperas}`);
+      assert.equal(auditado, false);
+      assert.deepEqual(JSON.parse(readFileSync(join(dir, '.lock'), 'utf8')), vivo, 'lock vivo intacto');
+      assert.deepEqual(sobras(dir), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('lock recente com pid morto não é tomado antes de 120 s', async () => {
+    const dir = novoDir();
+    try {
+      const recente = { pid: PID_MORTO, dono: 'sessao-caiu', criadoEm: new Date(T0 - 100_000).toISOString() };
+      gravarLock(dir, recente);
+      const r = relogio();
+      await assert.rejects(
+        adquirirLock(dir, { dono: 'harness-ui', pid: 1001, agora: r.agora, esperar: r.esperar, pidVivo: () => false, auditar: async () => {}, esperaMaxMs: 10_000 }),
+        { codigo: 'lock_ocupado' });
+      assert.deepEqual(JSON.parse(readFileSync(join(dir, '.lock'), 'utf8')), recente);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('corrida de tomada: quem vê abandono mas encontra o lock novo de outro restaura sem tomar', async () => {
+    const dir = novoDir();
+    try {
+      gravarLock(dir, { pid: PID_MORTO, dono: 'sessao-antiga', criadoEm: new Date(T0).toISOString() });
+      const novoDoOutro = { pid: 2002, dono: 'outro-processo', criadoEm: new Date(T0 + 130_000).toISOString() };
+      let primeiro = true;
+      // Entre a leitura (lock abandonado) e a retirada, o outro processo toma o lock abandonado.
+      const fs = {
+        rename: async (de, para) => {
+          if (primeiro) { primeiro = false; gravarLock(dir, novoDoOutro); }
+          return renameReal(de, para);
+        },
+      };
+      const r = relogio(T0 + 130_000);
+      const eventos = [];
+      await assert.rejects(
+        adquirirLock(dir, { dono: 'harness-ui', pid: 1001, fs, agora: r.agora, esperar: r.esperar, pidVivo: (p) => p !== PID_MORTO, auditar: async (ev) => { eventos.push(ev); } }),
+        { codigo: 'lock_ocupado' });
+      assert.deepEqual(eventos, [], 'nenhuma tomada foi auditada');
+      assert.deepEqual(JSON.parse(readFileSync(join(dir, '.lock'), 'utf8')), novoDoOutro, 'o lock do outro foi restaurado');
+      assert.deepEqual(sobras(dir), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('liberar não apaga lock que já não é seu', async () => {
+    const dir = novoDir();
+    try {
+      const r = relogio();
+      const lock = await adquirirLock(dir, { dono: 'harness-ui', pid: 1001, agora: r.agora, esperar: r.esperar, pidVivo: () => true, auditar: async () => {} });
+      const outro = { pid: 2002, dono: 'outro-processo', criadoEm: new Date(T0 + 1).toISOString() };
+      gravarLock(dir, outro);
+      assert.equal(await lock.liberar(), false);
+      assert.deepEqual(JSON.parse(readFileSync(join(dir, '.lock'), 'utf8')), outro);
+      assert.deepEqual(sobras(dir), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('lock ilegível não é tomado: recente espera, antigo falha sem retentativa', async () => {
+    const dir = novoDir();
+    try {
+      writeFileSync(join(dir, '.lock'), '{"pid":');
+      const r = relogio();
+      const base = { dono: 'harness-ui', pid: 1001, esperar: r.esperar, pidVivo: () => false, auditar: async () => {} };
+      await assert.rejects(adquirirLock(dir, { ...base, agora: r.agora, idadeArquivo: async () => 1_000 }), { codigo: 'lock_ocupado', retentavel: true });
+      await assert.rejects(adquirirLock(dir, { ...base, agora: r.agora, idadeArquivo: async () => 121_000 }), (e) => e.codigo === 'lock_ocupado' && e.retentavel === false && e.causa === 'lock_corrompido');
+      assert.equal(readFileSync(join(dir, '.lock'), 'utf8'), '{"pid":');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('exige dono válido e registrador de auditoria (sem tomada silenciosa)', async () => {
+    const dir = novoDir();
+    try {
+      await assert.rejects(adquirirLock(dir, { dono: '', auditar: async () => {} }), { codigo: 'validacao', retentavel: false });
+      await assert.rejects(adquirirLock(dir, { dono: 'x'.repeat(201), auditar: async () => {} }), { codigo: 'validacao' });
+      await assert.rejects(adquirirLock(dir, { dono: 'harness-ui' }), { codigo: 'validacao' });
+      assert.deepEqual(readdirSync(dir), []);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

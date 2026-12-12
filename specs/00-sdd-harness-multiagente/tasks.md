@@ -47,7 +47,7 @@ Uma tarefa por sessão de trabalho. Cada tarefa começa por um teste que falha (
   - **Teste vermelho:** `AT/harness-store.test.js` (atômico): leitor em laço nunca vê JSON parcial durante 200 escritas; `rename` que falha com `EBUSY` simulado retenta e, esgotada a retentativa, apaga o temporário.
   - **Aceite:** teste verde.
   - **Depende de:** nenhuma.
-- [ ] T022 [P] [engenheiro-seguranca] `A/harness-store/lock.js`: `.harness/.lock` por criação exclusiva, `{ pid, dono, criadoEm }`, lock abandonado (mais de 120 s e pid inexistente) tomado com evento `lock_tomado`, espera de até 10 s com recuo e erro `lock_ocupado` retentável · RNF-102
+- [x] T022 [P] [engenheiro-seguranca] `A/harness-store/lock.js`: `.harness/.lock` por criação exclusiva, `{ pid, dono, criadoEm }`, lock abandonado (mais de 120 s e pid inexistente) tomado com evento `lock_tomado`, espera de até 10 s com recuo e erro `lock_ocupado` retentável · RNF-102
   - **Teste vermelho:** `AT/harness-store.test.js` (lock): dois processos (`fork`) disputam o lock; lock velho com pid morto é tomado e auditado; lock vivo leva a `lock_ocupado` depois de 10 s do relógio injetado.
   - **Aceite:** teste verde; relógio e pid injetáveis (RNF-105).
   - **Depende de:** nenhuma.
