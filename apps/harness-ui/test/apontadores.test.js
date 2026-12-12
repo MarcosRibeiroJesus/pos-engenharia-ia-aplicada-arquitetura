@@ -61,3 +61,49 @@ for (const [rotulo, eol] of [['LF', '\n'], ['CRLF', '\r\n']]) {
     } finally { rmSync(d, { recursive: true, force: true }); }
   });
 }
+
+// Politica: marcadores orfaos ou desbalanceados (inicio sem fim, fim sem inicio,
+// blocos duplicados, fim antes do inicio) NAO sao adivinhados: erro estruturado
+// `apontadores_corrompidos` e nada e gravado (em nenhum dos dois arquivos).
+function esperaCorrompido(fn) {
+  assert.throws(fn, (e) => e.codigo === 'apontadores_corrompidos' && Boolean(e.arquivo));
+}
+
+test('inicio orfao: erro e arquivo intacto', () => {
+  const d = repo();
+  try {
+    const orig = `topo\n${INICIO}\nconteudo do usuario\n`;
+    writeFileSync(join(d, 'CLAUDE.md'), orig);
+    esperaCorrompido(() => aplicarApontadores(d));
+    assert.equal(readFileSync(join(d, 'CLAUDE.md'), 'utf8'), orig);
+    assert.ok(!existsSync(join(d, 'AGENTS.md')));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test('inicio orfao aplicado duas vezes nunca perde conteudo do usuario', () => {
+  const d = repo();
+  try {
+    const orig = `topo\n${INICIO}\nconteudo do usuario\n`;
+    writeFileSync(join(d, 'CLAUDE.md'), orig);
+    for (let i = 0; i < 2; i++) { try { aplicarApontadores(d); } catch { /* esperado */ } }
+    assert.ok(readFileSync(join(d, 'CLAUDE.md'), 'utf8').includes('conteudo do usuario'));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test('fim sem inicio, fim antes do inicio e blocos duplicados: erro sem gravar', () => {
+  const casos = [
+    `a\n${FIM}\nb\n`,
+    `a\n${FIM}\nb\n${INICIO}\n`,
+    `${INICIO}\nx\n${FIM}\n${INICIO}\ny\n${FIM}\n`,
+    `${INICIO}\n${INICIO}\nx\n${FIM}\n`,
+  ];
+  for (const orig of casos) {
+    const d = repo();
+    try {
+      writeFileSync(join(d, 'AGENTS.md'), orig);
+      esperaCorrompido(() => aplicarApontadores(d));
+      assert.equal(readFileSync(join(d, 'AGENTS.md'), 'utf8'), orig);
+      assert.ok(!existsSync(join(d, 'CLAUDE.md')));
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  }
+});
