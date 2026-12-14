@@ -6,6 +6,8 @@
    mudou; a sessão ajusta o trabalho e tenta de novo.
 2. Escrita no branch `memoria-compartilhada` só com MEMORIA_ESCRITOR=orquestracao no comando:
    protege a fonte única contra push acidental de uma sessão de unidade.
+3. Abertura de PR (ou PR saindo de rascunho) só passa se o HEAD tem auditoria aprovada da skill
+   `security-audit` da Cloudflare, modo diff review (D-102, `harness/auditoria_seguranca.py`).
 Falha de rede ao consultar a memória não bloqueia a entrega (o hook não vira ponto único de falha).
 """
 import json
@@ -17,6 +19,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import memoria_compartilhada as memoria  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "harness"))
+import auditoria_seguranca as auditoria  # noqa: E402
+
+ABRE_PR = re.compile(r"\bgh\s+pr\s+(create|ready)\b|\bgh\s+api\b[^\n]*\bpulls\b(?!/\d)")
 ENTREGA = re.compile(r"\bgit\s+push\b|\bgh\s+pr\s+(create|edit|ready)\b|\bgh\s+api\b[^\n]*\bpulls\b")
 ESCRITA_MEMORIA = re.compile(r"\bgit\s+push\b[^\n]*\bmemoria-compartilhada\b")
 
@@ -35,6 +41,8 @@ def decidir(comando: str, raiz: Path) -> str | None:
     if novidades:
         return ("Entrega bloqueada: a memória compartilhada mudou desde a sua última leitura. Aplique as decisões "
                 "abaixo ao trabalho, registre no PR o que mudou e repita o comando.\n\n" + novidades)
+    if ABRE_PR.search(comando):
+        return auditoria.motivo_bloqueio(raiz)
     return None
 
 
