@@ -96,6 +96,9 @@ class TestGateDoPR(unittest.TestCase):
             os.chdir(cwd)
         self.assertIsNotNone(aud.motivo_bloqueio(self.r, "main"))
 
+    def test_fora_de_um_repositorio_bloqueia(self):
+        self.assertIn("não achei o repositório", aud.motivo_bloqueio(self.tmp / "nada", "main"))
+
     def test_hook_nega_criar_pr_pela_graphql(self):
         self.assertTrue(gate_entrega.ABRE_PR.search("gh api graphql -f query='mutation { createPullRequest(input: {}) { x } }'"))
 

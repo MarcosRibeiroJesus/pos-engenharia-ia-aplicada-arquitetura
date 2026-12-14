@@ -81,8 +81,8 @@ def motivo_bloqueio(raiz: Path, alvo: str = ALVO) -> str | None:
             "`registrar` (regra `.claude/rules/security-audit.md`, D-102).")
     try:
         arq, atual = marca(raiz), head(raiz)
-    except RuntimeError:
-        return None  # fora de um repositório git: nada a verificar
+    except (RuntimeError, OSError):  # falha fechada: sem repositório não há como provar a auditoria
+        return "PR bloqueado: não achei o repositório git para conferir a auditoria de segurança. " + como
     if not arq.exists():
         return "PR bloqueado: este branch não passou pela skill security-audit da Cloudflare. " + como
     try:
