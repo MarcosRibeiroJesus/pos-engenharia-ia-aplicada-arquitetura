@@ -64,35 +64,52 @@ class TestGateDoPR(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_sem_auditoria_bloqueia(self):
-        self.assertIn("security-audit", aud.motivo_bloqueio(self.r))
+        self.assertIn("security-audit", aud.motivo_bloqueio(self.r, "main"))
 
     def test_auditoria_aprovada_do_head_libera(self):
         aud.gravar(self.r, aud.head(self.r), "main", 0, self.tmp)
-        self.assertIsNone(aud.motivo_bloqueio(self.r))
+        self.assertIsNone(aud.motivo_bloqueio(self.r, "main"))
 
     def test_commit_novo_depois_da_auditoria_bloqueia(self):
         aud.gravar(self.r, aud.head(self.r), "main", 0, self.tmp)
         comitar(self.r, "app2.py", "print(2)\n")
-        self.assertIn("Audite de novo", aud.motivo_bloqueio(self.r))
+        self.assertIn("Audite de novo", aud.motivo_bloqueio(self.r, "main"))
 
     def test_auditoria_com_achado_bloqueante_bloqueia(self):
         for status in (1, 2, 3, 4):
             aud.gravar(self.r, aud.head(self.r), "main", status, self.tmp)
-            self.assertIn("não passou", aud.motivo_bloqueio(self.r), status)
+            self.assertIn("não passou", aud.motivo_bloqueio(self.r, "main"), status)
+
+    def test_base_que_pula_commits_do_branch_bloqueia(self):
+        aud.gravar(self.r, aud.head(self.r), "HEAD", 0, self.tmp)  # diff vazio: nada revisado
+        self.assertIn("não cobriu", aud.motivo_bloqueio(self.r, "main"))
+        aud.gravar(self.r, aud.head(self.r), "HEAD~1", 0, self.tmp)
+        self.assertIsNone(aud.motivo_bloqueio(self.r, "main"))
+
+    def test_preparar_com_base_head_nao_libera_o_pr(self):
+        out = self.tmp / "o"
+        cwd = os.getcwd()
+        os.chdir(self.r)
+        try:
+            aud.main(["preparar", "--base", "HEAD", "--out", str(out)])
+        finally:
+            os.chdir(cwd)
+        self.assertIsNotNone(aud.motivo_bloqueio(self.r, "main"))
+
+    def test_hook_nega_criar_pr_pela_graphql(self):
+        self.assertTrue(gate_entrega.ABRE_PR.search("gh api graphql -f query='mutation { createPullRequest(input: {}) { x } }'"))
 
     def test_registro_fica_fora_da_arvore_de_trabalho(self):
         aud.gravar(self.r, aud.head(self.r), "main", 0, self.tmp)
         self.assertEqual(sh(self.r, "git", "status", "--porcelain"), "")
 
     def test_hook_nega_abrir_pr_mas_nao_push_nem_edicao(self):
-        motivo = gate_entrega.auditoria.motivo_bloqueio
         self.assertTrue(gate_entrega.ABRE_PR.search("gh pr create --title t"))
         self.assertTrue(gate_entrega.ABRE_PR.search("gh pr ready 12"))
         self.assertTrue(gate_entrega.ABRE_PR.search("gh api repos/o/r/pulls -f title=t"))
         self.assertFalse(gate_entrega.ABRE_PR.search("git push -u origin feat"))
         self.assertFalse(gate_entrega.ABRE_PR.search("gh pr edit 12 --body b"))
         self.assertFalse(gate_entrega.ABRE_PR.search("gh api repos/o/r/pulls/12/comments"))
-        self.assertIsNotNone(motivo(self.r))
 
 
 @unittest.skipUnless(TEM_NODE, "node ausente")
@@ -111,7 +128,7 @@ class TestFluxoComASkill(unittest.TestCase):
     def test_mudanca_so_de_docs_e_aprovada_sem_revisor(self):
         comitar(self.r, "NOTAS.md", "só texto\n")
         self.assertEqual(aud.main(["preparar", "--base", "main", "--out", str(self.out)]), 0)
-        self.assertIsNone(aud.motivo_bloqueio(self.r))
+        self.assertIsNone(aud.motivo_bloqueio(self.r, "main"))
 
     def test_modelo_de_ameacas_vem_do_caminho_do_dono(self):
         (self.r / "docs/seguranca").mkdir(parents=True)
@@ -131,14 +148,14 @@ class TestFluxoComASkill(unittest.TestCase):
         meta = json.loads((self.out / "review-meta.json").read_text())
         self.assertNotIn("skills/security-audit", str((meta.get("threat_model") or {}).get("path")),
                          "o THREAT-MODEL.md da skill é só o formato, não o modelo de ameaças do repositório")
-        self.assertIsNotNone(aud.motivo_bloqueio(self.r), "pacote pronto ainda não é auditoria")
+        self.assertIsNotNone(aud.motivo_bloqueio(self.r, "main"), "pacote pronto ainda não é auditoria")
         (self.out / "review-output.txt").write_text(json.dumps({"findings": [], "notes": "sem achados"}))
         self.assertEqual(aud.main(["registrar", "--out", str(self.out)]), 0)
-        self.assertIsNone(aud.motivo_bloqueio(self.r))
+        self.assertIsNone(aud.motivo_bloqueio(self.r, "main"))
 
     def test_resposta_malformada_nao_conta_como_auditoria(self):
         comitar(self.r, "app.js", "module.exports = 1;\n")
         aud.main(["preparar", "--base", "main", "--out", str(self.out)])
         (self.out / "review-output.txt").write_text("não é json")
         self.assertEqual(aud.main(["registrar", "--out", str(self.out)]), 1)
-        self.assertIn("não passou", aud.motivo_bloqueio(self.r))
+        self.assertIn("não passou", aud.motivo_bloqueio(self.r, "main"))

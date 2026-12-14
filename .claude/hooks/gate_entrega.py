@@ -22,8 +22,9 @@ import memoria_compartilhada as memoria  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "harness"))
 import auditoria_seguranca as auditoria  # noqa: E402
 
-ABRE_PR = re.compile(r"\bgh\s+pr\s+(create|ready)\b|\bgh\s+api\b[^\n]*\bpulls\b(?!/\d)")
-ENTREGA = re.compile(r"\bgit\s+push\b|\bgh\s+pr\s+(create|edit|ready)\b|\bgh\s+api\b[^\n]*\bpulls\b")
+ABRE_PR = re.compile(r"\bgh\s+pr\s+(create|ready)\b|\bgh\s+api\b[^\n]*\bpulls\b(?!/\d)"
+                     r"|\bgh\s+api\s+graphql\b[^\n]*\b(createPullRequest|markPullRequestReadyForReview)\b")
+ENTREGA = re.compile(r"\bgh\s+api\s+graphql\b[^\n]*PullRequest\b|\bgit\s+push\b|\bgh\s+pr\s+(create|edit|ready)\b|\bgh\s+api\b[^\n]*\bpulls\b")
 ESCRITA_MEMORIA = re.compile(r"\bgit\s+push\b[^\n]*\bmemoria-compartilhada\b")
 
 

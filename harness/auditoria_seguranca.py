@@ -32,6 +32,7 @@ MARCA = "harness-auditoria-seguranca.json"
 MODELO_AMEACAS = "docs/seguranca/THREAT-MODEL.md"
 SEM_CODIGO = 10  # build-packet.cjs: a mudança só tem docs, testes, lockfiles, gerados ou binários
 APROVADO = (0, SEM_CODIGO)
+ALVO = "origin/main"  # o PR mira o main: a revisão tem de cobrir todo commit do branch que não está nele
 
 
 def git(raiz: Path, *args: str, check: bool = True) -> str:
@@ -67,12 +68,14 @@ def skill_da_base(raiz: Path, base: str, out: Path) -> tuple[Path, str]:
 
 
 def gravar(raiz: Path, sha: str, base: str, status: int, out: Path) -> dict:
-    registro = {"head": sha, "base": base, "status": status, "aprovado": status in APROVADO, "out": str(out)}
+    inicio = git(raiz, "merge-base", base, sha, check=False)  # o diff review revisa de inicio até o HEAD
+    registro = {"head": sha, "base": base, "inicio": inicio, "status": status,
+                "aprovado": status in APROVADO, "out": str(out)}
     marca(raiz).write_text(json.dumps(registro, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return registro
 
 
-def motivo_bloqueio(raiz: Path) -> str | None:
+def motivo_bloqueio(raiz: Path, alvo: str = ALVO) -> str | None:
     """None se o HEAD atual tem auditoria aprovada; senão, o motivo (usado pelo hook e por `verificar`)."""
     como = ("Rode `python3 harness/auditoria_seguranca.py preparar`, siga o pacote como revisor e rode "
             "`registrar` (regra `.claude/rules/security-audit.md`, D-102).")
@@ -89,6 +92,11 @@ def motivo_bloqueio(raiz: Path) -> str | None:
     if registro.get("head") != atual:
         return (f"PR bloqueado: a auditoria de segurança foi do commit {str(registro.get('head'))[:12]}, "
                 f"mas o HEAD é {atual[:12]}. Audite de novo. " + como)
+    inicio = registro.get("inicio") or ""
+    if not inicio or subprocess.run(["git", "merge-base", "--is-ancestor", inicio, alvo], cwd=raiz,
+                                    capture_output=True).returncode != 0:
+        return (f"PR bloqueado: a auditoria não cobriu todos os commits do branch que não estão em {alvo} "
+                f"(base usada: {registro.get('base')}). Audite contra {alvo}. " + como)
     if not registro.get("aprovado"):
         return (f"PR bloqueado: a auditoria de segurança do HEAD não passou (status {registro.get('status')} do "
                 f"gate.cjs; comentário em {registro.get('out')}/review-comment.md). Corrija os achados, comite e "
@@ -128,7 +136,7 @@ def registrar(raiz: Path, out: Path) -> int:
                         "--meta", str(out / "review-meta.json"), "--repo", str(raiz),
                         "--markdown", str(out / "review-comment.md"), "--json", str(out / "review-result.json")],
                        cwd=raiz, text=True)
-    base = ((meta.get("base") or {}).get("ref")) or ""
+    base = ((meta.get("base") or {}).get("sha")) or ""
     registro = gravar(raiz, sha, base, r.returncode, out)
     print(f"\nAuditoria {'aprovada' if registro['aprovado'] else 'reprovada'} (status {r.returncode}). "
           f"Comentário para o PR: {out}/review-comment.md")
@@ -139,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     pp = sub.add_parser("preparar")
-    pp.add_argument("--base", default="origin/main")
+    pp.add_argument("--base", default=ALVO)
     pp.add_argument("--out", type=Path)
     pr = sub.add_parser("registrar")
     pr.add_argument("--out", type=Path)
