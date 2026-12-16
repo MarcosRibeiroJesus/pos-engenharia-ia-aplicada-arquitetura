@@ -22,6 +22,13 @@ As sete regras estão na seção 9 do `AGENTS.md`. Esta skill diz o que fazer em
 ## Antes de pausar
 - Pausa acima do TTL do cache (5 minutos em subagente, 1 hora na principal) no meio de tarefa é o caso a evitar (regra 3). Se for inevitável, ao voltar: resumo estruturado, não contexto reenviado.
 
+## Cache de prompt (D-110)
+O Claude Code e o Agent SDK fazem o cache sozinhos: a requisição reaproveita o começo (prefixo) já processado e paga só o que é novo. Qualquer mudança no começo refaz tudo o que vem depois.
+- **Quebra o cache:** trocar de modelo (inclusive skill com `model:` sem `context: fork`), trocar de velocidade (modo rápido), ligar ou remover servidor MCP, ligar ou desligar plugin com MCP, `/compact`, muitas imagens acumuladas.
+- **Não quebra:** editar arquivos, editar o `CLAUDE.md` no meio da sessão (vale na próxima), trocar modo de permissão, chamar skill ou comando, disparar subagente, `/rewind`.
+- **TTL:** na assinatura, a conversa principal fica 1 hora no cache e o subagente, 5 minutos. Especialista com comando que passa de 5 minutos (`terraform test`, integração no Floci) declara `cache_ttl: 1h` no `harness/especialistas.json`; os demais ficam em 5 minutos, porque a escrita de 1 hora custa mais e eles trabalham em rajadas curtas.
+- **Conferência:** `/usage` mostra a linha `Prompt cache (main)` com o acerto e a causa provável da última perda; `python3 scripts/uso/uso.py painel` mostra o acerto do cache de todas as sessões.
+
 ## Antes de chamar o revisor
 1. Rode os testes e os linters locais. Se falhar, corrija antes de revisar (regra 4).
 2. A revisão independente por tarefa continua obrigatória. Não a pule para economizar.
