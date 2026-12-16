@@ -6,6 +6,10 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-16 · D-110 · Cache de prompt no harness: prefixo estável e TTL por papel · fonte: delegada
+- Pedido do Marcos: "Adicione prompt caching ao nosso Harness para diminuir o consumo de tokens". O harness não chama a API direto: roda no Claude Code e, depois, no Agent SDK, que já fazem o cache sozinhos (não há `cache_control` a acrescentar). A decisão técnica, delegada, é manter o prefixo estável e escolher o TTL por papel: subagente fica em 5 minutos, exceto os papéis com comandos longos (`engenheiro-terraform`, `testador-integracao`), que pedem 1 hora; skill com `model:` só em `context: fork`; o cache nunca é desligado no settings; o painel de uso mostra o acerto do cache (97% no histórico medido). Boa prática: prefixo estável e TTL do tamanho da pausa; evita reprocessar o contexto inteiro a cada troca de modelo, MCP ou comando longo.
+**Aplicado em:** `.claude/rules/cache-de-prompt.md`, `AGENTS.md` §9 regra 3, `CLAUDE.md` (Modelo por tarefa), skill `economia-de-tokens`, `harness/especialistas.json` (`cache_ttl`), `harness/sincronizar_agentes.py` (`experimental.cacheTtl`), `scripts/uso/uso.py` (acerto do cache), testes em `harness/testes/test_cache_de_prompt.py`; branch `harness/prompt-caching`, commit `9103684`.
+
 ### 2026-12-16 · D-105 a D-109 · Harness com o Claude Agent SDK: regras definidas em grill-me · fonte: Marcos
 - Pedido do Marcos: o harness deve usar o Agent SDK para definir, por tipo de tarefa, quais ferramentas e quais agentes usar, com as regras decididas numa sessão de grill-me. Respostas no chat, em duas rodadas:
 - **D-105 (motor e catálogo):** motor em TypeScript no pacote `sdd-harness`, atrás da interface do motor de chat (RF-122); a fonte dos papéis continua o `harness/especialistas.json`, estendido com os campos do SDK. Boa prática: uma fonte de verdade com saídas geradas; evita duas listas de ferramentas que divergem.
