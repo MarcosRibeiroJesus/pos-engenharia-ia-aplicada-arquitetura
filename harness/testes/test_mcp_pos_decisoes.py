@@ -135,6 +135,26 @@ class TestToolsMcp(unittest.TestCase):
         self.assertFalse(s.obter_decisao("D-099")["isError"])
 
 
+class TestLeituraDaMemoria(unittest.TestCase):
+    def test_fetch_no_maximo_uma_vez_por_minuto(self):
+        from unittest import mock
+        import scripts.mcp_pos_grafo.decisoes as dec
+        relogio = [1000.0]
+        chamadas = []
+
+        def falso_run(cmd, **kw):
+            chamadas.append(cmd[1])
+            return subprocess.CompletedProcess(cmd, 0, stdout=HISTORICO, stderr="")
+
+        dec._ultimo_fetch[0] = 0.0
+        with mock.patch.object(dec.subprocess, "run", side_effect=falso_run):
+            for dt in (0, 10, 59, 61):
+                relogio[0] = 1000.0 + dt
+                self.assertIn("D-070", dec.ler_historico(agora=lambda: relogio[0]))
+        self.assertEqual(chamadas.count("fetch"), 2)
+        self.assertEqual(chamadas.count("show"), 4)
+
+
 class TestDocumentacao(unittest.TestCase):
     def test_claude_md_e_agents_md_mandam_buscar_no_grafo(self):
         for arq in ("CLAUDE.md", "AGENTS.md"):

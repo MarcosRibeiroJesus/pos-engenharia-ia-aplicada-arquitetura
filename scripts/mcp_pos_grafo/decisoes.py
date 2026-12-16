@@ -21,6 +21,7 @@ import json
 import pathlib
 import re
 import subprocess
+import time
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
@@ -193,10 +194,20 @@ class GrafoDecisoes:
         return res
 
 
-def ler_historico(raiz: pathlib.Path = RAIZ) -> str:
-    """Lê o HISTORICO.md do branch da memória (busca o topo; sem rede, usa o último buscado)."""
-    subprocess.run(["git", "fetch", "-q", "origin", "memoria-compartilhada"], cwd=raiz,
-                   capture_output=True, timeout=20)
+INTERVALO_FETCH_S = 60  # no máximo um fetch por minuto: a consulta tem de ser rápida
+_ultimo_fetch = [0.0]
+
+
+def ler_historico(raiz: pathlib.Path = RAIZ, agora=time.monotonic) -> str:
+    """Lê o HISTORICO.md do branch da memória. Busca o topo no máximo uma vez por minuto; sem rede, usa o
+    último buscado (o hook da memória já avisa a sessão quando há decisão nova)."""
+    if agora() - _ultimo_fetch[0] >= INTERVALO_FETCH_S:
+        _ultimo_fetch[0] = agora()
+        try:
+            subprocess.run(["git", "fetch", "-q", "origin", "memoria-compartilhada"], cwd=raiz,
+                           capture_output=True, timeout=20)
+        except subprocess.TimeoutExpired:
+            pass  # segue com o último topo buscado
     r = subprocess.run(["git", "show", f"{RAMO}:HISTORICO.md"], cwd=raiz, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(r.stderr.strip() or "HISTORICO.md indisponível")
