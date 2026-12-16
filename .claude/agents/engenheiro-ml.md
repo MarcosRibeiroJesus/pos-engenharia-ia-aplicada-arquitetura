@@ -2,6 +2,7 @@
 name: engenheiro-ml
 description: "Implementa o pipeline de recomendação da D01 (dados sintéticos, features, treino e inferência no SageMaker, orquestração e explicação com Claude). Use para tarefas de dados e ML do projeto de recomendação."
 model: opus
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -11,6 +12,10 @@ tools:
   - Bash
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - sdd-implementar
