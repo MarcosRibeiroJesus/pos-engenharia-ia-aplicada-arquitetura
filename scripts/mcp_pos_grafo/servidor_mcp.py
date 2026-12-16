@@ -8,6 +8,8 @@ Ferramentas expostas:
 2. `localizar_aula_por_termo_ou_link`
 3. `obter_contexto_aula`
 4. `consultar_grafo_cypher`
+5. `buscar_decisoes` (D-103: decisões da memória compartilhada)
+6. `obter_decisao`
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import re
 import sys
 from typing import Any
 
@@ -23,6 +26,7 @@ RAIZ_REPO = pathlib.Path(__file__).resolve().parents[2]
 if str(RAIZ_REPO) not in sys.path:
     sys.path.insert(0, str(RAIZ_REPO))
 
+from scripts.mcp_pos_grafo.decisoes import ServicoDecisoes
 from scripts.mcp_pos_grafo.grafo_motor import MotorGrafoPos
 
 VERSAO_PROTOCOLO_PADRAO = "2026-07-28"
@@ -148,11 +152,58 @@ TOOLS_MCP: list[dict[str, Any]] = [
 ]
 
 
+TOOLS_MCP += [
+    {
+        "name": "buscar_decisoes",
+        "description": (
+            "O que faz: busca no grafo de decisões do dono e delegadas (HISTORICO.md do branch memoria-compartilhada) "
+            "as decisões ligadas a um arquivo, projeto ou disciplina, ou a um termo, e devolve por padrão só as em vigor, "
+            "com resumo, onde foram aplicadas e as relações SUBSTITUI e ATUALIZA. "
+            "Quando usar: antes de mudar um arquivo do harness ou de um projeto, ou quando precisar do porquê de uma regra "
+            "do DECISOES.md, em vez de ler o HISTORICO.md inteiro. "
+            "Quando NÃO usar: para conteúdo das aulas (use `buscar_conteudo_pos`) ou quando já souber o id (use `obter_decisao`). "
+            "Unidades de entrada/saída: recebe pelo menos um de `termo` (texto livre), `arquivo` (caminho relativo ao repositório) "
+            "e `projeto` (chave do harness/estado.json, como '03-mcp-regras-cdb', ou disciplina, como 'D03'); "
+            "`incluir_substituidas` (padrão false) e `limite` (1 a 25, padrão 10); devolve lista ordenada por relevância e data."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "termo": {"type": "string", "description": "Texto livre (ex.: 'terraform nuvem', 'D-063')."},
+                "arquivo": {"type": "string", "description": "Caminho do arquivo (ex.: '.claude/hooks/gate_entrega.py')."},
+                "projeto": {"type": "string", "description": "Chave do projeto ('01-doom') ou disciplina ('D01')."},
+                "incluir_substituidas": {"type": "boolean", "description": "Inclui decisões já substituídas.", "default": False},
+                "limite": {"type": "integer", "description": "Máximo de resultados (1 a 25, padrão 10).",
+                           "minimum": 1, "maximum": 25, "default": 10},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "obter_decisao",
+        "description": (
+            "O que faz: devolve uma decisão pelo id com o texto completo, se está em vigor, a cadeia até a decisão que a "
+            "substituiu, o que ela substitui, atualiza e cita, quem a cita e onde foi aplicada. "
+            "Quando usar: quando um texto, PR ou o DECISOES.md citar um id (D-042, D02-P6) e você precisar do porquê. "
+            "Quando NÃO usar: para descobrir quais decisões afetam um arquivo ou projeto (use `buscar_decisoes`). "
+            "Unidades de entrada/saída: recebe `id` ('D-042' ou 'D02-P6'); devolve o nó da decisão com as arestas nos dois sentidos."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"id": {"type": "string", "description": "Id da decisão (ex.: 'D-042', 'D02-P6')."}},
+            "required": ["id"],
+            "additionalProperties": False,
+        },
+    },
+]
+
+
 class ServidorMCPPosGrafo:
     """Servidor JSON-RPC 2.0 compatível com MCP stdio."""
 
-    def __init__(self, motor: MotorGrafoPos | None = None) -> None:
+    def __init__(self, motor: MotorGrafoPos | None = None, decisoes: ServicoDecisoes | None = None) -> None:
         self.motor = motor or MotorGrafoPos()
+        self.decisoes = decisoes or ServicoDecisoes()
 
     @staticmethod
     def _erro_jsonrpc(msg_id: Any, code: int, message: str) -> dict[str, Any]:
@@ -239,6 +290,17 @@ class ServidorMCPPosGrafo:
                         cypher=str(args.get("cypher", "")),
                         parametros=parametros_cypher,
                     )
+            elif nome == "buscar_decisoes":
+                limite, erro_limite = self._converter_inteiro(args.get("limite", 10), "limite")
+                if erro_limite is not None:
+                    res = erro_limite
+                else:
+                    res = self.decisoes.buscar_decisoes(
+                        termo=args.get("termo"), arquivo=args.get("arquivo"), projeto=args.get("projeto"),
+                        incluir_substituidas=args.get("incluir_substituidas") is True, limite=limite,
+                    )
+            elif nome == "obter_decisao":
+                res = self.decisoes.obter_decisao(args.get("id"))
             else:
                 res = {
                     "isError": True,
@@ -392,7 +454,26 @@ def main() -> int:
         default=None,
         help="Localiza aula e minuto exato de um termo/link (ex.: --localizar 'https://github.com/modelcontextprotocol/servers/').",
     )
+    parser.add_argument(
+        "--decisoes",
+        type=str,
+        default=None,
+        help="Busca decisões em vigor por termo, caminho de arquivo, projeto ou id (ex.: --decisoes 'D-063').",
+    )
     args = parser.parse_args()
+
+    if args.decisoes:
+        servico, alvo = ServicoDecisoes(), args.decisoes.strip()
+        if re.fullmatch(r"(?i)D-\d{3}|D\d{2}-P\d+", alvo):
+            res = servico.obter_decisao(alvo)
+        elif "/" in alvo or alvo.endswith((".md", ".py", ".json", ".yml", ".yaml", ".tf")):
+            res = servico.buscar_decisoes(arquivo=alvo)
+        elif re.fullmatch(r"(?i)D0\d|\d{2}-[a-z0-9-]+", alvo):
+            res = servico.buscar_decisoes(projeto=alvo)
+        else:
+            res = servico.buscar_decisoes(termo=alvo)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 1 if res.get("isError") else 0
 
     motor = MotorGrafoPos()
 

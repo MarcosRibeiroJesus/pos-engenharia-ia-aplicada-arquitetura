@@ -24,7 +24,8 @@ Você é o arquiteto e orquestrador deste repositório. Transforme os módulos d
 ## Memória compartilhada (decisões macro)
 - As decisões macro que tomo na conversa de orquestração ficam no branch `memoria-compartilhada`, fora do fluxo de PR, para chegar às sessões na hora:
   - `DECISOES.md`: estado atual, regras ativas e pendências. É curto e sempre entra no contexto.
-  - `HISTORICO.md`: registro completo, com data, id e fonte de cada decisão. Leia só quando precisar do porquê.
+  - `HISTORICO.md`: registro completo, com data, id e fonte de cada decisão. Não leia inteiro: busque no grafo de decisões do MCP `pos-grafo` (D-103), com `buscar_decisoes` (por arquivo, projeto ou termo; só as em vigor, por padrão) e `obter_decisao` (o porquê de um id e a cadeia até a decisão que o substituiu).
+  - **Teto do `DECISOES.md`: 8 KB** (D-079, mantido na D-104). Ele é só o índice: projetos, pendências e regras ativas em uma linha cada; o detalhe fica no grafo.
   - Para ler: `git fetch origin memoria-compartilhada && git show origin/memoria-compartilhada:DECISOES.md`.
 - O hook `.claude/hooks/memoria_compartilhada.py` injeta o `DECISOES.md` no início da sessão e o que mudou nele a cada mensagem minha e, durante trabalho longo, a cada 10 minutos. Se uma decisão de lá contradiz o briefing ou o branch, vale a de lá: ajuste o trabalho e registre no PR o que mudou.
 - O gate `.claude/hooks/gate_entrega.py` nega push e abertura de PR enquanto a sessão não tiver recebido a versão mais recente da memória.
