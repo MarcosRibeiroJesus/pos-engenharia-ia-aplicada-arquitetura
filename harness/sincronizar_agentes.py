@@ -73,7 +73,8 @@ def gerar(catalogo: dict) -> dict[Path, str]:
     for nome, e in catalogo["especialistas"].items():
         fm = (f"---\nname: {nome}\ndescription: {json.dumps(e['descricao'], ensure_ascii=False)}\nmodel: {e['modelo']}\n"
               + _lista("tools", e["ferramentas"]) + _lista("disallowedTools", comum["disallowedTools"])
-              + _lista("skills", comum["skills"] + e["skills"]) + "---\n\n")
+              + _lista("skills", comum["skills"] + e["skills"])
+              + (f"experimental:\n  cacheTtl: {e['cache_ttl']}\n" if e.get("cache_ttl") else "") + "---\n\n")
         saida[RAIZ / ".claude" / "agents" / f"{nome}.md"] = fm + _corpo(nome, e, comum, False)
         saida[RAIZ / ".github" / "agents" / f"{nome}.agent.md"] = (
             f"---\nname: {nome}\ndescription: {json.dumps(e['descricao'], ensure_ascii=False)}\n---\n\n" + _corpo(nome, e, comum, True))

@@ -248,6 +248,7 @@ Escolha o modelo pelo risco e pela dificuldade da tarefa, não pelo hábito. Ao 
   - **rtk e headroom** (D-067, ADR 0004):
     - o rtk compacta a saída do Bash em toda sessão, pelo hook `.claude/hooks/rtk_rewrite.py`, que só repassa a reescrita de comandos simples de leitura e de teste, sem pular pedidos de permissão. Saída compacta demais: `rtk bypass <cmd>`;
     - o headroom comprime o contexto só na minha máquina: `bash scripts/headroom-local.sh`, com a telemetria desligada. Nas sessões de nuvem ele não fica no caminho do modelo. Nunca use o `headroom learn` aqui;
+  - **Cache de prompt** (D-110): automático no Claude Code; não troque modelo, velocidade, servidor MCP ou plugin no meio da tarefa, e compacte só entre tarefas. Detalhes no `AGENTS.md`, seção 9, regra 3.
   - **Uso registrado de tudo:**
     - o hook de uso soma também os transcripts dos subagentes;
     - o executor comita `harness/uso/` ao fechar cada fase;
