@@ -87,6 +87,7 @@ Você é o arquiteto e orquestrador deste repositório. Transforme os módulos d
   - **Delegue cada tarefa ao especialista dela,** com briefing completo: objetivo, arquivos, critério de aceite e restrições de custo e segurança.
   - **Cada especialista tem** o modelo do nível da tarefa, só as skills dela (pré-carregadas) e nenhuma ferramenta para criar subagentes. O `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` reforça isso.
   - **Nunca edite os arquivos gerados:** mude o JSON e rode `python3 harness/sincronizar_agentes.py`. O CI confere.
+  - **Agente, modelo e conexão por papel** (D-105 a D-109): o cliente escolhe em `harness/harness.config.json`, sem segredo; papel sem escolha usa o modelo padrão documentado do especialista. O Agent SDK só conecta por chave de API, Bedrock ou Vertex; a assinatura entra só pela CLI que o próprio usuário logou. Regra: `.claude/rules/agent-sdk.md`; validação: `python3 harness/config_agentes.py validar`.
 - **Skills de mercado:** plugins dos marketplaces dos próprios publicadores (Anthropic, HashiCorp, Trail of Bits, promptfoo, AWS, Microsoft e Google), declarados em `.claude/settings.json`. Só os de uso diário ficam ligados; os demais se instalam sob demanda.
   - Os marketplaces de terceiros (HashiCorp, Trail of Bits, promptfoo e Google) foram confirmados por mim (D-049).
   - Marketplace novo só entra com a minha confirmação. Um teste reprova marketplace fora da lista.

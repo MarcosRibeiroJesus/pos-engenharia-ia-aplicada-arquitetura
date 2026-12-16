@@ -2,6 +2,7 @@
 name: pesquisador
 description: "Pesquisa fontes oficiais da AWS e casos públicos com proveniência (fonte, data, certeza) para opções, ADRs e posts. Use quando uma decisão ou texto precisar de evidência externa."
 model: sonnet
+maxTurns: 40
 tools:
   - Read
   - Grep
@@ -10,6 +11,10 @@ tools:
   - WebFetch
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - pesquisa-fontes

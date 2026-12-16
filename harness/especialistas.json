@@ -1,13 +1,18 @@
 {
   "versao": 1,
-  "nota": "Fonte única dos agentes especialistas. harness/sincronizar_agentes.py gera .claude/agents/<nome>.md (Claude Code) e .github/agents/<nome>.agent.md (Copilot). Cada especialista faz uma tarefa fim, recebe só as skills dela (2.3) e não cria subagentes (CLAUDE.md). O modelo segue o nível da tarefa em harness/agentes.json.",
+  "nota": "Fonte única dos agentes especialistas. harness/sincronizar_agentes.py gera .claude/agents/<nome>.md (Claude Code) e .github/agents/<nome>.agent.md (Copilot). Cada especialista faz uma tarefa fim, recebe só as skills dela (2.3) e não cria subagentes (CLAUDE.md). O modelo segue o nível da tarefa em harness/agentes.json. Limites por papel (D-108): ferramentas negadas em comum, max_turnos (60, sobrescrito por papel em `max_turnos`) e, no motor do Agent SDK, modo de permissão e teto em dólar vindos de harness/harness.config.json. O modelo de cada papel é o padrão documentado (D-107); o cliente o troca em harness/harness.config.json.",
   "comum": {
     "skills": [
       "regras-do-especialista"
     ],
     "disallowedTools": [
-      "Agent"
-    ]
+      "Agent",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Bash(gh pr merge:*)"
+    ],
+    "max_turnos": 60
   },
   "especialistas": {
     "especificador": {
@@ -347,7 +352,8 @@
         "WebSearch",
         "WebFetch"
       ],
-      "papel": "Devolva uma tabela de achados com fonte, data e grau de certeza. Fontes em conflito aparecem as duas. Sem fonte, diga que não encontrou; nunca complete de memória."
+      "papel": "Devolva uma tabela de achados com fonte, data e grau de certeza. Fontes em conflito aparecem as duas. Sem fonte, diga que não encontrou; nunca complete de memória.",
+      "max_turnos": 40
     },
     "redator-tecnico": {
       "descricao": "Escreve os posts (posts/aws.md, posts/<cloud>.md) e o linkedin.md da disciplina, em tom técnico para engenheiros seniores. Use quando a arquitetura estiver verificada.",
@@ -414,7 +420,8 @@
         "Glob",
         "Bash"
       ],
-      "papel": "Você não corrige: aponta. Confira se cada requisito tem teste, se o teste prova o requisito e se nada viola a constituição. Achados com severidade, local e correção sugerida; diga também o que está bom, para não haver retrabalho."
+      "papel": "Você não corrige: aponta. Confira se cada requisito tem teste, se o teste prova o requisito e se nada viola a constituição. Achados com severidade, local e correção sugerida; diga também o que está bom, para não haver retrabalho.",
+      "max_turnos": 40
     },
     "operador-harness": {
       "descricao": "Tarefas mecânicas do harness: sincronizar skills e agentes, validar estado, atualizar progresso, formatar e conferir links. Use para manutenção sem decisão.",
@@ -437,7 +444,8 @@
         "Edit",
         "Bash"
       ],
-      "papel": "Rode os comandos do harness (sincronizar_agentes.py, estado.py validar, testes) e corrija só o que é mecânico. Qualquer coisa que exija decisão vai no relatório como bloqueio."
+      "papel": "Rode os comandos do harness (sincronizar_agentes.py, estado.py validar, testes) e corrija só o que é mecânico. Qualquer coisa que exija decisão vai no relatório como bloqueio.",
+      "max_turnos": 30
     }
   },
   "plugins_marketplaces": {

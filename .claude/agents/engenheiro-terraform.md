@@ -2,6 +2,7 @@
 name: engenheiro-terraform
 description: "Implementa infraestrutura AWS em Terraform com TDD (terraform test com mock provider, checkov, tflint) e os workflows de apply e destroy. Use na fase implementar para tarefas de infraestrutura."
 model: opus
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -11,6 +12,10 @@ tools:
   - Bash
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - terraform-tdd

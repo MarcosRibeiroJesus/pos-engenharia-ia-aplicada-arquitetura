@@ -2,6 +2,7 @@
 name: analista-sdd
 description: "Gate independente da fase analisar: confere consistência entre constituição, spec, plano e tarefas e escreve analise.md com APROVADO ou REPROVADO. Use antes de liberar código."
 model: opus
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -10,6 +11,10 @@ tools:
   - Bash
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - sdd-analisar
