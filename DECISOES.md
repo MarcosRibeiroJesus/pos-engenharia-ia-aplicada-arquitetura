@@ -19,6 +19,8 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 - **Grafo de decisões** (D-103, D-104): porquê das decisões pelo MCP `pos-grafo` (`buscar_decisoes`, `obter_decisao`), não lendo o histórico inteiro; este arquivo fica índice de 8 KB, a compactar após o merge (PR #86).
 - **Agent SDK por papel** (D-105 a D-109): cliente escolhe agente, modelo e conexão por papel em `harness/harness.config.json` (sem segredo); SDK só com chave, Bedrock ou Vertex; assinatura só pela CLI do usuário; limites por papel. Regra `.claude/rules/agent-sdk.md`.
 - **Cache de prompt** (D-110): automático; não troque modelo, MCP ou plugin no meio da tarefa; TTL de 1 h só nos especialistas com comando longo.
+- **Cache de testes** (D-111): `harness/cache_testes.py rodar`; verificação de tarefa delegada com `--sem-cache`; Floci, rede e AWS sempre direto.
+- **Erros de ferramenta** (D-112): `tipo`, `retentavel` só no transitório, mensagem que orienta, vazio não é erro; observado por sessão no hook de uso.
 - **security-audit antes de PR** (D-102): diff review da skill da Cloudflare no HEAD antes de abrir PR; gate no `gate_entrega.py` (branch `harness/regra-security-audit`).
 - **Código em modelo econômico** (D-094): código em Sonnet (mecânico em Haiku); Opus só em plano, segurança e review pedido pelo dono; gate no `gate_delegacao.py` (PR #81).
 - **Pacote npm `@marcosribeirojesus/sdd-harness` v0.8.0** (D-080): pacote público (`packages/sdd-harness/`) com núcleo SDD, `painel-ia` e `harness-ui` genéricos (PR #79).
