@@ -8,7 +8,7 @@ Vale igualmente para Claude Code, Google Antigravity e GitHub Copilot. Os agente
 1. `bash harness/init.sh`: ambiente, git, estado SDD dos projetos e últimas sessões. Ele também ativa os hooks do git em `.githooks/`.
 2. `python3 harness/memoria.py ler`: decisões do dono em vigor. Elas prevalecem sobre qualquer briefing.
 3. Identifique o seu projeto em `harness/estado.json` pelo branch e leia `specs/<chave>/` (spec, plano, tarefas).
-4. Rode os testes do projeto. Só comece com o estado verde.
+4. Rode os testes do projeto. Só comece com o estado verde. Teste determinístico roda pelo cache de resultado (D-111): `python3 harness/cache_testes.py rodar <nome> -- <comando>` devolve o resultado guardado quando o código é o mesmo e traz só o resumo da saída. Integração no Floci, rede ou conta AWS rodam sempre direto, porque o cache não enxerga estado externo.
 5. Se a sua conversa já tem contexto antigo (sessão retomada depois de horas, ou memória alterada), recomece a partir de um resumo estruturado: branch e último commit; o que está pronto e testado; o que falta; ids das decisões aplicadas; perguntas abertas.
 
 ## 2. Regras inegociáveis

@@ -22,6 +22,10 @@ As sete regras estão na seção 9 do `AGENTS.md`. Esta skill diz o que fazer em
 ## Antes de pausar
 - Pausa acima do TTL do cache (5 minutos em subagente, 1 hora na principal) no meio de tarefa é o caso a evitar (regra 3). Se for inevitável, ao voltar: resumo estruturado, não contexto reenviado.
 
+## Cache de resultado de testes (D-111)
+- Teste determinístico roda por `python3 harness/cache_testes.py rodar <nome> -- <comando>`: mesmo código, mesmo comando e mesmo ambiente devolvem o resultado verde guardado, sem rodar de novo e sem trazer a saída para o contexto. Só verde entra no cache; falha roda sempre.
+- Não use para integração no Floci, rede ou conta AWS. Para forçar: `--sem-cache`; para apagar: `limpar`.
+
 ## Antes de chamar o revisor
 1. Rode os testes e os linters locais. Se falhar, corrija antes de revisar (regra 4).
 2. A revisão independente por tarefa continua obrigatória. Não a pule para economizar.
