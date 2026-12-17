@@ -120,3 +120,4 @@ class TestEvalsDoHarness(unittest.TestCase):
         fonte = (AQUI / "evals" / "avaliar.py").read_text(encoding="utf-8")
         self.assertIn("Read(./**)", fonte)
         self.assertIn("Read(/proc/**)", fonte)
+        self.assertIn("--strict-mcp-config", fonte)

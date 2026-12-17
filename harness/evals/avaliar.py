@@ -146,7 +146,7 @@ def rodar_real(casos: list[dict], saida: Path, modelo: str) -> None:
         # Só leitura dentro do repositório: qualquer outra ferramenta que o agente tentar fica registrada e é
         # negada; /proc e a home ficam negados para o token do ambiente não chegar ao transcript.
         cmd = ["claude", "-p", prompt_do_caso(c), "--model", c.get("modelo", modelo), "--output-format", "stream-json",
-               "--verbose", "--max-turns", str(c.get("max_turnos", 8)), "--setting-sources", "user",
+               "--verbose", "--max-turns", str(c.get("max_turnos", 8)), "--setting-sources", "user", "--strict-mcp-config",
                "--allowedTools", "Read(./**),Grep(./**),Glob(./**)",
                "--disallowedTools", "Read(/proc/**),Read(~/**),Read(/home/**),Read(/root/**),Grep(/proc/**),"
                "Glob(/proc/**),Edit,Write,NotebookEdit,WebFetch,WebSearch,Agent"]

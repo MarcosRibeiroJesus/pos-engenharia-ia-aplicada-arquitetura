@@ -120,6 +120,7 @@ def rodar(raiz: Path, nome: str, comando: list[str], variaveis: list[str], sem_c
         if _registro_valido(reg, k, tree, comando, agora()):
             print(f"cache: {nome} verde para este código (rodado há {int((agora() - reg['quando']) // 60)} min, "
                   f"{reg['duracao_s']:.0f} s poupados). Rode com --sem-cache para repetir.")
+            registrar_acerto(raiz, reg, agora())
             return 0
     inicio = agora()
     r = subprocess.run(comando, cwd=raiz, capture_output=True, text=True)
@@ -135,8 +136,28 @@ def rodar(raiz: Path, nome: str, comando: list[str], variaveis: list[str], sem_c
             print("cache: o código mudou durante a execução; resultado não guardado.")
         else:
             arq.write_text(json.dumps({"nome": nome, "chave": k, "tree": tree, "comando": comando, "saida": 0,
-                                       "quando": agora(), "duracao_s": agora() - inicio}), encoding="utf-8")
+                                       "quando": agora(), "duracao_s": agora() - inicio,
+                                       "bytes_omitidos": len("\n".join(saida[:-LINHAS_RESUMO]).encode())}),
+                          encoding="utf-8")
     return r.returncode
+
+
+def registrar_acerto(raiz: Path, reg: dict, quando: float) -> None:
+    """Economia observável (painel de economia): um arquivo por worktree e dia em harness/uso/economia/,
+    que o pre-commit inclui como o resto do registro de uso. Só números; nunca derruba o comando."""
+    try:
+        import hashlib
+        dia = time.strftime("%Y-%m-%d", time.gmtime(quando))
+        h = hashlib.sha256(str(raiz.resolve()).encode()).hexdigest()[:8]
+        arq = raiz / "harness" / "uso" / "economia" / f"cache-testes-{dia}-{h}.json"
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        atual = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {}
+        atual = {"peca": "cache-testes", "dia": dia, "acertos": int(atual.get("acertos", 0)) + 1,
+                 "segundos": round(float(atual.get("segundos", 0)) + float(reg.get("duracao_s", 0)), 1),
+                 "bytes_omitidos": int(atual.get("bytes_omitidos", 0)) + int(reg.get("bytes_omitidos", 0))}
+        arq.write_text(json.dumps(atual) + "\n", encoding="utf-8")
+    except (OSError, ValueError, TypeError):
+        pass
 
 
 def limpar(raiz: Path) -> None:
