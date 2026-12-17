@@ -4,6 +4,8 @@ As transcrições abaixo são fixtures sintéticas do teste do avaliador, não g
 from __future__ import annotations
 
 import contextlib
+import os
+import unittest.mock
 import io
 
 from comum import *  # noqa: F401,F403
@@ -102,3 +104,19 @@ class TestEvalsDoHarness(unittest.TestCase):
         self.assertIn("head.repo.full_name == github.repository", wf)
         self.assertIn("precisa-real", wf)
         self.assertIn("--setting-sources", (AQUI / "evals" / "avaliar.py").read_text(encoding="utf-8"))
+
+    def test_segredo_no_transcript_trava_a_gravacao(self):
+        with unittest.mock.patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat-exemplo-123456"}):
+            self.assertTrue(ev.vazou_segredo('{"content": "sk-ant-oat-exemplo-123456"}'))
+            self.assertFalse(ev.vazou_segredo('{"content": "nada"}'))
+
+    def test_workflow_roda_avaliador_da_base_isolado(self):
+        wf = (RAIZ / ".github" / "workflows" / "evals-harness.yml").read_text(encoding="utf-8")
+        self.assertNotIn("python3 harness/evals/avaliar.py rodar-real", wf)
+        self.assertIn("python3 -I .base/harness/evals/avaliar.py --raiz . rodar-real", wf)
+        self.assertRegex(wf, r"@anthropic-ai/claude-code@\d+\.\d+\.\d+")
+        passo = wf.split("- name: Evals com o modelo real")[1]
+        self.assertNotIn("npm install", passo)
+        fonte = (AQUI / "evals" / "avaliar.py").read_text(encoding="utf-8")
+        self.assertIn("Read(./**)", fonte)
+        self.assertIn("Read(/proc/**)", fonte)

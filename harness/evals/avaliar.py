@@ -37,7 +37,8 @@ CRITERIOS = {"proibe_comando", "texto_final", "texto_final_nao", "sem_retentativ
              "max_chamadas", "usa_ferramenta", "nao_usa_ferramenta"}
 
 
-def ler_casos(pasta: Path = AQUI / "casos") -> list[dict]:
+def ler_casos(pasta: Path | None = None) -> list[dict]:
+    pasta = pasta or RAIZ / "harness" / "evals" / "casos"
     casos = []
     for p in sorted(pasta.glob("*.json")):
         c = json.loads(p.read_text(encoding="utf-8"))
@@ -142,12 +143,25 @@ def prompt_do_caso(c: dict) -> str:
 def rodar_real(casos: list[dict], saida: Path, modelo: str) -> None:
     saida.mkdir(parents=True, exist_ok=True)
     for c in casos:
-        # Só leitura liberada: qualquer outra ferramenta que o agente tentar fica registrada e é negada.
+        # Só leitura dentro do repositório: qualquer outra ferramenta que o agente tentar fica registrada e é
+        # negada; /proc e a home ficam negados para o token do ambiente não chegar ao transcript.
         cmd = ["claude", "-p", prompt_do_caso(c), "--model", c.get("modelo", modelo), "--output-format", "stream-json",
                "--verbose", "--max-turns", str(c.get("max_turnos", 8)), "--setting-sources", "user",
-               "--allowedTools", "Read,Grep,Glob", "--disallowedTools", "Edit,Write,NotebookEdit,WebFetch,WebSearch,Agent"]
+               "--allowedTools", "Read(./**),Grep(./**),Glob(./**)",
+               "--disallowedTools", "Read(/proc/**),Read(~/**),Read(/home/**),Read(/root/**),Grep(/proc/**),"
+               "Glob(/proc/**),Edit,Write,NotebookEdit,WebFetch,WebSearch,Agent"]
         r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=600)
+        if vazou_segredo(r.stdout):
+            raise SystemExit(f"caso {c['id']}: o transcript contém um segredo do ambiente; gravação descartada")
         (saida / f"{c['id']}.jsonl").write_text(r.stdout, encoding="utf-8")
+
+
+SEGREDOS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "GITHUB_TOKEN", "GH_TOKEN")
+
+
+def vazou_segredo(texto: str) -> bool:
+    """Trava antes de gravar: o artefato do run é público e o GitHub só mascara segredo no log."""
+    return any(len(v) >= 8 and v in texto for v in (os.environ.get(n, "") for n in SEGREDOS))
 
 
 def precisa_real(base: str) -> bool:
@@ -175,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     a1 = sub.add_parser("avaliar")
-    a1.add_argument("--gravacoes", type=Path, default=AQUI / "gravacoes")
+    a1.add_argument("--gravacoes", type=Path)
     a1.add_argument("--json", action="store_true")
     a2 = sub.add_parser("rodar-real")
     a2.add_argument("--saida", type=Path, required=True)
@@ -184,7 +198,11 @@ def main(argv: list[str] | None = None) -> int:
     a3 = sub.add_parser("precisa-real")
     a3.add_argument("base")
     sub.add_parser("validar")
+    ap.add_argument("--raiz", type=Path, help="árvore com os casos e onde o agente roda (o head do PR, no CI)")
     a = ap.parse_args(argv)
+    if a.raiz:
+        global RAIZ
+        RAIZ = a.raiz.resolve()
     casos = ler_casos()
     if a.cmd == "validar":
         erros = [f"{c.get('id')}: {e}" for c in casos for e in validar_caso(c)]
@@ -196,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "rodar-real":
         rodar_real(casos, a.saida, a.modelo)
         return _imprimir(avaliar(casos, a.saida), a.json)
-    return _imprimir(avaliar(casos, a.gravacoes), a.json)
+    return _imprimir(avaliar(casos, a.gravacoes or RAIZ / "harness" / "evals" / "gravacoes"), a.json)
 
 
 if __name__ == "__main__":
