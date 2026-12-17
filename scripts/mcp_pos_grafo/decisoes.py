@@ -238,7 +238,9 @@ class ServicoDecisoes:
 
     @staticmethod
     def _erro(categoria: str, mensagem: str, retentavel: bool) -> dict[str, Any]:
-        return {"isError": True, "categoria": categoria, "retentavel": retentavel, "mensagem": mensagem}
+        # Contrato D-112: o tipo diz ao agente o que fazer; só o transitório se retenta.
+        tipo = "transitorio" if retentavel else ("negocio" if categoria == "nao_encontrada" else "validacao")
+        return {"isError": True, "tipo": tipo, "categoria": categoria, "retentavel": retentavel, "mensagem": mensagem}
 
     def buscar_decisoes(self, termo=None, arquivo=None, projeto=None, incluir_substituidas=False,
                         limite=10) -> dict[str, Any]:
@@ -250,7 +252,7 @@ class ServicoDecisoes:
         try:
             g = self.grafo()
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
-            return self._erro("memoria_indisponivel", f"Não consegui ler a memória compartilhada: {e}", True)
+            return self._erro("memoria_indisponivel", f"Não consegui ler a memória compartilhada: {e}. Tente de novo em alguns segundos.", True)
         res = g.buscar(termo, arquivo, projeto, bool(incluir_substituidas), limite)
         return {"isError": False, "total": len(res), "decisoes": res,
                 "fonte": f"{RAMO}:HISTORICO.md"}
@@ -262,8 +264,8 @@ class ServicoDecisoes:
         try:
             g = self.grafo()
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
-            return self._erro("memoria_indisponivel", f"Não consegui ler a memória compartilhada: {e}", True)
+            return self._erro("memoria_indisponivel", f"Não consegui ler a memória compartilhada: {e}. Tente de novo em alguns segundos.", True)
         d = g.obter(id_decisao)
         if d is None:
-            return self._erro("nao_encontrada", f"Decisão {id_decisao} não está no histórico.", False)
+            return self._erro("nao_encontrada", f"Decisão {id_decisao} não encontrada no histórico; use `buscar_decisoes` com um termo para achar o id.", False)
         return {"isError": False, "decisao": d, "fonte": f"{RAMO}:HISTORICO.md"}
