@@ -176,6 +176,21 @@ def tabela(linhas: list[dict]) -> str:
     return f'<details class="uso-tabela"><summary>Ver como tabela</summary><table><thead><tr>{cab}</tr></thead><tbody>{corpo}</tbody></table></details>'
 
 
+def erros_de_ferramenta(pasta: Path = RAIZ / "harness" / "uso") -> str | None:
+    """Tile de erros de ferramenta (D-112): total, taxa e retentativas indevidas, de harness/uso/."""
+    sys.path.insert(0, str(RAIZ / "harness"))
+    try:
+        import erros_ferramenta as ef
+        r = ef.somar(ef.ler_registros(pasta))
+    except Exception:  # noqa: BLE001 - o painel sai mesmo sem o registro
+        return None
+    finally:
+        sys.path.remove(str(RAIZ / "harness"))
+    if not r["chamadas"]:
+        return None
+    return f"{r['erros']} ({100 * r['erros'] / r['chamadas']:.1f}%) · {r['retentativas_indevidas']} retentativa(s) indevida(s)"
+
+
 def tiles(linhas: list[dict]) -> str:
     total = {n: sum(l.get(n, 0) or 0 for l in linhas) for n in NUMEROS}
     equiv = sum(equivalente(l) for l in linhas)
@@ -188,6 +203,8 @@ def tiles(linhas: list[dict]) -> str:
     ]
     if total["total"]:
         itens.append(("Medido só no total", fmt(total["total"])))
+    if (erros := erros_de_ferramenta()) is not None:
+        itens.append(("Erros de ferramenta", erros))
     html_tiles = "".join(f'<div class="uso-tile"><span>{a}</span><b>{b}</b></div>' for a, b in itens)
     aviso = (f'<p class="note">{nao_medidas} trecho(s) de trabalho sem medição registrada não entram nos totais.</p>'
              if nao_medidas else "")

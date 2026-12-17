@@ -168,6 +168,7 @@ class ServidorMCPPosGrafo:
         if isinstance(valor, bool):
             return None, {
                 "isError": True,
+                "tipo": "validacao",
                 "categoria": "parametro_invalido",
                 "retentavel": False,
                 "mensagem": f"O parâmetro `{nome}` deve ser um inteiro válido.",
@@ -177,6 +178,7 @@ class ServidorMCPPosGrafo:
         except (TypeError, ValueError):
             return None, {
                 "isError": True,
+                "tipo": "validacao",
                 "categoria": "parametro_invalido",
                 "retentavel": False,
                 "mensagem": f"O parâmetro `{nome}` deve ser um inteiro válido.",
@@ -187,6 +189,7 @@ class ServidorMCPPosGrafo:
         if argumentos is not None and not isinstance(argumentos, dict):
             res: dict[str, Any] = {
                 "isError": True,
+                "tipo": "validacao",
                 "categoria": "parametro_invalido",
                 "retentavel": False,
                 "mensagem": "Os argumentos da ferramenta devem ser um objeto JSON.",
@@ -211,6 +214,7 @@ class ServidorMCPPosGrafo:
                 if "disciplina" not in args or "aula" not in args:
                     res = {
                         "isError": True,
+                        "tipo": "validacao",
                         "categoria": "parametro_obrigatorio_ausente",
                         "retentavel": False,
                         "mensagem": "Os parâmetros `disciplina` e `aula` são obrigatórios.",
@@ -230,6 +234,7 @@ class ServidorMCPPosGrafo:
                 if parametros_cypher is not None and not isinstance(parametros_cypher, dict):
                     res = {
                         "isError": True,
+                        "tipo": "validacao",
                         "categoria": "parametro_invalido",
                         "retentavel": False,
                         "mensagem": "O parâmetro `parametros` deve ser um objeto JSON.",
@@ -242,9 +247,11 @@ class ServidorMCPPosGrafo:
             else:
                 res = {
                     "isError": True,
+                    "tipo": "validacao",
                     "categoria": "ferramenta_desconhecida",
                     "retentavel": False,
-                    "mensagem": f"Ferramenta MCP desconhecida: {nome}",
+                    "mensagem": f"Ferramenta MCP desconhecida: {nome}. Use uma destas: "
+                    + ", ".join(f"`{t['name']}`" for t in TOOLS_MCP) + ".",
                 }
 
         is_error = bool(res.get("isError", False))

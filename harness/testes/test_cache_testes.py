@@ -81,6 +81,56 @@ class TestCacheDeTestes(unittest.TestCase):
         ct.rodar(self.raiz, "t", self.cmd, [], agora=lambda: ct.VALIDADE_S + 1.0)
         self.assertEqual(self.vezes(), 2)
 
+    def test_registro_plantado_ou_alterado_nao_vale(self):
+        """Achado da revisão D-102: arquivo escrito na pasta do cache não pode virar verde."""
+        k, tree = ct.chave(self.raiz, self.cmd, [])
+        pasta = ct.pasta_cache(self.raiz)
+        pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / f"{k}.json").write_text(json.dumps({"quando": 9e12}))
+        ct.rodar(self.raiz, "t", self.cmd, [])
+        reg = json.loads((pasta / f"{k}.json").read_text())
+        (pasta / f"{k}.json").write_text(json.dumps(reg | {"quando": reg["quando"] + 3600}))
+        ct.rodar(self.raiz, "t", self.cmd, [])
+        (pasta / f"{k}.json").write_text(json.dumps(reg | {"tree": "0" * 40}))
+        ct.rodar(self.raiz, "t", self.cmd, [])
+        self.assertEqual(self.vezes(), 3)
+
+    def test_assume_unchanged_nao_esconde_mudanca(self):
+        ct.rodar(self.raiz, "t", self.cmd, [])
+        subprocess.run(["git", "update-index", "--assume-unchanged", "a.py"], cwd=self.raiz, check=True)
+        (self.raiz / "a.py").write_text("x = 3\n")
+        ct.rodar(self.raiz, "t", self.cmd, [])
+        self.assertEqual(self.vezes(), 2)
+
+    def test_arquivo_ignorado_declarado_entra_na_chave(self):
+        (self.raiz / ".gitignore").write_text("deps/\n")
+        (self.raiz / "deps").mkdir()
+        (self.raiz / "deps" / "lock").write_text("v1")
+        ct.rodar(self.raiz, "t", self.cmd, [], arquivos=["deps/lock"])
+        (self.raiz / "deps" / "lock").write_text("v2")
+        ct.rodar(self.raiz, "t", self.cmd, [], arquivos=["deps/lock"])
+        self.assertEqual(self.vezes(), 2)
+
+    def test_path_entra_na_chave_por_padrao(self):
+        ct.rodar(self.raiz, "t", self.cmd, [])
+        antigo = os.environ.get("PATH", "")
+        os.environ["PATH"] = antigo + os.pathsep + "/inexistente"
+        try:
+            ct.rodar(self.raiz, "t", self.cmd, [])
+        finally:
+            os.environ["PATH"] = antigo
+        self.assertEqual(self.vezes(), 2)
+
+    def test_codigo_alterado_durante_o_teste_nao_e_guardado(self):
+        alvo = self.raiz / "a.py"
+        cmd = self.cmd[:-1] + [self.cmd[-1] + f"; open({str(alvo)!r}, 'w').write('x = 9')"]
+        ct.rodar(self.raiz, "t", cmd, [])
+        alvo.write_text("x = 1\n")
+        ct.rodar(self.raiz, "t", cmd, [])
+        self.assertEqual(self.vezes(), 2)
+
     def test_documentado_no_ritual(self):
         for arq in ("AGENTS.md", ".claude/skills/retomar/SKILL.md", ".claude/skills/executar-tarefas/SKILL.md"):
             self.assertIn("cache_testes.py rodar", (AQUI.parent / arq).read_text(encoding="utf-8"), arq)
+        executor = (AQUI.parent / ".claude/skills/executar-tarefas/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("--sem-cache", executor)
