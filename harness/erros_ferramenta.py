@@ -90,8 +90,12 @@ def _texto(conteudo) -> str:
     return ""
 
 
-NOME_NATIVO = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
-NOME_MCP = re.compile(r"^mcp__([A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*)__[A-Za-z0-9_-]{1,64}$")
+TOOLS_NATIVAS = frozenset({
+    "Agent", "Task", "Bash", "BashOutput", "KillShell", "Edit", "MultiEdit", "Write", "Read", "Glob", "Grep",
+    "NotebookEdit", "WebFetch", "WebSearch", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList",
+    "TaskStop", "Skill", "ToolSearch", "AskUserQuestion", "ExitPlanMode", "EnterPlanMode", "SendMessage",
+    "ListMcpResourcesTool", "ReadMcpResourceTool", "Monitor", "SlashCommand",
+})
 
 
 def _servidores_do_repo() -> set[str]:
@@ -103,14 +107,15 @@ def _servidores_do_repo() -> set[str]:
 
 
 def nome_publico(nome: str, servidores: set[str]) -> str:
-    """Nome que pode ir para o registro público: tool nativa no formato de nome, tool de servidor
-    MCP declarado no `.mcp.json` do repositório, `mcp__externo` para os demais servidores (conectores
-    do usuário) e `invalida` para qualquer outra coisa (o nome vem do modelo e pode carregar dados)."""
-    if not nome.startswith("mcp__"):
-        return nome if NOME_NATIVO.match(nome) else "invalida"
-    m = NOME_MCP.match(nome) if len(nome) <= 120 else None
-    if m:
-        return nome if m.group(1) in servidores else "mcp__externo"
+    """Nome que pode ir para o registro público, só de uma lista fechada: a tool nativa conhecida,
+    `mcp__<servidor>` para servidor declarado no `.mcp.json` do repositório (sem o nome da tool),
+    `mcp__externo` para os demais servidores e `invalida` para o resto. O nome vem do modelo e pode
+    carregar dados (segredo, caminho), então nada fora da lista é copiado."""
+    if nome in TOOLS_NATIVAS:
+        return nome
+    if nome.startswith("mcp__"):
+        servidor = nome[5:].split("__", 1)[0]
+        return f"mcp__{servidor}" if servidor in servidores and "__" in nome[5:] else "mcp__externo"
     return "invalida"
 
 

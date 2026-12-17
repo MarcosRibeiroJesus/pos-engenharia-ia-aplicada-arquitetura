@@ -126,7 +126,8 @@ class TestObservabilidadeDeErros(unittest.TestCase):
     def test_nome_de_tool_no_registro_publico_e_saneado(self):
         srv = {"pos-grafo"}
         self.assertEqual(ef.nome_publico("Bash", srv), "Bash")
-        self.assertEqual(ef.nome_publico("mcp__pos-grafo__buscar", srv), "mcp__pos-grafo__buscar")
+        self.assertEqual(ef.nome_publico("mcp__pos-grafo__buscar", srv), "mcp__pos-grafo")
+        self.assertEqual(ef.nome_publico("mcp__pos-grafo__ghp_" + "x" * 36, srv), "mcp__pos-grafo")
         self.assertEqual(ef.nome_publico("mcp__monday_com__search", srv), "mcp__externo")
-        for ruim in ("ghp_segredo/../x y", "a" * 80, "mcp__x__", "/home/user/.env", "mcp__pos-grafo__" + "b" * 200):
-            self.assertEqual(ef.nome_publico(ruim, srv), "invalida", ruim)
+        for ruim in ("ghp_" + "a" * 36, "Bash2", "/home/user/.env", "mcp__pos-grafo"):
+            self.assertIn(ef.nome_publico(ruim, srv), ("invalida", "mcp__externo"), ruim)
