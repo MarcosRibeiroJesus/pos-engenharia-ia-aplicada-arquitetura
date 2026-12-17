@@ -39,6 +39,12 @@ def familia(modelo: str) -> str | None:
     return next((f for f in PRECOS if f in m), None)
 
 
+def _n(v) -> float:
+    """Número finito e não negativo vindo de registro commitado (dado de terceiros); o resto vale 0."""
+    import math
+    return float(v) if isinstance(v, (int, float)) and math.isfinite(v) and v >= 0 else 0.0
+
+
 def custo(f: str, nums: dict) -> float:
     p = PRECOS[f]
     return sum(nums.get(k, 0) * p[k] for k in p) / 1e6
@@ -52,6 +58,9 @@ def ler_sessoes(pasta: Path) -> list[dict]:
         except (OSError, ValueError):
             continue
         if isinstance(d, dict) and isinstance(d.get("modelos"), dict):
+            d["modelos"] = {m: n for m, n in d["modelos"].items() if isinstance(n, dict)}
+            if not isinstance(d.get("erros_ferramenta"), dict):
+                d.pop("erros_ferramenta", None)
             out.append(d)
     return out
 
@@ -60,9 +69,11 @@ def ler_economia(pasta: Path) -> list[dict]:
     out = []
     for p in sorted(pasta.glob("*.json")) if pasta.is_dir() else []:
         try:
-            out.append(json.loads(p.read_text(encoding="utf-8")))
+            d = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
+        if isinstance(d, dict):
+            out.append(d)
     return out
 
 
@@ -89,7 +100,7 @@ def calcular(sessoes: list[dict], economia: list[dict], rtk: dict | None = None)
                 continue
             g = por_familia.setdefault(f, {k: 0 for k in ("requisicoes", "input", "cache_write", "cache_read", "output")})
             for k in g:
-                g[k] += int(nums.get(k) or 0)
+                g[k] += int(_n(nums.get(k)))
     gasto = sum(custo(f, n) for f, n in por_familia.items())
     pecas = []
 
@@ -116,9 +127,9 @@ def calcular(sessoes: list[dict], economia: list[dict], rtk: dict | None = None)
 
     # 3. Cache de resultado de testes (D-111): acertos registrados pelo próprio cache.
     ct = [e for e in economia if e.get("peca") == "cache-testes"]
-    acertos = sum(int(e.get("acertos", 0)) for e in ct)
-    seg = sum(float(e.get("segundos", 0)) for e in ct)
-    tok_ct = sum(int(e.get("bytes_omitidos", 0)) for e in ct) // BYTES_POR_TOKEN
+    acertos = sum(int(_n(e.get("acertos"))) for e in ct)
+    seg = sum(_n(e.get("segundos")) for e in ct)
+    tok_ct = int(sum(_n(e.get("bytes_omitidos")) for e in ct)) // BYTES_POR_TOKEN
     pecas.append({"peca": "Cache de resultado de testes", "decisao": "D-111",
                   "fonte": "estimativa" if acertos else "nao-medido",
                   "tokens": tok_ct if acertos else None,
@@ -144,7 +155,7 @@ def calcular(sessoes: list[dict], economia: list[dict], rtk: dict | None = None)
         pecas.append({"peca": peca, "decisao": dec, "fonte": "nao-medido", "tokens": None, "usd": None, "como": como})
 
     # Perda observada: retentativas indevidas (D-112), contadas, sem preço por chamada ainda.
-    indevidas = sum(int((s.get("erros_ferramenta") or {}).get("retentativas_indevidas") or 0) for s in sessoes)
+    indevidas = sum(int(_n((s.get("erros_ferramenta") or {}).get("retentativas_indevidas"))) for s in sessoes)
     return {"sessoes": len(sessoes), "gasto_usd": gasto, "por_familia": por_familia, "pecas": pecas,
             "economia_medida_usd": sum(p["usd"] for p in pecas if p["fonte"] == "medido" and p["usd"]),
             "economia_estimada_usd": sum(p["usd"] for p in pecas if p["fonte"] == "estimativa" and p["usd"]),

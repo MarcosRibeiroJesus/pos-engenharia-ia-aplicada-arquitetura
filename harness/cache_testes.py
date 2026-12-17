@@ -144,19 +144,37 @@ def rodar(raiz: Path, nome: str, comando: list[str], variaveis: list[str], sem_c
 
 def registrar_acerto(raiz: Path, reg: dict, quando: float) -> None:
     """Economia observável (painel de economia): um arquivo por worktree e dia em harness/uso/economia/,
-    que o pre-commit inclui como o resto do registro de uso. Só números; nunca derruba o comando."""
+    que o pre-commit inclui como o resto do registro de uso. Só números; nunca derruba o comando.
+    O registro vem de commits (dado de terceiros): recusa symlink e caminho fora da pasta, e ignora
+    conteúdo que não seja objeto com números finitos."""
+    import hashlib
+    import math
     try:
-        import hashlib
+        base = raiz / "harness" / "uso" / "economia"
+        if base.is_symlink() or (raiz / "harness" / "uso").is_symlink():
+            return
         dia = time.strftime("%Y-%m-%d", time.gmtime(quando))
         h = hashlib.sha256(str(raiz.resolve()).encode()).hexdigest()[:8]
-        arq = raiz / "harness" / "uso" / "economia" / f"cache-testes-{dia}-{h}.json"
-        arq.parent.mkdir(parents=True, exist_ok=True)
-        atual = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {}
-        atual = {"peca": "cache-testes", "dia": dia, "acertos": int(atual.get("acertos", 0)) + 1,
-                 "segundos": round(float(atual.get("segundos", 0)) + float(reg.get("duracao_s", 0)), 1),
-                 "bytes_omitidos": int(atual.get("bytes_omitidos", 0)) + int(reg.get("bytes_omitidos", 0))}
-        arq.write_text(json.dumps(atual) + "\n", encoding="utf-8")
-    except (OSError, ValueError, TypeError):
+        arq = base / f"cache-testes-{dia}-{h}.json"
+        base.mkdir(parents=True, exist_ok=True)
+        if arq.is_symlink() or arq.resolve().parent != base.resolve():
+            return
+
+        def num(d, k):
+            v = d.get(k, 0) if isinstance(d, dict) else 0
+            return float(v) if isinstance(v, (int, float)) and math.isfinite(v) and v >= 0 else 0.0
+
+        try:
+            atual = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {}
+        except ValueError:
+            atual = {}
+        novo = {"peca": "cache-testes", "dia": dia, "acertos": int(num(atual, "acertos")) + 1,
+                "segundos": round(num(atual, "segundos") + num(reg, "duracao_s"), 1),
+                "bytes_omitidos": int(num(atual, "bytes_omitidos") + num(reg, "bytes_omitidos"))}
+        fd = os.open(arq, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o644)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(novo) + "\n")
+    except Exception:  # noqa: BLE001 - registro de economia nunca muda o resultado do teste
         pass
 
 

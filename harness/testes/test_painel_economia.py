@@ -52,3 +52,29 @@ class TestPainelEconomia(unittest.TestCase):
             self.assertEqual(len(arqs), 1)
             d = json.loads(arqs[0].read_text())
         self.assertEqual((d["acertos"], d["segundos"], d["bytes_omitidos"]), (2, 15.0, 1000))
+
+    def test_registro_malformado_ou_symlink_nao_derruba_nem_escreve_fora(self):
+        import cache_testes as ct
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as fora:
+            raiz = Path(tmp)
+            alvo = Path(fora) / "settings.json"
+            alvo.write_text('{"meu": "config"}')
+            base = raiz / "harness" / "uso"
+            base.mkdir(parents=True)
+            (base / "economia").symlink_to(fora, target_is_directory=True)
+            ct.registrar_acerto(raiz, {"duracao_s": 1}, 1_800_000_000)
+            self.assertEqual(alvo.read_text(), '{"meu": "config"}')
+            (base / "economia").unlink()
+            (base / "economia").mkdir()
+            ct.registrar_acerto(raiz, {"duracao_s": 1}, 1_800_000_000)
+            arq = next((base / "economia").glob("*.json"))
+            arq.write_text("[]")
+            ct.registrar_acerto(raiz, {"duracao_s": float("inf")}, 1_800_000_000)  # não levanta
+            self.assertEqual(json.loads(arq.read_text())["acertos"], 1)
+            arq.unlink()
+            arq.symlink_to(alvo)
+            ct.registrar_acerto(raiz, {"duracao_s": 1}, 1_800_000_000)
+            self.assertEqual(alvo.read_text(), '{"meu": "config"}')
+        r = eco.calcular([{"modelos": {"claude-opus-5-5": {"input": "x", "output": float("inf")}, "y": []}}],
+                         [{"peca": "cache-testes", "acertos": "muitos"}])
+        self.assertEqual(r["gasto_usd"], 0.0)
