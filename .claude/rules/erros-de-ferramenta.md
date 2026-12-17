@@ -31,4 +31,5 @@ Exceção que vaza para o transporte é bug: capture e devolva no contrato.
 ## Observabilidade
 - O hook `registrar_uso.py` grava, a cada resposta, o campo `erros_ferramenta` em `harness/uso/<sessao>.json`: chamadas, erros por `tipo` (os quatro do contrato, mais `nativa` para tool do próprio agente e `sem_contrato` para tool MCP que devolveu erro fora do contrato), as tools com mais erros (só nomes de uma lista fechada: tools nativas, `mcp__<servidor>` para os servidores do `.mcp.json` e `mcp__externo` para os demais, porque o nome vem do modelo e o registro é público) e as **retentativas indevidas** (a mesma chamada repetida depois de erro não transitório).
 - `python3 harness/erros_ferramenta.py relatorio` soma todas as sessões; o painel (`scripts/uso/uso.py painel`) mostra o tile "Erros de ferramenta".
-- Sinais para agir: `sem_contrato` acima de zero pede corrigir a tool; retentativa indevida pede melhorar a mensagem de erro, porque o agente não entendeu o que corrigir.
+- A negação de permissão do próprio agente conta como `permissao`: repetir a mesma chamada depois dela é retentativa indevida.
+- Sinais para agir: `sem_contrato` acima de zero pede corrigir a tool; retentativa indevida pede melhorar a mensagem de erro, porque o agente não entendeu o que corrigir. Os dois viram caso de eval do harness (D-113).
