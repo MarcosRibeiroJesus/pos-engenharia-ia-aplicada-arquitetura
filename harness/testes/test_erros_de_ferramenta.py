@@ -122,3 +122,11 @@ class TestObservabilidadeDeErros(unittest.TestCase):
         self.assertEqual(reg["erros_ferramenta"]["erros"], 1)
         total = ef.somar([reg, reg, {"modelos": {}}])
         self.assertEqual((total["sessoes"], total["erros"]), (2, 2))
+
+    def test_nome_de_tool_no_registro_publico_e_saneado(self):
+        srv = {"pos-grafo"}
+        self.assertEqual(ef.nome_publico("Bash", srv), "Bash")
+        self.assertEqual(ef.nome_publico("mcp__pos-grafo__buscar", srv), "mcp__pos-grafo__buscar")
+        self.assertEqual(ef.nome_publico("mcp__monday_com__search", srv), "mcp__externo")
+        for ruim in ("ghp_segredo/../x y", "a" * 80, "mcp__x__", "/home/user/.env", "mcp__pos-grafo__" + "b" * 200):
+            self.assertEqual(ef.nome_publico(ruim, srv), "invalida", ruim)

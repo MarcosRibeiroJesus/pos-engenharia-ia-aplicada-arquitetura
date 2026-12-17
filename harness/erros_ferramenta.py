@@ -90,6 +90,30 @@ def _texto(conteudo) -> str:
     return ""
 
 
+NOME_NATIVO = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
+NOME_MCP = re.compile(r"^mcp__([A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*)__[A-Za-z0-9_-]{1,64}$")
+
+
+def _servidores_do_repo() -> set[str]:
+    try:
+        cfg = json.loads((Path(__file__).resolve().parent.parent / ".mcp.json").read_text(encoding="utf-8"))
+        return {str(k) for k in (cfg.get("mcpServers") or {})}
+    except (OSError, ValueError, AttributeError):
+        return set()
+
+
+def nome_publico(nome: str, servidores: set[str]) -> str:
+    """Nome que pode ir para o registro público: tool nativa no formato de nome, tool de servidor
+    MCP declarado no `.mcp.json` do repositório, `mcp__externo` para os demais servidores (conectores
+    do usuário) e `invalida` para qualquer outra coisa (o nome vem do modelo e pode carregar dados)."""
+    if not nome.startswith("mcp__"):
+        return nome if NOME_NATIVO.match(nome) else "invalida"
+    m = NOME_MCP.match(nome) if len(nome) <= 120 else None
+    if m:
+        return nome if m.group(1) in servidores else "mcp__externo"
+    return "invalida"
+
+
 def classificar(nome: str, conteudo) -> str:
     """Tipo do erro: o `tipo` do contrato quando o resultado é JSON; senão `nativa` (tool do agente)
     ou `sem_contrato` (tool nossa ou MCP que devolveu erro fora do contrato)."""
@@ -109,6 +133,7 @@ def observar(arquivos: list[Path]) -> dict:
     `retentativas_indevidas`: depois de um erro de validação, negócio ou permissão, a chamada
     seguinte repetiu a mesma tool com a mesma entrada, que é o que a regra 2 proíbe."""
     total, por_tipo, por_tool, indevidas, chamadas = 0, {}, {}, 0, 0
+    servidores = _servidores_do_repo()
     for arq in arquivos:
         usos: dict = {}
         ultimo_erro = None  # (nome, entrada, tipo)
@@ -139,7 +164,8 @@ def observar(arquivos: list[Path]) -> dict:
                     tipo = classificar(nome, b.get("content"))
                     total += 1
                     por_tipo[tipo] = por_tipo.get(tipo, 0) + 1
-                    por_tool[nome] = por_tool.get(nome, 0) + 1
+                    publico = nome_publico(nome, servidores)
+                    por_tool[publico] = por_tool.get(publico, 0) + 1
                     ultimo_erro = (nome, entrada, tipo)
     return {"chamadas": chamadas, "erros": total, "por_tipo": por_tipo,
             "por_tool": dict(sorted(por_tool.items(), key=lambda x: -x[1])[:10]),
