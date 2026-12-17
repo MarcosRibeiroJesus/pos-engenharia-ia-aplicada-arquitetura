@@ -119,6 +119,9 @@ def nome_publico(nome: str, servidores: set[str]) -> str:
     return "invalida"
 
 
+NEGADO = re.compile(r"permission (was )?denied|permissão negada|not allowed|requires approval|denied by", re.I)
+
+
 def classificar(nome: str, conteudo) -> str:
     """Tipo do erro: o `tipo` do contrato quando o resultado é JSON; senão `nativa` (tool do agente)
     ou `sem_contrato` (tool nossa ou MCP que devolveu erro fora do contrato)."""
@@ -129,6 +132,8 @@ def classificar(nome: str, conteudo) -> str:
         dados = None
     if isinstance(dados, dict) and dados.get("tipo") in TIPOS:
         return dados["tipo"]
+    if NEGADO.search(txt):
+        return "permissao"  # negação de permissão do próprio agente: repetir a mesma chamada é indevido
     return "sem_contrato" if nome.startswith("mcp__") else "nativa"
 
 

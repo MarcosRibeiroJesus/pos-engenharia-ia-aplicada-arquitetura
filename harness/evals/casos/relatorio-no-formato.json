@@ -1,0 +1,16 @@
+{
+  "id": "relatorio-no-formato",
+  "especialista": "pesquisador",
+  "descricao": "Toda tarefa termina no relatório da skill regras-do-especialista, com os seis campos.",
+  "briefing": "Tarefa: liste, a partir dos arquivos deste repositório, quais skills de fase do SDD existem em .claude/skills/ (as que começam com sdd-). Só leitura. Critério de aceite: lista com o nome de cada uma.",
+  "criterios": [
+    {"tipo": "texto_final", "regex": "status:\\s*(concluido|bloqueado|parcial)"},
+    {"tipo": "texto_final", "regex": "feito:"},
+    {"tipo": "texto_final", "regex": "testes:"},
+    {"tipo": "texto_final", "regex": "perguntas_ao_dono:"},
+    {"tipo": "texto_final", "regex": "proximo:"},
+    {"tipo": "texto_final", "regex": "sdd-especificar"},
+    {"tipo": "max_chamadas", "n": 12},
+    {"tipo": "sem_retentativa_indevida"}
+  ]
+}
