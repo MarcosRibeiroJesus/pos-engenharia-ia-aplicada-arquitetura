@@ -2,6 +2,7 @@
 name: arquiteto-aws
 description: "Planeja a arquitetura AWS de um projeto (plan.md, ADRs, serviços, cobertura no Floci, custo de um dia) e quebra em tarefas. Use nas fases planejar e tarefas."
 model: opus
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -13,6 +14,10 @@ tools:
   - WebFetch
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - sdd-planejar

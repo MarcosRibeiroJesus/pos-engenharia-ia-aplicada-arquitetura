@@ -197,6 +197,7 @@ class MotorGrafoPos:
         if not consulta_limpa:
             return {
                 "isError": True,
+                "tipo": "validacao",
                 "categoria": "consulta_vazia",
                 "retentavel": False,
                 "mensagem": "Informe uma consulta não vazia em `consulta`.",
@@ -396,6 +397,7 @@ class MotorGrafoPos:
         if not termo_limpo:
             return {
                 "isError": True,
+                "tipo": "validacao",
                 "categoria": "termo_vazio",
                 "retentavel": False,
                 "mensagem": "Informe um termo, link ou repositório em `termo`.",
@@ -505,6 +507,7 @@ class MotorGrafoPos:
         if not no_aula:
             return {
                 "isError": True,
+                "tipo": "negocio",
                 "categoria": "aula_nao_encontrada",
                 "retentavel": False,
                 "mensagem": f"Aula {aula_num:02d} da disciplina {cod} não encontrada no grafo.",
@@ -576,6 +579,7 @@ class MotorGrafoPos:
         if not consulta:
             return {
                 "isError": True,
+                "tipo": "validacao",
                 "categoria": "cypher_vazio",
                 "retentavel": False,
                 "mensagem": "Informe uma consulta Cypher em `cypher`.",
@@ -584,6 +588,7 @@ class MotorGrafoPos:
         if PALAVRAS_ESCRITA_CYPHER.search(consulta):
             return {
                 "isError": True,
+                "tipo": "permissao",
                 "categoria": "escrita_proibida",
                 "retentavel": False,
                 "mensagem": (

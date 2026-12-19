@@ -23,12 +23,13 @@ Você é o arquiteto e orquestrador deste repositório. Transforme os módulos d
 
 ## Memória compartilhada (decisões macro)
 - As decisões macro que tomo na conversa de orquestração ficam no branch `memoria-compartilhada`, fora do fluxo de PR, para chegar às sessões na hora:
-  - `DECISOES.md`: estado atual, regras ativas e pendências. É curto e sempre entra no contexto.
-  - `HISTORICO.md`: registro completo, com data, id e fonte de cada decisão. Leia só quando precisar do porquê.
+  - `DECISOES.md`: estado atual (`## Projetos`), pendências (`## Pendências`) e delta de decisões ainda não absorvidas por completo no `main`. Decisões já aplicadas em `CLAUDE.md`, `AGENTS.md`, skills, hooks ou `harness/estado.json` (D-025) ficam num índice compacto de 1 linha apontando para o destino, sem repetir prosa longa nos dois lugares — teto de **8 KB** (`MAX_BYTES_DECISOES = 8192`), auditado por `python3 harness/memoria.py auditar` (D-079); mantido na D-104, com o detalhe no grafo de decisões.
+  - `HISTORICO.md`: registro completo, com data, id e fonte de cada decisão. Não leia inteiro: busque no grafo de decisões do MCP `pos-grafo` (D-103), com `buscar_decisoes` (por arquivo, projeto ou termo; só as em vigor, por padrão) e `obter_decisao` (o porquê de um id e a cadeia até a decisão que o substituiu).
   - Para ler: `git fetch origin memoria-compartilhada && git show origin/memoria-compartilhada:DECISOES.md`.
 - O hook `.claude/hooks/memoria_compartilhada.py` injeta o `DECISOES.md` no início da sessão e o que mudou nele a cada mensagem minha e, durante trabalho longo, a cada 10 minutos. Se uma decisão de lá contradiz o briefing ou o branch, vale a de lá: ajuste o trabalho e registre no PR o que mudou.
 - O gate `.claude/hooks/gate_entrega.py` nega push e abertura de PR enquanto a sessão não tiver recebido a versão mais recente da memória.
 - **Quem grava** (D-046): a sessão em que eu tomei a decisão, seja a orquestração na nuvem ou a sessão local, e só decisões minhas ou delegadas (seção abaixo). Pendências ficam como pendências.
+  - **Gravar é obrigatório e não pede confirmação** (D-095): toda decisão minha ou delegada é gravada na memória compartilhada no mesmo turno, sem perguntar se pode gravar.
   - Fluxo de escrita: `git fetch` → edição sobre o topo atual → commit → push sem `--force`.
   - Se o push for recusado, busque de novo e refaça a edição sobre o novo topo. Nunca reenvie o arquivo inteiro calculado sobre a versão velha, porque isso apaga a decisão gravada por outra sessão.
   - A orquestração na nuvem audita (`memoria.py auditar`) e mantém o Monday.
@@ -60,6 +61,7 @@ Você é o arquiteto e orquestrador deste repositório. Transforme os módulos d
   - cada opção diz o seu tradeoff.
   
   O hook `.claude/hooks/gate_pergunta.py` nega a pergunta fora desse formato.
+- **Sem pedir licença para continuar** (D-100): com o projeto definido e as perguntas de esclarecimento respondidas, nenhum agente pergunta se pode continuar, seguir, prosseguir ou avançar ("posso continuar?", "Proceed?"). Segue direto. Só decisão real do dono (escopo, produto, orçamento, merge, publicação, aprovação do plano, escolha com tradeoff) vira pergunta. O mesmo hook `gate_pergunta.py` nega a pergunta de continuação. Exceção: no modo assistido com `pausar_entre_tarefas` ligado (D-116), a pausa entre tarefas é o pedido do dono e o `gate_pergunta` a deixa passar.
 - **A seção `## Perguntas ao dono` de PRs e specs é só registro, não é onde eu respondo.**
   - Quem escreve nela: as sessões sem mim (nuvem, Antigravity, Copilot), com a tabela `| id | pergunta | bloqueia | opções | recomendação |` (ids como `D02-P1`).
   - A orquestração coleta com `scripts/orquestracao/coletar_perguntas.py`, leva ao Monday e me pergunta no chat.
@@ -81,15 +83,22 @@ Você é o arquiteto e orquestrador deste repositório. Transforme os módulos d
   - **Como trabalha:** delega cada tarefa ao especialista, verifica com os testes locais e comita. A revisão de código não é por tarefa: ela roda no PR, no CI, com o CodeRabbit como único revisor de código (D-075). Os achados voltam ao especialista, no máximo 2 rodadas de correção.
   - **Comandos:** os necessários ficam liberados em `.claude/settings.json`. O hook `.claude/hooks/gate_execucao.py` (com shlex) e o `.githooks/pre-push` (`harness/push_seguro.py`) negam push com força, push no `main`, merge e apply ou destroy fora do Floci. Os agentes da esteira rodam com `--setting-sources user`, e os scripts deles vêm da base, nunca do PR.
   - **Quando me interrompe:** só por critério explícito (tarefa `[DONO]`, mudança de plano, falha repetida, ação irreversível), com o contexto pronto, pelo Monday, notificação e `## Bloqueios` do PR.
+- **PR ao concluir** (D-101): trabalho concluído (fase do SDD, tarefa avulsa, harness ou docs) com testes verdes termina em push do branch e PR para o `main`, ou atualização do PR aberto, sem perguntar (D-100). O merge segue sendo meu. O hook `.claude/hooks/gate_pr_aberto.py` (Stop) bloqueia o fim da resposta quando há commits sem push ou sem PR aberto. **Concluído** = 100% das tarefas do plano com TDD (vermelho registrado → verde) e review independente; só então o PR para o `main`. Em branch de projeto o hook só cobra com todas as tarefas `[x]` (as `[DONO]` não contam); fora de projeto (harness, docs) cobra commits sem push ou sem PR, exceto se o último commit for `wip`.
+- **Menu de configuração** (D-116): `python3 harness/configuracao.py` escolhe o modo de execução (assistido ou não assistido, padrão não assistido) e liga ou desliga os hooks do harness; cada hook consulta `.claude/hooks/config_harness.py`. No modo assistido, `gate_execucao` e `gate_delegacao` pedem permissão antes de commit, push, abertura de PR e disparo de subagente, e a skill `executar-tarefas` pausa entre tarefas. Os gates da constituição (`gate_sdd`, `gate_execucao`) não desligam.
 - **Ritual de cada sessão:** skill `retomar`. Ela roda `harness/init.sh`, lê o estado e as decisões, avalia se o contexto ainda vale, roda os testes, executa uma tarefa por vez e registra em `harness/progresso.md`.
 - **Skills por fase:** `sdd-especificar`, `sdd-planejar`, `sdd-tarefas`, `sdd-analisar` (gate em subagente independente) e `sdd-implementar`.
 - **Agentes especialistas:** um por tarefa fim, definidos em `harness/especialistas.json` e gerados em `.claude/agents/` e `.github/agents/` (catálogo em `harness/AGENTES.md`).
   - **Delegue cada tarefa ao especialista dela,** com briefing completo: objetivo, arquivos, critério de aceite e restrições de custo e segurança.
   - **Cada especialista tem** o modelo do nível da tarefa, só as skills dela (pré-carregadas) e nenhuma ferramenta para criar subagentes. O `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` reforça isso.
   - **Nunca edite os arquivos gerados:** mude o JSON e rode `python3 harness/sincronizar_agentes.py`. O CI confere.
+  - **Agente, modelo e conexão por papel** (D-105 a D-109): o cliente escolhe em `harness/harness.config.json`, sem segredo; papel sem escolha usa o modelo padrão documentado do especialista. O Agent SDK só conecta por chave de API, Bedrock ou Vertex; a assinatura entra só pela CLI que o próprio usuário logou. Regra: `.claude/rules/agent-sdk.md`; validação: `python3 harness/config_agentes.py validar`.
 - **Skills de mercado:** plugins dos marketplaces dos próprios publicadores (Anthropic, HashiCorp, Trail of Bits, promptfoo, AWS, Microsoft e Google), declarados em `.claude/settings.json`. Só os de uso diário ficam ligados; os demais se instalam sob demanda.
   - Os marketplaces de terceiros (HashiCorp, Trail of Bits, promptfoo e Google) foram confirmados por mim (D-049).
   - Marketplace novo só entra com a minha confirmação. Um teste reprova marketplace fora da lista.
+- **Erros de ferramenta** (D-112): contrato e observabilidade em `.claude/rules/erros-de-ferramenta.md`; o hook de uso grava os erros por tipo e as retentativas indevidas de cada sessão, e `python3 harness/erros_ferramenta.py relatorio` soma tudo.
+- **Evals do harness** (D-113): casos em `harness/evals/casos/`, gate sobre gravações em todo PR e rodada com o modelo real só quando skill ou prompt mudar (skill `avaliacao-llm`). Falha vista na observabilidade vira caso novo.
+- **Observabilidade em SQLite** (D-115): uma linha por chamada de ferramenta, com modelo, tool e servidor MCP, numa base local fora do repositório; `python3 harness/observabilidade.py piores --por modelo|tool|mcp`.
+- **Painel de economia** (D-114): `python3 harness/economia.py relatorio` ou `painel` mostra onde cada peça do harness economiza tokens e dólares (equivalente de API), com a fonte de cada número.
 - **Uso de tokens:** registrado sozinho a cada resposta pelo hook `registrar_uso.py`, em `harness/uso/<sessao>.json`. O registro entra em **todo commit criado por `git commit`** (D-074), para não se perder se a sessão ou o container acabar: o `.githooks/pre-commit` inclui sozinho os arquivos novos ou modificados de `harness/uso/`, inclusive os de outras sessões, também no fim de merge, cherry-pick e revert com conflito (`--continue`) e com `-a`, `--amend` ou `--allow-empty`. Exceções, em que o registro entra no próximo commit: os commits que o git cria sem passar por `git commit` (merge, rebase, cherry-pick e revert sem conflito; `git am`; `git pull`, que é merge ou rebase), `git rebase --continue`, `--no-verify` e o commit com caminhos explícitos (`-- caminho` ou `--only`). Sem os hooks do git ativos (o `harness/init.sh` ativa), inclua `harness/uso/` no commit por conta própria.
 
 ## Estrutura
@@ -237,8 +246,9 @@ Você é o arquiteto e orquestrador deste repositório. Transforme os módulos d
 
 ## Modelo por tarefa
 Escolha o modelo pelo risco e pela dificuldade da tarefa, não pelo hábito. Ao abrir sessão ou subagente, defina o modelo explicitamente e registre a escolha no briefing.
-- **Opus** (padrão das sessões de unidade): decisões de arquitetura e ADRs, Terraform e código de produção, modelagem de ameaças, revisor e corretor de segurança na esteira, diagnóstico de falhas difíceis.
-- **Sonnet**: pesquisa e síntese de fontes, rascunho de posts e do LinkedIn, páginas do site, testes a partir de regras já escritas, revisor FinOps.
+- **Código em modelo econômico (D-094, decisão do dono):** todo código, inclusive Terraform, componente Claude, MCP, ML e evals, roda em **Sonnet**, e o que for mecânico roda em Haiku. O Claude Opus fica para a verificação de plano (análise SDD) e para o review quando o dono pedir. A exceção é o código e a revisão de segurança (`engenheiro-seguranca`, `corretor-seguranca`), que continuam em Opus. O `gate_delegacao.py` nega o disparo de especialista de código em Opus ou Fable, a menos que o briefing traga `Opus pedido pelo dono: <palavras dele e quando>`.
+- **Opus** (padrão das sessões de unidade): decisões de arquitetura e ADRs, verificação de plano, modelagem de ameaças, código e revisão de segurança, review pedido pelo dono, diagnóstico de falhas difíceis.
+- **Sonnet**: código de produção (D-094), pesquisa e síntese de fontes, rascunho de posts e do LinkedIn, páginas do site, testes a partir de regras já escritas, revisor FinOps.
 - **Haiku**: tarefas mecânicas e verificáveis, como formatação, renomeações, atualização de índices e do registro de uso, e checagens de links.
 - **Fable (camada Mythos)**: só com a minha aprovação, para uma segunda opinião em decisão cara de reverter.
 - Na dúvida entre dois modelos, use o mais capaz para decidir e o mais barato para executar o que já foi decidido.
@@ -248,6 +258,7 @@ Escolha o modelo pelo risco e pela dificuldade da tarefa, não pelo hábito. Ao 
   - **rtk e headroom** (D-067, ADR 0004):
     - o rtk compacta a saída do Bash em toda sessão, pelo hook `.claude/hooks/rtk_rewrite.py`, que só repassa a reescrita de comandos simples de leitura e de teste, sem pular pedidos de permissão. Saída compacta demais: `rtk bypass <cmd>`;
     - o headroom comprime o contexto só na minha máquina: `bash scripts/headroom-local.sh`, com a telemetria desligada. Nas sessões de nuvem ele não fica no caminho do modelo. Nunca use o `headroom learn` aqui;
+  - **Cache de prompt** (D-110): automático no Claude Code; não troque modelo, velocidade, servidor MCP ou plugin no meio da tarefa, e compacte só entre tarefas. Detalhes no `AGENTS.md`, seção 9, regra 3.
   - **Uso registrado de tudo:**
     - o hook de uso soma também os transcripts dos subagentes;
     - o executor comita `harness/uso/` ao fechar cada fase;

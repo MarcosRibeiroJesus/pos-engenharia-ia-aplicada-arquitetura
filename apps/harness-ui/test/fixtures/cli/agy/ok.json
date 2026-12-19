@@ -1,0 +1,8 @@
+{
+  "origem": "sintetica",
+  "versaoCli": "1.5.19",
+  "argv": ["--print", "prompt", "--output-format", "json"],
+  "stdout": "{\"conversation_id\":\"conv-sintetica-1\",\"status\":\"SUCCESS\",\"response\":\"ok\",\"error\":\"\",\"duration_seconds\":3,\"num_turns\":1,\"finished_reason\":\"stop\"}\n",
+  "stderr": "",
+  "codigo": 0
+}

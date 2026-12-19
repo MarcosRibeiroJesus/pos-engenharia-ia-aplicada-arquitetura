@@ -129,9 +129,12 @@ def equivalente(linha: dict) -> float:
 
 
 def agrupar(linhas: list[dict], chave: str) -> list[tuple[str, dict]]:
-    grupos: dict[str, dict] = defaultdict(lambda: {**{n: 0 for n in NUMEROS}, "equiv": 0.0})
+    grupos: dict[str, dict] = defaultdict(lambda: {**{n: 0 for n in NUMEROS}, "equiv": 0.0, "medido": False})
     for l in linhas:
         g = grupos[l[chave] or "—"]
+        if l["fonte"] == "nao-medido":
+            continue
+        g["medido"] = True
         for n in NUMEROS:
             g[n] += l.get(n, 0) or 0
         g["equiv"] += equivalente(l)
@@ -154,11 +157,14 @@ def barras(grupos: list[tuple[str, dict]], titulo: str) -> str:
         dica = (f"{nome}: {fmt(g['equiv'])} equivalentes · entrada {fmt(g['input'])} · "
                 f"cache escrito {fmt(g['cache_write'])} · cache lido {fmt(g['cache_read'])} · "
                 f"saída {fmt(g['output'])} · {g['requisicoes']} requisições")
+        valor = fmt(g["equiv"]) if g["medido"] else "sem medição"
+        if not g["medido"]:
+            dica = f"{nome}: {valor}"
         linhas.append(
             f'<div class="uso-linha" title="{html.escape(dica)}">'
             f'<span class="uso-nome">{html.escape(nome)}</span>'
             f'<span class="uso-trilho"><span class="uso-barra" style="width:{pct:.1f}%"></span></span>'
-            f'<span class="uso-valor">{fmt(g["equiv"])}</span></div>'
+            f'<span class="uso-valor">{valor}</span></div>'
         )
     return f'<section class="uso-bloco"><h2>{html.escape(titulo)}</h2>{"".join(linhas)}</section>'
 
@@ -176,6 +182,29 @@ def tabela(linhas: list[dict]) -> str:
     return f'<details class="uso-tabela"><summary>Ver como tabela</summary><table><thead><tr>{cab}</tr></thead><tbody>{corpo}</tbody></table></details>'
 
 
+def acerto_cache(total: dict) -> str:
+    """Parte da entrada servida pelo cache (D-110). Baixo e caindo indica prefixo instável ou pausa acima do TTL."""
+    entrada = (total.get("input") or 0) + (total.get("cache_read") or 0) + (total.get("cache_write") or 0)
+    if not entrada:
+        return "sem medição"
+    return f"{100 * (total.get('cache_read') or 0) / entrada:.0f}%".replace(".", ",")
+
+
+def erros_de_ferramenta(pasta: Path = RAIZ / "harness" / "uso") -> str | None:
+    """Tile de erros de ferramenta (D-112): total, taxa e retentativas indevidas, de harness/uso/."""
+    sys.path.insert(0, str(RAIZ / "harness"))
+    try:
+        import erros_ferramenta as ef
+        r = ef.somar(ef.ler_registros(pasta))
+    except Exception:  # noqa: BLE001 - o painel sai mesmo sem o registro
+        return None
+    finally:
+        sys.path.remove(str(RAIZ / "harness"))
+    if not r["chamadas"]:
+        return None
+    return f"{r['erros']} ({100 * r['erros'] / r['chamadas']:.1f}%) · {r['retentativas_indevidas']} retentativa(s) indevida(s)"
+
+
 def tiles(linhas: list[dict]) -> str:
     total = {n: sum(l.get(n, 0) or 0 for l in linhas) for n in NUMEROS}
     equiv = sum(equivalente(l) for l in linhas)
@@ -184,10 +213,13 @@ def tiles(linhas: list[dict]) -> str:
         ("Tokens equivalentes", fmt(equiv)),
         ("Saída gerada", fmt(total["output"])),
         ("Contexto lido do cache", fmt(total["cache_read"])),
+        ("Acerto do cache", acerto_cache(total)),
         ("Requisições", f"{total['requisicoes']}"),
     ]
     if total["total"]:
         itens.append(("Medido só no total", fmt(total["total"])))
+    if (erros := erros_de_ferramenta()) is not None:
+        itens.append(("Erros de ferramenta", erros))
     html_tiles = "".join(f'<div class="uso-tile"><span>{a}</span><b>{b}</b></div>' for a, b in itens)
     aviso = (f'<p class="note">{nao_medidas} trecho(s) de trabalho sem medição registrada não entram nos totais.</p>'
              if nao_medidas else "")

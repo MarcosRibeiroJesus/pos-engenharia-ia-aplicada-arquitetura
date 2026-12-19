@@ -1,0 +1,8 @@
+{
+  "origem": "sintetica",
+  "nota": "Erro de autenticação do claude -p; texto não gravado de execução real.",
+  "versaoCli": "2.1.346 (Claude Code)",
+  "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Invalid API key · Please run /login\",\"terminal_reason\":\"completed\"}\n",
+  "stderr": "",
+  "codigo": 1
+}

@@ -18,6 +18,9 @@ import json
 import os
 import subprocess
 import sys
+
+for _fluxo in (sys.stdin, sys.stdout, sys.stderr):  # Windows: o evento chega em UTF-8, não na página de código local
+    getattr(_fluxo, "reconfigure", lambda **_: None)(encoding="utf-8")
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -105,6 +108,9 @@ def decidir(evento: dict, limite: int = LIMITE_TOKENS, marca_dir: Path | None = 
 
 
 def main() -> int:
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("limite_contexto"):
+        return 0
     try:
         evento = json.load(sys.stdin)
     except ValueError:

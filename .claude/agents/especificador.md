@@ -2,6 +2,7 @@
 name: especificador
 description: "Escreve ou completa a spec SDD de um projeto (inclusive spec retroativa de código existente) e resolve ambiguidades. Use nas fases especificar e esclarecer."
 model: opus
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -13,6 +14,10 @@ tools:
   - WebFetch
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - sdd-especificar

@@ -1,0 +1,14 @@
+{
+  "origem": "sintetica",
+  "versaoCli": "nao-instalado (sintetica)",
+  "argv": [
+    "exec",
+    "--json",
+    "--sandbox",
+    "read-only",
+    "prompt"
+  ],
+  "stdout": "",
+  "stderr": "sintetica: codex nao instalado nesta maquina; flags de permissao pendentes de confirmacao no CLI\n",
+  "codigo": null
+}

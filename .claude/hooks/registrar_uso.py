@@ -10,6 +10,9 @@ import json
 import os
 import subprocess
 import sys
+
+for _fluxo in (sys.stdin, sys.stdout, sys.stderr):  # Windows: o evento chega em UTF-8, não na página de código local
+    getattr(_fluxo, "reconfigure", lambda **_: None)(encoding="utf-8")
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -65,6 +68,27 @@ def somar_sessao(transcript: Path) -> dict:
     return total
 
 
+def erros_ferramenta(transcript: Path, raiz: Path) -> dict | None:
+    """Erros de ferramenta da sessão (D-112), pela mesma leitura dos transcripts. Nunca derruba o hook."""
+    try:
+        sys.path.insert(0, str(raiz / "harness"))
+        import erros_ferramenta as ef
+        resumo = ef.observar(arquivos_da_sessao(transcript))
+        try:  # base SQLite local com uma linha por chamada (D-115); falha aqui não perde o resumo
+            import observabilidade as obs
+            con = obs.abrir(obs.caminho_base(raiz))
+            obs.gravar_sessao(con, arquivos_da_sessao(transcript), transcript.stem, branch(raiz))
+            con.close()
+        except Exception:  # noqa: BLE001
+            pass
+        return resumo
+    except Exception:  # noqa: BLE001 - observabilidade não pode quebrar o registro de uso
+        return None
+    finally:
+        if sys.path and sys.path[0] == str(raiz / "harness"):
+            sys.path.pop(0)
+
+
 def registrar(entrada: dict, raiz: Path) -> Path | None:
     transcript = Path(entrada.get("transcript_path") or "")
     sessao = entrada.get("session_id") or transcript.stem
@@ -77,11 +101,16 @@ def registrar(entrada: dict, raiz: Path) -> Path | None:
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps({"sessao": sessao, "branch": branch(raiz),
                                    "atualizado": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                   "modelos": modelos}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                                   "modelos": modelos,
+                                   "erros_ferramenta": erros_ferramenta(transcript, raiz)},
+                                  ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return destino
 
 
 def main() -> int:
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("registrar_uso"):
+        return 0
     try:
         entrada = json.load(sys.stdin)
     except ValueError:

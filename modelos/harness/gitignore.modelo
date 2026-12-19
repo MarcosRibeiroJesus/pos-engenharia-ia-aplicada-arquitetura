@@ -1,0 +1,3 @@
+# Arquivos internos do harness (nao versionar)
+.lock
+tmp/

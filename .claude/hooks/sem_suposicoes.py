@@ -8,6 +8,9 @@ import json
 import re
 import sys
 
+for _fluxo in (sys.stdin, sys.stdout, sys.stderr):  # Windows: o evento chega em UTF-8, não na página de código local
+    getattr(_fluxo, "reconfigure", lambda **_: None)(encoding="utf-8")
+
 SINAIS = re.compile(
     r"did not answer|not answered|make a reasonable assumption|n[ãa]o respondeu|sem resposta",
     re.IGNORECASE,
@@ -40,6 +43,9 @@ def perguntas_sem_resposta(evento: dict) -> list[str]:
 
 
 def main() -> int:
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("sem_suposicoes"):
+        return 0
     try:
         evento = json.load(sys.stdin)
     except json.JSONDecodeError:

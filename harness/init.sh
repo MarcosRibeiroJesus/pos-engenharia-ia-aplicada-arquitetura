@@ -23,6 +23,10 @@ git log --oneline -5 | sed 's/^/  /'
 echo "== Agentes de código (cota)"
 python3 harness/agente.py status 2>/dev/null | sed 's/^/  /' || echo "  indisponível (sem rede)"
 
+echo "== Configuração do harness (menu: python3 harness/configuracao.py)"
+python3 harness/configuracao.py mostrar 2>/dev/null | sed 's/^/  /' || echo "  indisponível"
+[ -f harness/configuracao.local.json ] || echo "  (sem escolha local: valem os padrões; abra o menu para definir o modo assistido ou não assistido)"
+
 echo "== Memória compartilhada: rode 'python3 harness/memoria.py ler' para ler as decisões em vigor"
 
 echo "== Estado SDD"

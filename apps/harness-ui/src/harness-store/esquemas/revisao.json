@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "revisao.json",
+  "title": ".harness/plan/revisao.json",
+  "type": "object",
+  "required": ["data", "revisor", "resultado", "itens"],
+  "additionalProperties": false,
+  "properties": {
+    "data": { "$ref": "comum.json#/$defs/data" },
+    "revisor": { "$ref": "comum.json#/$defs/par" },
+    "resultado": { "type": "string", "enum": ["ok", "com_achados", "falhou"] },
+    "itens": { "$ref": "principal-revisao.json#/properties/itens" }
+  }
+}
