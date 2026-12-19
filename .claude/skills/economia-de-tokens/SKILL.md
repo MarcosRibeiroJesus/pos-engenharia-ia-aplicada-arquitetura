@@ -29,6 +29,10 @@ O Claude Code e o Agent SDK fazem o cache sozinhos: a requisição reaproveita o
 - **TTL:** na assinatura, a conversa principal fica 1 hora no cache e o subagente, 5 minutos. Especialista com comando que passa de 5 minutos (`terraform test`, integração no Floci) declara `cache_ttl: 1h` no `harness/especialistas.json`; os demais ficam em 5 minutos, porque a escrita de 1 hora custa mais e eles trabalham em rajadas curtas.
 - **Conferência:** `/usage` mostra a linha `Prompt cache (main)` com o acerto e a causa provável da última perda; `python3 scripts/uso/uso.py painel` mostra o acerto do cache de todas as sessões.
 
+## Cache de resultado de testes (D-111)
+- Teste determinístico roda por `python3 harness/cache_testes.py rodar <nome> -- <comando>`: mesmo código, mesmo comando e mesmo ambiente devolvem o resultado verde guardado, sem rodar de novo e sem trazer a saída para o contexto. Só verde entra no cache; falha roda sempre.
+- Não use para integração no Floci, rede ou conta AWS. Para forçar: `--sem-cache`; para apagar: `limpar`.
+
 ## Antes de chamar o revisor
 1. Rode os testes e os linters locais. Se falhar, corrija antes de revisar (regra 4).
 2. A revisão independente por tarefa continua obrigatória. Não a pule para economizar.

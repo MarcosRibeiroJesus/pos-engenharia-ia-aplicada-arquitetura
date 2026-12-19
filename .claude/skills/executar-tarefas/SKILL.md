@@ -22,7 +22,7 @@ Repita até a fase atual do `tasks.md` terminar:
    - as restrições de custo e segurança.
    
    Peça: teste vermelho primeiro, implementação mínima, suíte do projeto verde, **sem commit**.
-3. **Verificação local:** rode a suíte do projeto e os testes do harness. Não dispare revisor por tarefa. A máquina pega antes o que um teste ou linter já reprova (AGENTS.md, seção 9, regra 4).
+3. **Verificação local:** rode a suíte do projeto e os testes do harness por `python3 harness/cache_testes.py rodar <nome> --sem-cache -- <comando>` (D-111). Depois de uma mudança de especialista, a execução é sempre nova: o registro do cache não serve de prova de que a mudança de outro agente passou. O script guarda o resultado verde, para a próxima sessão no mesmo código não repetir, e traz só o resumo da saída. Integração no Floci roda direto. Não dispare revisor por tarefa. A máquina pega antes o que um teste ou linter já reprova (AGENTS.md, seção 9, regra 4).
 4. **Achados do CI:** quando o PR receber achados (CodeRabbit, segurança ou FinOps), devolva-os ao mesmo especialista da tarefa, corrija e rode a suíte de novo. São no máximo **2 rodadas de correção**. Na terceira rodada sem resolver, desfaça as mudanças da tarefa (`git restore` e `git clean` só nos arquivos dela) e marque a tarefa `[BLOQUEADO: revisão]` com o motivo. Isso é o critério 3 de escalonamento. Siga com a próxima tarefa que não dependa dela.
 5. **Se a suíte estiver verde:**
    - marque `[x]` no `tasks.md`;

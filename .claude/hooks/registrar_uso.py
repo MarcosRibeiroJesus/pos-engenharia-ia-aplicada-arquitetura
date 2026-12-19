@@ -68,6 +68,19 @@ def somar_sessao(transcript: Path) -> dict:
     return total
 
 
+def erros_ferramenta(transcript: Path, raiz: Path) -> dict | None:
+    """Erros de ferramenta da sessão (D-112), pela mesma leitura dos transcripts. Nunca derruba o hook."""
+    try:
+        sys.path.insert(0, str(raiz / "harness"))
+        import erros_ferramenta as ef
+        return ef.observar(arquivos_da_sessao(transcript))
+    except Exception:  # noqa: BLE001 - observabilidade não pode quebrar o registro de uso
+        return None
+    finally:
+        if sys.path and sys.path[0] == str(raiz / "harness"):
+            sys.path.pop(0)
+
+
 def registrar(entrada: dict, raiz: Path) -> Path | None:
     transcript = Path(entrada.get("transcript_path") or "")
     sessao = entrada.get("session_id") or transcript.stem
@@ -80,7 +93,9 @@ def registrar(entrada: dict, raiz: Path) -> Path | None:
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps({"sessao": sessao, "branch": branch(raiz),
                                    "atualizado": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                   "modelos": modelos}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                                   "modelos": modelos,
+                                   "erros_ferramenta": erros_ferramenta(transcript, raiz)},
+                                  ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return destino
 
 

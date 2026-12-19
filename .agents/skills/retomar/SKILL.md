@@ -17,7 +17,7 @@ Você começa sem memória das sessões anteriores. A continuidade está em arqu
    - o que falta;
    - os ids das decisões aplicadas;
    - as perguntas abertas.
-4. Rode os testes do projeto antes de mudar qualquer coisa: o estado precisa estar verde.
+4. Rode os testes do projeto antes de mudar qualquer coisa: o estado precisa estar verde. Use o cache de resultado (D-111) nos testes determinísticos, por exemplo `python3 harness/cache_testes.py rodar harness -- python3 -m unittest harness/test_harness.py`; integração no Floci roda direto.
 5. **Escolha o trabalho pela fase.**
    - Fase `especificar` a `analisar`: use a skill da fase.
    - Fase `implementar`: pegue a **primeira** tarefa não marcada de `tasks.md`, e só ela (skill `sdd-implementar`).
