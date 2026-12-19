@@ -2,6 +2,7 @@
 name: engenheiro-claude
 description: "Implementa e testa o componente com Claude de um projeto (loop por stop_reason, tool_use com schema, validação e retentativa, erros estruturados, Bedrock). Use para qualquer código que chama o Claude."
 model: sonnet
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -11,6 +12,10 @@ tools:
   - Bash
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - componente-claude

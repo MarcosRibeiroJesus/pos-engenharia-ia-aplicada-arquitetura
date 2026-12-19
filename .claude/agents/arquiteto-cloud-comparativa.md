@@ -2,6 +2,7 @@
 name: arquiteto-cloud-comparativa
 description: "Faz a arquitetura comparativa na cloud definida pelo dono (GCP na D01, na D02 e da D04 à D07, Azure na D03): mapeamento serviço a serviço, design doc e diagrama."
 model: sonnet
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -12,6 +13,10 @@ tools:
   - WebFetch
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - cloud-comparativa

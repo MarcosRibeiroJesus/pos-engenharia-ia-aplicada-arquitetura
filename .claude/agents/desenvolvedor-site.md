@@ -2,6 +2,7 @@
 name: desenvolvedor-site
 description: "Mantém o site estático do GitHub Pages (site/): página de cada projeto, arrays MODULES e ITEMS, tema escuro, sem recursos externos."
 model: sonnet
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -11,6 +12,10 @@ tools:
   - Bash
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - site-projeto

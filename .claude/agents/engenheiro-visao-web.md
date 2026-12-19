@@ -2,6 +2,7 @@
 name: engenheiro-visao-web
 description: "Implementa o projeto de IA aplicada Doom da D01 (detecção YOLO em TensorFlow.js num Web Worker, Doom em WASM), fiel às notas da unidade. Use para código do navegador desse projeto."
 model: sonnet
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -11,6 +12,10 @@ tools:
   - Bash
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - sdd-implementar

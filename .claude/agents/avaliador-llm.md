@@ -2,6 +2,7 @@
 name: avaliador-llm
 description: "Monta golden sets, avaliações e red team (prompt injection, ação sem aprovação, vazamento) dos componentes com LLM, com gate no CI por respostas gravadas. Use na D02 e em todo componente com Claude."
 model: sonnet
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -11,6 +12,10 @@ tools:
   - Bash
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - avaliacao-llm

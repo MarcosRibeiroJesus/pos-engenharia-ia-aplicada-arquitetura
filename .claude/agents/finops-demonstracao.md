@@ -2,6 +2,7 @@
 name: finops-demonstracao
 description: "Estima e revisa o custo de um dia de demonstração, o teto diário, o AWS Budgets e o ciclo apply, prazo e destroy de um projeto. Use no plano, na revisão de PR de infraestrutura e antes de cada demonstração."
 model: sonnet
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -13,6 +14,10 @@ tools:
   - WebFetch
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - custo-diario

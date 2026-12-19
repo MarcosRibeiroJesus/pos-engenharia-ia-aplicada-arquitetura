@@ -1,0 +1,9 @@
+{
+  "versao": 1,
+  "nota": "Escolha do cliente, por papel do harness, de agente, modelo e conexão (D-105 a D-109). Sem segredo: a chave fica só no ambiente ou no secret do CI. Papel sem entrada usa o padrão abaixo e o modelo padrão documentado do papel em harness/especialistas.json (D-107). Valide com: python3 harness/config_agentes.py validar.",
+  "padrao": {
+    "agente": "claude-code",
+    "conexao": "cli"
+  },
+  "papeis": {}
+}

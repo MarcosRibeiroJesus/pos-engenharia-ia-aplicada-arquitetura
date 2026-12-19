@@ -74,6 +74,7 @@ especificar → esclarecer → planejar → tarefas → analisar → implementar
   - **Copilot:** agentes customizados em `.github/agents/`.
   - **Antigravity:** assuma o papel do arquivo do especialista e use as skills listadas em `.agents/skills/`.
 - `python3 harness/agente.py proximo --tarefa <tipo>` diz o agente de código, o modelo e o especialista.
+- **Escolha do cliente por papel** (D-105 a D-109): `harness/harness.config.json` diz o agente, o modelo e a conexão de cada papel, sem segredo. `python3 harness/config_agentes.py resolver <papel>` mostra o efetivo; `validar` confere. Regras em `.claude/rules/agent-sdk.md`.
 - O especialista faz uma tarefa e devolve o relatório da skill `regras-do-especialista`. Ele não cria subagentes.
 - **Execução autônoma** (D-047): siga `.claude/skills/executar-tarefas/SKILL.md`.
   - **Antigravity:** a cópia está em `.agents/skills/`.
