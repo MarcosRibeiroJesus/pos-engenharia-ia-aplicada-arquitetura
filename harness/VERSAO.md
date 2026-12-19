@@ -1,6 +1,6 @@
 # Versão do harness
 
-**Versão atual: 0.7.0** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
+**Versão atual: 0.8.0** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
 
 ## Critérios para a 1.0 (estável e testada)
 | # | Critério | Como se prova | Situação |
@@ -15,6 +15,9 @@
 | 8 | Documentação | README do harness com instalação em no máximo 5 passos | pendente |
 
 ## Histórico
+- **0.8.0:**
+  - menu de configuração (`harness/configuracao.py`, D-116): modo de execução `assistido` ou `nao-assistido` (padrão, mantém D-047 e D-100) e liga/desliga de cada hook do `.claude/settings.json`. Camadas: padrão do código, `harness/configuracao.json` (versionado), `harness/configuracao.local.json` (gitignorado) e `HARNESS_MODO`. No modo assistido, `gate_execucao` pede permissão (`ask`) antes de `git commit`, `git push` e `gh pr create`, `gate_delegacao` antes de cada subagente, e a skill `executar-tarefas` pausa entre tarefas; o que é proibido continua negado. `gate_sdd` e `gate_execucao` são travados (constituição); arquivo quebrado não desliga nada. Testes em `harness/testes/test_configuracao.py`, inclusive os hooks rodando contra uma configuração temporária, e um teste que reprova hook novo no settings sem entrada no menu.
+  - critérios afetados: 2 (gates estáveis: os gates passam a ter liga/desliga, com os da constituição travados) e 7 (testes).
 - **0.7.0:**
   - destroy automático padrão de 6 h após a subida (decisão do dono); o teto de 24 h (D-024) continua valendo para `estender` e para o máximo do apply. `harness/infra.py` e o modelo `harness/modelos/apply.yml` mudam. O workflow real `.github/workflows/*-apply.yml` ainda tem 24 e precisa ser ajustado por revisão humana (as regras proíbem agentes de alterar `.github/workflows/`).
   - hook de 230 mil tokens (D-076) passa a salvar o estado da sessão em `harness/handoff/<sessao>.json` (gitignorado) e a pedir ao dono que decida fechar ou continuar. A memória compartilhada não é escrita pelo hook: só a orquestração grava nela.

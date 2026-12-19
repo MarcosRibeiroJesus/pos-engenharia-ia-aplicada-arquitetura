@@ -105,6 +105,9 @@ def decidir(evento: dict, limite: int = LIMITE_TOKENS, marca_dir: Path | None = 
 
 
 def main() -> int:
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("limite_contexto"):
+        return 0
     try:
         evento = json.load(sys.stdin)
     except ValueError:

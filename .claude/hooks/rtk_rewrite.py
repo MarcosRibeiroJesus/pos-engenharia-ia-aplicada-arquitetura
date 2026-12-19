@@ -40,6 +40,9 @@ def simples_e_seguro(comando: str) -> bool:
 
 
 def main() -> int:
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("rtk_rewrite"):
+        return 0
     bruto = sys.stdin.read()
     rtk = shutil.which("rtk")
     if not rtk:

@@ -50,3 +50,6 @@ harness/handoff/
 
 # volume local do banco de grafo da Pós (D-001, D-079): dados locais, nunca commitados
 .neo4j-data/
+
+# Escolha local do menu de configuração do harness (harness/configuracao.py)
+harness/configuracao.local.json
