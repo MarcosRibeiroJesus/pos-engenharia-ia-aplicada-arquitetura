@@ -16,6 +16,9 @@ import re
 import shlex
 import sys
 
+for _fluxo in (sys.stdin, sys.stdout, sys.stderr):  # Windows: o evento chega em UTF-8, não na página de código local
+    getattr(_fluxo, "reconfigure", lambda **_: None)(encoding="utf-8")
+
 SEPARADORES = re.compile(r"\s*(?:&&|\|\||;|\||\n)\s*")
 OPCOES_GLOBAIS_GIT = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 

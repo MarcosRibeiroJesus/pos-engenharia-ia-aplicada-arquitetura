@@ -8,6 +8,9 @@ passam. A mensagem diz exatamente qual artefato SDD falta e qual skill usar.
 import json
 import os
 import sys
+
+for _fluxo in (sys.stdin, sys.stdout, sys.stderr):  # Windows: o evento chega em UTF-8, não na página de código local
+    getattr(_fluxo, "reconfigure", lambda **_: None)(encoding="utf-8")
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "harness"))
