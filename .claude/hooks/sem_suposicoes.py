@@ -43,6 +43,9 @@ def perguntas_sem_resposta(evento: dict) -> list[str]:
 
 
 def main() -> int:
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("sem_suposicoes"):
+        return 0
     try:
         evento = json.load(sys.stdin)
     except json.JSONDecodeError:

@@ -42,6 +42,9 @@ def decidir(comando: str, raiz: Path) -> str | None:
 
 
 def main() -> int:
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("gate_entrega"):
+        return 0
     try:
         evento = json.load(sys.stdin)
     except ValueError:

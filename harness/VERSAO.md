@@ -1,6 +1,6 @@
 # Versão do harness
 
-**Versão atual: 0.8.0** (pré-estável, publicada no `npmjs.com` como `@marcosribeirojesus/sdd-harness` por decisão do dono na D-080, atualizando a D-027).
+**Versão atual: 0.8.1** (pré-estável; o pacote 0.8.0 foi publicado no `npmjs.com` como `@marcosribeirojesus/sdd-harness` por decisão do dono na D-080, atualizando a D-027).
 
 ## Critérios para a 1.0 (estável e testada)
 | # | Critério | Como se prova | Situação |
@@ -15,6 +15,9 @@
 | 8 | Documentação | README do harness com instalação em no máximo 5 passos | atendido (`packages/sdd-harness/README.md`, 5 passos) |
 
 ## Histórico
+- **0.8.1:**
+  - menu de configuração (`harness/configuracao.py`, D-116): modo de execução `assistido` ou `nao-assistido` (padrão, mantém D-047 e D-100) e liga/desliga de cada hook do `.claude/settings.json`. Camadas: padrão do código, `harness/configuracao.json` (versionado), `harness/configuracao.local.json` (gitignorado) e `HARNESS_MODO`. No modo assistido, `gate_execucao` pede permissão (`ask`) antes de `git commit`, `git push` e `gh pr create`, `gate_delegacao` antes de cada subagente, e a skill `executar-tarefas` pausa entre tarefas; o que é proibido continua negado. `gate_sdd` e `gate_execucao` são travados (constituição); arquivo quebrado não desliga nada. Testes em `harness/testes/test_configuracao.py`, inclusive os hooks rodando contra uma configuração temporária, e um teste que reprova hook novo no settings sem entrada no menu.
+  - critérios afetados: 2 (gates estáveis: os gates passam a ter liga/desliga, com os da constituição travados) e 7 (testes).
 - **0.8.0:**
   - pacote npm público unificado `@marcosribeirojesus/sdd-harness` (`packages/sdd-harness/`, binário `sdd-harness`, D-080 atualizando a D-027): reúne o núcleo genérico SDD, `painel-ia` e `harness-ui` sem referências específicas da pós;
   - conexão GitHub na interface web (`gh` CLI, OAuth Device Flow e Token local `0600`) com seleção e clonagem segura de múltiplos repositórios (`http.extraheader` sem token em `.git/config`) e persistência dos repositórios escolhidos em `~/.sdd-harness/config.json`;

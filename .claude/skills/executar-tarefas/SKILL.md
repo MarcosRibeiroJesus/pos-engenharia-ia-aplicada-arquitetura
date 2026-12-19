@@ -11,6 +11,10 @@ Você é o coordenador desta execução. **Não escreve o código da tarefa:** d
 1. Rode a skill `retomar` (init, memória, estado e testes verdes).
 2. `python3 harness/estado.py pode-delegar <chave>` precisa dar `ok`. Se der `NÃO`, pare e escale (critério 2).
 3. Confira se o branch é o de implementação do projeto e se o PR anterior já foi mergeado. Branch já mergeado não recebe commit novo (D-032).
+4. Leia o modo de execução: `python3 harness/configuracao.py modo`.
+   - `nao-assistido` (padrão): siga o ciclo até o PR, interrompendo o dono só pelos critérios de escalonamento.
+   - `assistido`: o dono acompanha. Os hooks já pedem o ok dele antes de commit, push e disparo de subagente, conforme as confirmações ligadas. Se `python3 harness/configuracao.py confirmar pausar_entre_tarefas` sair com 0, pare ao fim de cada tarefa com o resumo (tarefa, arquivos, testes) e pergunte, por `AskUserQuestion`, se segue para a próxima.
+   - O dono troca o modo e liga ou desliga as funções do harness pelo menu: `python3 harness/configuracao.py`.
 
 ## O ciclo de cada tarefa
 Repita até a fase atual do `tasks.md` terminar:

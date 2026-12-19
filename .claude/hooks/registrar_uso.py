@@ -108,6 +108,9 @@ def registrar(entrada: dict, raiz: Path) -> Path | None:
 
 
 def main() -> int:
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("registrar_uso"):
+        return 0
     try:
         entrada = json.load(sys.stdin)
     except ValueError:

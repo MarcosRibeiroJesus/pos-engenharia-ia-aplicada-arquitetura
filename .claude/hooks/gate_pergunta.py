@@ -68,6 +68,9 @@ def problemas(entrada: dict) -> list[str]:
 
 
 def main() -> int:
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("gate_pergunta"):
+        return 0
     try:
         entrada = json.load(sys.stdin)
     except ValueError:

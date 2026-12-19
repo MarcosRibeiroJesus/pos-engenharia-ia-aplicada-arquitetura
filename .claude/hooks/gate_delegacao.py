@@ -78,15 +78,20 @@ def decidir(entrada: dict, raiz: Path) -> str | None:
 
 
 def main() -> int:
+    from config_harness import confirmar, desligado, pedir_confirmacao  # harness/configuracao.py
     try:
         entrada = json.load(sys.stdin)
     except ValueError:
         return 0
     raiz = Path(os.environ.get("CLAUDE_PROJECT_DIR") or entrada.get("cwd") or ".")
-    motivo = decidir(entrada, raiz)
+    motivo = None if desligado("gate_delegacao") else decidir(entrada, raiz)
     if motivo:
         json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                           "permissionDecisionReason": motivo}}, sys.stdout, ensure_ascii=False)
+        return 0
+    if confirmar("confirmar_delegacao"):
+        tipo = (entrada.get("tool_input") or {}).get("subagent_type") or "general-purpose"
+        json.dump(pedir_confirmacao(f"confirme o disparo do subagente {tipo}."), sys.stdout, ensure_ascii=False)
     return 0
 
 

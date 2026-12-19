@@ -94,6 +94,9 @@ def _ler_e_marcar(evento: str, raiz: Path, estado: dict) -> str | None:
 
 
 def main() -> int:
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("memoria_compartilhada"):
+        return 0
     try:
         entrada = json.load(sys.stdin)
     except ValueError:
