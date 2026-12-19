@@ -52,8 +52,8 @@ especificar → esclarecer → planejar → tarefas → analisar → implementar
 - O agente que assume começa pelo ritual da seção 1. Nada do agente anterior é necessário além do que está commitado.
 
 ## 6. Modelos por tipo de trabalho
-- **Nível máximo:** arquitetura, código de produção, segurança e análise SDD.
-- **Equilibrado:** pesquisa, posts, testes a partir de regras escritas e site.
+- **Nível máximo:** arquitetura, verificação de plano (análise SDD), código e revisão de segurança, e review quando o dono pedir.
+- **Equilibrado:** código de produção (D-094, decisão do dono: o código roda em modelo econômico, Sonnet no Claude Code, e o mecânico no nível rápido), pesquisa, posts, testes a partir de regras escritas e site.
 - **Rápido:** tarefas mecânicas.
 - Revisão independente roda em outra instância (ou outro agente), nunca na que escreveu.
 

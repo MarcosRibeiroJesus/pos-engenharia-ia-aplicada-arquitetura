@@ -1,7 +1,7 @@
 ---
 name: engenheiro-mcp
 description: "Implementa o servidor MCP da D03 (regras do CDB com liquidez diária): tools, resources, erros com isError, protocolo 2026-07-28 com lane de compatibilidade e testes de contrato."
-model: opus
+model: sonnet
 tools:
   - Read
   - Grep

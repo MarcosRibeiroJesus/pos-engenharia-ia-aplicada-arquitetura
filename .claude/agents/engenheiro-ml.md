@@ -1,7 +1,7 @@
 ---
 name: engenheiro-ml
 description: "Implementa o pipeline de recomendação da D01 (dados sintéticos, features, treino e inferência no SageMaker, orquestração e explicação com Claude). Use para tarefas de dados e ML do projeto de recomendação."
-model: opus
+model: sonnet
 tools:
   - Read
   - Grep

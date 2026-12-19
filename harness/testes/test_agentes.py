@@ -24,7 +24,7 @@ class TestEscolhaDeAgente(unittest.TestCase):
 
     def test_cota_esgotada_passa_para_o_proximo_com_modelo_do_mesmo_nivel(self):
         disp = {"claude-code": {"status": "esgotado", "ate": (AGORA + timedelta(hours=3)).isoformat()}}
-        nome, nivel, modelo = agente.escolher(self.cfg, disp, "codigo", AGORA)
+        nome, nivel, modelo = agente.escolher(self.cfg, disp, "seguranca", AGORA)
         self.assertEqual((nome, nivel), (self.cfg["ordem"]["maximo"][1], "maximo"))
         self.assertEqual(modelo, self.cfg["agentes"][nome]["modelos"]["maximo"])
 

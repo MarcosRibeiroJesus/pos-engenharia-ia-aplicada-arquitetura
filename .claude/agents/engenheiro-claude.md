@@ -1,7 +1,7 @@
 ---
 name: engenheiro-claude
 description: "Implementa e testa o componente com Claude de um projeto (loop por stop_reason, tool_use com schema, validação e retentativa, erros estruturados, Bedrock). Use para qualquer código que chama o Claude."
-model: opus
+model: sonnet
 tools:
   - Read
   - Grep
