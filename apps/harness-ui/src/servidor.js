@@ -1,13 +1,26 @@
 import http from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { listarPerfis } from './perfis.js';
 import { lerEstadoHarness, montarPromptPassagem } from './harness.js';
+import { ConectorGitHub } from './github-auth.js';
+import { GerenciadorWorkspaces } from './workspaces.js';
+import { GerenciadorAgentes } from './agentes.js';
 
+const requireLocal = createRequire(import.meta.url);
 const DIR_APP = dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
+
+function resolverModuloSeguro(specifier, fallbackRelativo) {
+  try {
+    return requireLocal.resolve(specifier);
+  } catch {
+    return join(DIR_APP, ...fallbackRelativo);
+  }
+}
 
 const CSP = [
   "default-src 'self'",
@@ -26,9 +39,9 @@ const ARQUIVOS_ESTATICOS = {
   '/index.html': { caminho: join(DIR_APP, 'public', 'index.html'), tipo: 'text/html; charset=utf-8' },
   '/styles.css': { caminho: join(DIR_APP, 'public', 'styles.css'), tipo: 'text/css; charset=utf-8' },
   '/app.js': { caminho: join(DIR_APP, 'public', 'app.js'), tipo: 'application/javascript; charset=utf-8' },
-  '/vendor/xterm.js': { caminho: join(DIR_APP, 'node_modules', '@xterm', 'xterm', 'lib', 'xterm.js'), tipo: 'application/javascript; charset=utf-8' },
-  '/vendor/xterm.css': { caminho: join(DIR_APP, 'node_modules', '@xterm', 'xterm', 'css', 'xterm.css'), tipo: 'text/css; charset=utf-8' },
-  '/vendor/addon-fit.js': { caminho: join(DIR_APP, 'node_modules', '@xterm', 'addon-fit', 'lib', 'addon-fit.js'), tipo: 'application/javascript; charset=utf-8' },
+  '/vendor/xterm.js': { caminho: resolverModuloSeguro('@xterm/xterm/lib/xterm.js', ['node_modules', '@xterm', 'xterm', 'lib', 'xterm.js']), tipo: 'application/javascript; charset=utf-8' },
+  '/vendor/xterm.css': { caminho: resolverModuloSeguro('@xterm/xterm/css/xterm.css', ['node_modules', '@xterm', 'xterm', 'css', 'xterm.css']), tipo: 'text/css; charset=utf-8' },
+  '/vendor/addon-fit.js': { caminho: resolverModuloSeguro('@xterm/addon-fit/lib/addon-fit.js', ['node_modules', '@xterm', 'addon-fit', 'lib', 'addon-fit.js']), tipo: 'application/javascript; charset=utf-8' },
 };
 
 const IDENTIFICADOR_RE = /^[a-zA-Z0-9._-]{1,80}$/;
@@ -75,9 +88,25 @@ export function criarServidor({
   painelIaUrl = 'http://localhost:4317',
   token = randomBytes(24).toString('hex'),
   listarPerfisFn = listarPerfis,
+  conectorGithub = null,
+  workspaces = null,
+  agentes = null,
 }) {
+  const gh = conectorGithub || new ConectorGitHub();
+  const ag = agentes || new GerenciadorAgentes();
+  const wsRepos = workspaces || new GerenciadorWorkspaces();
+  const autoGhHabilitado = Boolean(conectorGithub);
   const hosts = new Set(['127.0.0.1', 'localhost', '[::1]', ...hostsPermitidos]);
   let portaEfetiva = porta;
+
+  const obterRaizAtiva = () => {
+    const estadoWs = wsRepos.listar();
+    if (estadoWs.ativo?.caminhoLocal && existsSync(estadoWs.ativo.caminhoLocal)) {
+      gerenciador.definirRaizPadrao?.(estadoWs.ativo.caminhoLocal);
+      return estadoWs.ativo.caminhoLocal;
+    }
+    return raiz;
+  };
 
   const hostValido = (cabecalho) => {
     if (!cabecalho) return false;
@@ -145,12 +174,43 @@ export function criarServidor({
     }
 
     if (metodo === 'GET' && rota === '/api/bootstrap') {
+      const raizAtual = obterRaizAtiva();
+      const githubStatus = await gh.obterStatus({ tentarGhAutomatico: autoGhHabilitado });
       return enviarJson(res, 200, {
         token,
         painelIaUrl,
         perfis: listarPerfisFn(),
-        harness: lerEstadoHarness(raiz),
+        harness: lerEstadoHarness(raizAtual),
         terminais: gerenciador.listar(),
+        github: githubStatus,
+        workspaces: wsRepos.listar(),
+        agentes: ag.estadoPublico(),
+      });
+    }
+
+    if (metodo === 'GET' && rota === '/api/github/status') {
+      const tentar = url.searchParams.get('auto') === '1';
+      return enviarJson(res, 200, { status: await gh.obterStatus({ tentarGhAutomatico: tentar }) });
+    }
+
+    if (metodo === 'GET' && rota === '/api/github/repos') {
+      try {
+        const busca = url.searchParams.get('q') || '';
+        const incluidos = new Set(wsRepos.listar().repositorios.map((r) => r.id));
+        const lista = await gh.listarRepositorios({ busca });
+        return enviarJson(res, 200, {
+          repositorios: lista.map((r) => ({ ...r, jaIncluido: incluidos.has(r.id) })),
+        });
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    if (metodo === 'GET' && rota === '/api/workspaces') {
+      const workspacesAtual = wsRepos.listar();
+      return enviarJson(res, 200, {
+        workspaces: workspacesAtual,
+        harness: lerEstadoHarness(obterRaizAtiva()),
       });
     }
 
@@ -172,6 +232,165 @@ export function criarServidor({
     if (['POST', 'PATCH', 'DELETE'].includes(metodo)) {
       if (!compararToken(req.headers['x-harness-token'], token)) {
         return enviarJson(res, 401, { erro: 'Token de sessão ausente ou inválido' });
+      }
+    }
+
+    if (metodo === 'POST' && rota === '/api/github/conectar-gh') {
+      try {
+        const status = await gh.conectarViaGhCli();
+        return enviarJson(res, 200, { status });
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    if (metodo === 'POST' && rota === '/api/github/token') {
+      try {
+        const body = await lerCorpoJson(req);
+        const status = await gh.salvarToken(body.token);
+        return enviarJson(res, 200, { status });
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    if (metodo === 'POST' && rota === '/api/github/device/iniciar') {
+      try {
+        const body = await lerCorpoJson(req);
+        const dados = await gh.iniciarDeviceFlow({ clientId: body.clientId });
+        return enviarJson(res, 200, dados);
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    if (metodo === 'POST' && rota === '/api/github/device/confirmar') {
+      try {
+        const body = await lerCorpoJson(req);
+        const resultado = await gh.confirmarDeviceFlow({ clientId: body.clientId, deviceCode: body.deviceCode });
+        return enviarJson(res, 200, resultado);
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    if (metodo === 'DELETE' && rota === '/api/github/auth') {
+      return enviarJson(res, 200, { status: gh.desconectar() });
+    }
+
+    if (metodo === 'POST' && rota === '/api/workspaces/incluir') {
+      try {
+        const body = await lerCorpoJson(req);
+        const resultado = await wsRepos.incluirRepositorios(body.repositorios, {
+          token: gh.obterTokenInterno(),
+          inicializarSdd: Boolean(body.inicializarSdd),
+        });
+        return enviarJson(res, 201, {
+          workspaces: resultado,
+          harness: lerEstadoHarness(obterRaizAtiva()),
+        });
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    if (metodo === 'POST' && rota === '/api/workspaces/local') {
+      try {
+        const body = await lerCorpoJson(req);
+        const resultado = wsRepos.incluirPastaLocal({
+          caminho: body.caminho,
+          nome: body.nome,
+          inicializarSdd: Boolean(body.inicializarSdd),
+        });
+        return enviarJson(res, 201, {
+          workspaces: resultado,
+          harness: lerEstadoHarness(obterRaizAtiva()),
+        });
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    if (metodo === 'POST' && rota === '/api/workspaces/ativar') {
+      try {
+        const body = await lerCorpoJson(req);
+        const resultado = wsRepos.ativar(body.id);
+        return enviarJson(res, 200, {
+          workspaces: resultado,
+          harness: lerEstadoHarness(obterRaizAtiva()),
+        });
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    if (metodo === 'POST' && rota === '/api/workspaces/bootstrap') {
+      try {
+        const body = await lerCorpoJson(req);
+        const resultado = wsRepos.bootstrap(body.id);
+        return enviarJson(res, 200, {
+          workspaces: resultado,
+          harness: lerEstadoHarness(obterRaizAtiva()),
+        });
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    const matchWsDel = rota.match(/^\/api\/workspaces\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/);
+    if (matchWsDel && metodo === 'DELETE') {
+      const ok = wsRepos.remover(decodeURIComponent(matchWsDel[1]));
+      if (!ok) return enviarJson(res, 404, { erro: 'repositório não encontrado' });
+      return enviarJson(res, 200, {
+        ok: true,
+        workspaces: wsRepos.listar(),
+        harness: lerEstadoHarness(obterRaizAtiva()),
+      });
+    }
+
+    if (metodo === 'GET' && rota === '/api/agentes') {
+      return enviarJson(res, 200, { agentes: ag.estadoPublico() });
+    }
+
+    if (metodo === 'POST' && rota === '/api/agentes/selecao') {
+      try {
+        const body = await lerCorpoJson(req);
+        return enviarJson(res, 200, { agentes: ag.definirSelecao(body.ids) });
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    if (metodo === 'POST' && rota === '/api/agentes/conexao') {
+      try {
+        const body = await lerCorpoJson(req);
+        return enviarJson(res, 200, { agentes: ag.conectar(body) });
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    if (metodo === 'POST' && rota === '/api/agentes/login') {
+      try {
+        const body = await lerCorpoJson(req);
+        const exec = ag.execucaoLogin(body.agente, body.metodo);
+        const terminal = gerenciador.criar({
+          perfilId: body.agente,
+          titulo: `Login · ${body.agente}`,
+          execucao: exec,
+        });
+        return enviarJson(res, 201, { terminal });
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
+      }
+    }
+
+    const matchConexao = rota.match(/^\/api\/agentes\/conexao\/([a-z0-9-]{2,40})$/);
+    if (matchConexao && metodo === 'DELETE') {
+      try {
+        return enviarJson(res, 200, { agentes: ag.desconectar(matchConexao[1]) });
+      } catch (e) {
+        return enviarJson(res, 400, { erro: e.message });
       }
     }
 
