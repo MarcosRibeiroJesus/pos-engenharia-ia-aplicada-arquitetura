@@ -182,6 +182,14 @@ def tabela(linhas: list[dict]) -> str:
     return f'<details class="uso-tabela"><summary>Ver como tabela</summary><table><thead><tr>{cab}</tr></thead><tbody>{corpo}</tbody></table></details>'
 
 
+def acerto_cache(total: dict) -> str:
+    """Parte da entrada servida pelo cache (D-110). Baixo e caindo indica prefixo instável ou pausa acima do TTL."""
+    entrada = (total.get("input") or 0) + (total.get("cache_read") or 0) + (total.get("cache_write") or 0)
+    if not entrada:
+        return "sem medição"
+    return f"{100 * (total.get('cache_read') or 0) / entrada:.0f}%".replace(".", ",")
+
+
 def tiles(linhas: list[dict]) -> str:
     total = {n: sum(l.get(n, 0) or 0 for l in linhas) for n in NUMEROS}
     equiv = sum(equivalente(l) for l in linhas)
@@ -190,6 +198,7 @@ def tiles(linhas: list[dict]) -> str:
         ("Tokens equivalentes", fmt(equiv)),
         ("Saída gerada", fmt(total["output"])),
         ("Contexto lido do cache", fmt(total["cache_read"])),
+        ("Acerto do cache", acerto_cache(total)),
         ("Requisições", f"{total['requisicoes']}"),
     ]
     if total["total"]:

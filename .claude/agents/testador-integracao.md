@@ -19,6 +19,8 @@ disallowedTools:
 skills:
   - regras-do-especialista
   - integracao-floci
+experimental:
+  cacheTtl: 1h
 ---
 
 <!-- GERADO por harness/sincronizar_agentes.py a partir de harness/especialistas.json: não edite à mão -->

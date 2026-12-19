@@ -1,6 +1,6 @@
 {
   "versao": 1,
-  "nota": "Fonte única dos agentes especialistas. harness/sincronizar_agentes.py gera .claude/agents/<nome>.md (Claude Code) e .github/agents/<nome>.agent.md (Copilot). Cada especialista faz uma tarefa fim, recebe só as skills dela (2.3) e não cria subagentes (CLAUDE.md). O modelo segue o nível da tarefa em harness/agentes.json. Limites por papel (D-108): ferramentas negadas em comum, max_turnos (60, sobrescrito por papel em `max_turnos`) e, no motor do Agent SDK, modo de permissão e teto em dólar vindos de harness/harness.config.json. O modelo de cada papel é o padrão documentado (D-107); o cliente o troca em harness/harness.config.json.",
+  "nota": "Fonte única dos agentes especialistas. harness/sincronizar_agentes.py gera .claude/agents/<nome>.md (Claude Code) e .github/agents/<nome>.agent.md (Copilot). Cada especialista faz uma tarefa fim, recebe só as skills dela (2.3) e não cria subagentes (CLAUDE.md). O modelo segue o nível da tarefa em harness/agentes.json. Limites por papel (D-108): ferramentas negadas em comum, max_turnos (60, sobrescrito por papel em `max_turnos`) e, no motor do Agent SDK, modo de permissão e teto em dólar vindos de harness/harness.config.json. O modelo de cada papel é o padrão documentado (D-107); o cliente o troca em harness/harness.config.json. Cache de prompt (D-110): subagente usa o TTL de 5 minutos; papel cujos comandos passam de 5 minutos (terraform test, integração no Floci) declara `cache_ttl: 1h`, gerado como `experimental.cacheTtl`, para não perder o cache a cada execução longa.",
   "comum": {
     "skills": [
       "regras-do-especialista"
@@ -121,7 +121,8 @@
         "Edit",
         "Bash"
       ],
-      "papel": "Uma tarefa de tasks.md por vez: teste vermelho, implementação mínima, verde, fmt, validate, tflint, checkov, commit e a tarefa marcada [x]. Todo recurso tem tags, criptografia e menor privilégio, e entra no destroy. Nunca rode apply numa conta real."
+      "papel": "Uma tarefa de tasks.md por vez: teste vermelho, implementação mínima, verde, fmt, validate, tflint, checkov, commit e a tarefa marcada [x]. Todo recurso tem tags, criptografia e menor privilégio, e entra no destroy. Nunca rode apply numa conta real.",
+      "cache_ttl": "1h"
     },
     "engenheiro-claude": {
       "descricao": "Implementa e testa o componente com Claude de um projeto (loop por stop_reason, tool_use com schema, validação e retentativa, erros estruturados, Bedrock). Use para qualquer código que chama o Claude.",
@@ -291,7 +292,8 @@
         "Edit",
         "Bash"
       ],
-      "papel": "Você testa o comportamento, não a existência do recurso. Lacuna do emulador só com evidência citada. Nunca muda código de produção para agradar o emulador: falha sem evidência é real e volta para o especialista do código."
+      "papel": "Você testa o comportamento, não a existência do recurso. Lacuna do emulador só com evidência citada. Nunca muda código de produção para agradar o emulador: falha sem evidência é real e volta para o especialista do código.",
+      "cache_ttl": "1h"
     },
     "finops-demonstracao": {
       "descricao": "Estima e revisa o custo de um dia de demonstração, o teto diário, o AWS Budgets e o ciclo apply, prazo e destroy de um projeto. Use no plano, na revisão de PR de infraestrutura e antes de cada demonstração.",
