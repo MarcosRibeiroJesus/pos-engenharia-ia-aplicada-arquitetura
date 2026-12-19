@@ -1,6 +1,6 @@
 # Versão do harness
 
-**Versão atual: 0.7.3** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
+**Versão atual: 0.7.4** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
 
 ## Critérios para a 1.0 (estável e testada)
 | # | Critério | Como se prova | Situação |
@@ -15,6 +15,8 @@
 | 8 | Documentação | README do harness com instalação em no máximo 5 passos | pendente |
 
 ## Histórico
+- **0.7.4:**
+  - PR ao concluir (D-101): hook `Stop` `.claude/hooks/gate_pr_aberto.py` bloqueia o fim da resposta quando o plano do projeto está 100% `[x]` (exceto `[DONO]`) sem PR aberto ou com commits sem push; fora de projeto, quando há commits sem push ou sem PR e o último não é `wip` (`gh` ausente ou com falha só cobre o caso de push). Nunca trava a sessão (erro sai sem bloquear; `stop_hook_active` evita laço). Regra em `CLAUDE.md` e `AGENTS.md` §4. Testes em `.claude/hooks/test_gate_pr_aberto.py`. Critério 2 (gates estáveis) afetado: regra de entrega que era convenção virou gate programático.
 - **0.7.3:**
   - D-100 (seguir sem pedir licença): o `gate_pergunta.py` nega a pergunta que só pede permissão para continuar (enunciado ou opções só sim/não/continuar/parar), com motivo citando a D-100; decisão real com tradeoff continua passando. Regra no `CLAUDE.md`, no `AGENTS.md` e na skill `executar-tarefas` (e cópia em `.agents/skills/`). Testes em `harness/testes/test_regras_do_dono.py`.
   - critério afetado: 2 (gates estáveis: regra de conversa que era só convenção virou gate programático).
