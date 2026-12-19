@@ -31,6 +31,14 @@
     </div>
   </header>
 
+  <nav id="nav-telas" class="nav-telas" aria-label="Telas do Harness">
+    <button type="button" class="nav-tela active" data-tela="terminais">Terminais</button>
+    <button type="button" class="nav-tela" data-tela="projeto">Projeto</button>
+    <button type="button" class="nav-tela" data-tela="sessao">Sessão principal</button>
+    <button type="button" class="nav-tela" data-tela="tarefas">Tarefas e agentes</button>
+    <button type="button" class="nav-tela" data-tela="memoria">Memória e plano</button>
+  </nav>
+
   <section id="tab-toolbar" class="tab-toolbar hidden">
     <div class="toolbar-meta">
       <span id="meta-agente" class="pill"></span>
@@ -99,6 +107,12 @@
     </section>
 
     <div id="terminals-container" class="terminals-container hidden"></div>
+    <section id="telas" class="telas hidden">
+      <article id="tela-projeto" class="tela hidden" data-tela="projeto" aria-label="Projeto"></article>
+      <article id="tela-sessao" class="tela hidden" data-tela="sessao" aria-label="Sessão principal"></article>
+      <article id="tela-tarefas" class="tela hidden" data-tela="tarefas" aria-label="Tarefas e agentes"></article>
+      <article id="tela-memoria" class="tela hidden" data-tela="memoria" aria-label="Memória e plano"></article>
+    </section>
   </main>
 
   <footer class="status-bar">

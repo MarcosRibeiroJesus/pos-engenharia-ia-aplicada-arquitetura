@@ -1,0 +1,11 @@
+{
+  "versao": 1,
+  "agentes": ["claude-code"],
+  "fallback": ["claude-code"],
+  "papeis": {
+    "principal": { "agente": "claude-code", "modelo": "sonnet" },
+    "execucao": []
+  },
+  "testes_padrao": [],
+  "segredos": []
+}

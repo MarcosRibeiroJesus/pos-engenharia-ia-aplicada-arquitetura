@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>T086 · roteiro ponta a ponta · 2026-12-12</title>
+<style>
+body{background:#0f1115;color:#e5e7eb;font:15px/1.55 system-ui,Segoe UI,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem}
+h1,h2,h3{color:#f3f4f6} table{border-collapse:collapse;width:100%;margin:.5rem 0 1.5rem} th,td{border:1px solid #2b303b;padding:.4rem .6rem;vertical-align:top;text-align:left}
+th{background:#171a21} code{color:#a5b4fc;word-break:break-all;font-size:12.5px} .meta{color:#9ca3af}
+</style></head><body>
+<h1>T086 · roteiro ponta a ponta e das quatro telas</h1>
+<p class="meta">Projeto 00-sdd-harness-multiagente · 2026-12-12 · Windows 11, Node 22.23.1, git local · sem rede, sem CLI de agente instalado, sem credencial.</p>
+
+<h2>Resumo</h2>
+<table><tbody>
+<tr><td>Roteiro automático (<code>test/roteiro-ponta-a-ponta.test.js</code>)</td><td><span style="color:#34d399;font-weight:600">ok</span> projeto novo, chat, grill, geração, revisão, aprovação, quebra, execução, troca por cota, validação, concluída, push e PR</td></tr>
+<tr><td>Roteiro manual das 4 telas (servidor real, HTTP e WebSocket)</td><td>34 ok · 0 falhas · 1 achados reais</td></tr>
+<tr><td>Suíte de <code>apps/harness-ui</code></td><td>594 testes: 591 passaram, 0 falharam, 3 pulados (já pulados antes)</td></tr>
+<tr><td>Suíte de <code>packages/sdd-harness</code></td><td>15 testes: 15 passaram, 0 falharam</td></tr>
+<tr><td>Estabilização (3 rodadas seguidas da suíte cheia)</td><td>rodada 1: 594 testes, 591 ok, 0 falhas, 3 pulados · rodada 2: 594 testes, 591 ok, 0 falhas, 3 pulados · rodada 3: 594 testes, 591 ok, 0 falhas, 3 pulados</td></tr>
+</tbody></table>
+
+<h2>1. Roteiro automático, etapa por etapa</h2>
+<p>Tudo pelas rotas HTTP do servidor, com o motor do chat e o de avaliação gravados (fixtures de <code>test/fixtures/motor-chat</code>), os adaptadores reais do Claude Code e do Codex com o <code>spawn</code> trocado por um que devolve a fixture de <code>test/fixtures/cli</code> (cota esgotada no Claude Code, ok no Codex), um remoto git bare local e um <code>gh</code> falso.</p>
+<table><thead><tr><th>Etapa</th><th>Rota</th><th>O que o teste afirma</th></tr></thead><tbody>
+<tr><td>Projeto novo</td><td>POST /api/projetos/novo</td><td>201, .harness/ criado, projeto vira o ativo; antes, GET /api/sessao é 409 sem_projeto_ativo</td></tr>
+<tr><td>Chat e grill</td><td>POST /api/sessao/enviar, grill/proxima, grill/responder</td><td>uma pergunta por vez, terminada em ?, resposta gravada</td></tr>
+<tr><td>Geração e revisão</td><td>POST /api/sessao/gerar, revisar</td><td>spec e plano gravados; revisão em sessão independente com resultado com_achados</td></tr>
+<tr><td>Aprovação</td><td>POST /api/sessao/aprovar</td><td>sem confirmar:true é 400; antes ausente, depois válida</td></tr>
+<tr><td>Quebra em tarefas</td><td>POST /api/sessao/quebrar</td><td>T-001 e T-002 criadas</td></tr>
+<tr><td>Agentes e delegação</td><td>POST /api/execucao/agentes, /api/execucao/testes/confirmar, /api/tarefas/T-001/delegar</td><td>claude-code e codex em ordem de fallback; comando de teste confirmado</td></tr>
+<tr><td>Execução e troca por cota</td><td>POST /api/tarefas/T-001/iniciar, GET /ws/eventos</td><td>Claude Code recebe a fixture de cota esgotada, a máquina de troca passa para o Codex; evento troca chega pelo WebSocket; GET /api/execucao mostra cota_esgotada e a troca; handoff existe</td></tr>
+<tr><td>Validação</td><td>POST /api/tarefas/T-001/concluir</td><td>testes rodam por execFile sem shell, critérios avaliados pelo motor gravado, tarefa vai a concluida</td></tr>
+<tr><td>Push e PR automáticos</td><td>(passo pós-conclusão)</td><td>só o branch harness/T-001 chega ao remoto bare local, na ponta avaliada; gh falso recebe pr create com a base certa; nenhum merge</td></tr>
+</tbody></table>
+<h3>Auditoria e estado final</h3>
+<ul><li>tarefa T-001: status concluida, integracao { push: ok, pr: ok, urlPr } e validacao com o comando de teste; T-002 segue pendente</li><li>auditoria (.harness/auditoria/trocas.jsonl): exatamente os tipos troca (T-001, claude-code para codex, cota_esgotada) e integracao (push ok, depois pr ok), sem segredo</li><li>remoto: refs/heads contém só harness/T-001; o gh falso não recebeu merge</li></ul>
+
+<h2>2. Roteiro manual das quatro telas</h2>
+<p>Servidor real (<code>bin/pos-harness-ui.js</code>) em porta livre, repositório temporário, PATH reduzido a node e git. O que cada tela chama, pelas mesmas rotas.</p>
+
+<h3>Projeto</h3>
+<table><thead><tr><th>Passo</th><th>Esperado</th><th>Resultado</th><th>Obtido</th></tr></thead><tbody>
+<tr><td>estado vazio</td><td>lista sem projeto ativo</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:200,&quot;ativoId&quot;:null,&quot;total&quot;:0}</code></td></tr>
+<tr><td>sem projeto ativo a sessão responde 409 sem_projeto_ativo</td><td>409 sem_projeto_ativo</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:409,&quot;codigo&quot;:&quot;sem_projeto_ativo&quot;}</code></td></tr>
+<tr><td>novo recusa dirBase vindo do corpo</td><td>400 campo_desconhecido</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:400,&quot;codigo&quot;:&quot;campo_desconhecido&quot;}</code></td></tr>
+<tr><td>ativar pasta local sem .harness mostra temHarness=false e não cria .harness</td><td>ativo, temHarness false, sem pasta</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:200,&quot;temHarness&quot;:false,&quot;pasta&quot;:false}</code></td></tr>
+<tr><td>projeto novo (primeira vez, pasta base ainda inexistente) cria o .harness</td><td>201 temHarness true</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:201,&quot;temHarness&quot;:true}</code></td></tr>
+<tr><td>busca e projeto ativo</td><td>o novo aparece e é o ativo</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;ativoNovo&quot;:&quot;local/projeto-manual&quot;,&quot;ativoId&quot;:&quot;local/projeto-manual&quot;,&quot;achados&quot;:1}</code></td></tr>
+</tbody></table>
+
+<h3>Sessão principal</h3>
+<table><thead><tr><th>Passo</th><th>Esperado</th><th>Resultado</th><th>Obtido</th></tr></thead><tbody>
+<tr><td>estado vazio (sem chat, sem grill pendente)</td><td>200 chat [] e grill sem pendente</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:200,&quot;chat&quot;:0,&quot;grill&quot;:{&quot;pendente&quot;:null,&quot;respondidas&quot;:0}}</code></td></tr>
+<tr><td>sem o CLI do agente, o chat devolve erro estruturado sem vazar caminho</td><td>4xx/5xx com codigo e sem caminho interno</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:403,&quot;codigo&quot;:&quot;autenticacao&quot;,&quot;retentavel&quot;:false}</code></td></tr>
+<tr><td>aprovar sem confirmação não aprova</td><td>400 confirmacao_necessaria</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:400,&quot;codigo&quot;:&quot;confirmacao_necessaria&quot;}</code></td></tr>
+<tr><td>aprovar com confirmar=&quot;true&quot; (não é o booleano true) é recusado</td><td>400</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:400,&quot;codigo&quot;:&quot;confirmacao_necessaria&quot;}</code></td></tr>
+<tr><td>aprovar com confirmar=1 (não é o booleano true) é recusado</td><td>400</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:400,&quot;codigo&quot;:&quot;confirmacao_necessaria&quot;}</code></td></tr>
+<tr><td>aprovar com confirmar=true (spec e plano revisados)</td><td>200 aprovação válida</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:200,&quot;aprovacao&quot;:&quot;valida&quot;}</code></td></tr>
+<tr><td>pular etapa inválida</td><td>400</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:400}</code></td></tr>
+</tbody></table>
+
+<h3>Tarefas e agentes</h3>
+<table><thead><tr><th>Passo</th><th>Esperado</th><th>Resultado</th><th>Obtido</th></tr></thead><tbody>
+<tr><td>estado vazio de tarefas</td><td>200 lista vazia</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;total&quot;:0}</code></td></tr>
+<tr><td>/ws/eventos sem token é recusado</td><td>401</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:401}</code></td></tr>
+<tr><td>escolher agentes e ordem de fallback</td><td>200 com os dois, só eles</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;agentes&quot;:[&quot;claude-code&quot;,&quot;codex&quot;]}</code></td></tr>
+<tr><td>estado dos agentes (sem marca de cota)</td><td>ambos conectado, sem trocas</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;estados&quot;:[&quot;conectado&quot;,&quot;conectado&quot;],&quot;trocas&quot;:0}</code></td></tr>
+<tr><td>criar tarefa pendente</td><td>200</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:200}</code></td></tr>
+<tr><td>delegar a um agente escolhido</td><td>200</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:200}</code></td></tr>
+<tr><td>delegar a agente não escolhido</td><td>409 (já delegada) ou agente_nao_selecionado</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:409,&quot;codigo&quot;:&quot;agente_nao_selecionado&quot;}</code></td></tr>
+<tr><td>iniciar aceita (202) e roda em segundo plano</td><td>202</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:202}</code></td></tr>
+<tr><td>sem o CLI instalado o aviso de bloqueio com motivo chega ao vivo</td><td>evento agente/bloqueada com motivo</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;motivo&quot;:&quot;falha na execução: worktree_falhou&quot;}</code></td></tr>
+<tr><td>a tarefa não persiste o bloqueio quando o agente nem chega a iniciar</td><td>bloqueada com motivo na lista de tarefas (esperado pelo usuário que recarrega a tela)</td><td><span style="color:#fbbf24;font-weight:600">achado</span></td><td><code>{&quot;statusNaLista&quot;:&quot;pendente&quot;}</code></td></tr>
+<tr><td>eventos de tarefa e agente chegam pelo /ws/eventos</td><td>ao menos tarefa e agente</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;tipos&quot;:[&quot;tarefa&quot;,&quot;agente&quot;],&quot;total&quot;:3}</code></td></tr>
+</tbody></table>
+
+<h3>Memória e plano</h3>
+<table><thead><tr><th>Passo</th><th>Esperado</th><th>Resultado</th><th>Obtido</th></tr></thead><tbody>
+<tr><td>estado do harness: índice da memória, aprovação e auditoria</td><td>inicializado com aprovação válida</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;inicializado&quot;:true,&quot;aprovacao&quot;:&quot;valida&quot;,&quot;memoriaIndice&quot;:true}</code></td></tr>
+<tr><td>registrar fato com proveniência</td><td>200</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:200}</code></td></tr>
+<tr><td>abrir o corpo de fato (H6.d)</td><td>200 com o texto</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:200,&quot;slug&quot;:&quot;decisao-exemplo&quot;}</code></td></tr>
+<tr><td>fato inexistente</td><td>404</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:404}</code></td></tr>
+<tr><td>slug com travessia de diretório não passa</td><td>404</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;status&quot;:404}</code></td></tr>
+<tr><td>handoff inicial criado pelo inicializar</td><td>200 existe:true</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;existe&quot;:true}</code></td></tr>
+<tr><td>handoff ausente</td><td>200 existe:false</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;existe&quot;:false}</code></td></tr>
+<tr><td>handoff com segredo sai redigido</td><td>existe, redigido, sem a chave</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;existe&quot;:true,&quot;redigido&quot;:true}</code></td></tr>
+<tr><td>spec, plano, revisão e aprovação</td><td>todos presentes</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;revisao&quot;:&quot;ok&quot;,&quot;aprovacaoValida&quot;:true}</code></td></tr>
+<tr><td>plano alterado depois da aprovação invalida a aprovação</td><td>aprovacaoValida false</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;aprovacaoValida&quot;:false,&quot;situacao&quot;:&quot;invalida&quot;}</code></td></tr>
+<tr><td>desvio de contrato aparece com arquivo, campo e regra</td><td>ao menos 1 desvio com os 3 campos</td><td><span style="color:#34d399;font-weight:600">ok</span></td><td><code>{&quot;total&quot;:16,&quot;exemplo&quot;:{&quot;arquivo&quot;:&quot;config.json&quot;,&quot;campo&quot;:&quot;agentes&quot;,&quot;regra&quot;:&quot;obrigatorio&quot;}}</code></td></tr>
+</tbody></table>
+
+<h2>3. Falhas reais e lacunas</h2>
+<table><thead><tr><th>Tipo</th><th>Item</th><th>Evidência</th><th>Destino</th></tr></thead><tbody>
+<tr><td><span style="color:#f87171;font-weight:600">falhou</span></td><td>Primeiro projeto novo de uma instalação limpa respondia 500: a pasta base (home/novos) não existia e o mkdir era não recursivo</td><td>src/projetos.js, criarProjetoNovo: mkdirSync(caminho, { recursive: false }); o roteiro automático falhou na etapa 1 com 500 erro interno</td><td>Corrigido (1 linha em src/projetos.js) com teste novo em test/projetos.test.js</td></tr>
+<tr><td><span style="color:#fbbf24;font-weight:600">achado</span></td><td>No Windows, 'npm test' como comando de teste de tarefa é recusado (comando_recusado, shim_nao_suportado): o npm.cmd desta versão do npm não casa com o formato de shim que src/perfis.js reconhece</td><td>src/perfis.js RE_ENTRADA_SHIM só aceita linhas com caminho relativo ao shim; o npm.cmd instalado usa variáveis NPM_CLI_JS. Reproduzido por HTTP: POST /api/tarefas/T-001/concluir devolveu 400 comando_recusado</td><td>Não corrigido (código de segurança fora do escopo da T086). O roteiro usa 'node --version' (fixture quebra_node.json). Vai para o desenvolvedor-site com decisão sobre como reconhecer o shim sem shell</td></tr>
+<tr><td><span style="color:#fbbf24;font-weight:600">achado</span></td><td>Quando o agente nem chega a iniciar (CLI ausente), iniciar devolve 202 e a tarefa continua pendente na lista; o bloqueio só existe como evento ao vivo</td><td>roteiro manual: sem CLI, o evento agente/bloqueada com motivo chega pelo WebSocket, mas GET /api/harness/tarefas mostra status pendente (bloquear() só age em em_andamento)</td><td>Não corrigido (fora da ligação mínima). Quem recarrega a tela não vê o motivo</td></tr>
+<tr><td><span style="color:#60a5fa;font-weight:600">lacuna</span></td><td>Conferência visual das quatro telas no navegador</td><td>esta sessão não tem ferramenta de navegador</td><td>Fica para o dono; as rotas que cada tela chama foram exercitadas por HTTP e WebSocket</td></tr>
+<tr><td><span style="color:#60a5fa;font-weight:600">lacuna</span></td><td>Troca por cota no servidor real (bin) com CLIs de verdade</td><td>as fixtures de cota esgotada em test/fixtures/cli/*/cota_esgotada.json têm origem 'sintetica' (não houve gravação real)</td><td>A troca é provada no roteiro automático com a fixture sintética; a verificação com CLI real é da fase de verificação real, que depende do dono</td></tr>
+</tbody></table>
+
+<h2>4. Estabilização dos dois testes intermitentes no Windows</h2>
+<table><thead><tr><th>Teste</th><th>Causa</th><th>Correção</th></tr></thead><tbody>
+<tr><td>executor.test.js: dois agentes no mesmo projeto nao coexistem (EBUSY no rmdir)</td><td>No teste: um sleep fixo de 200 ms esperava o agente começar. Com a suíte cheia o worktree demora mais, 'liberar' ainda era indefinido, o teste caía e a execução do executor seguia viva mexendo no tmp enquanto a limpeza tentava apagá-lo (EBUSY). Com a suíte maior falhou nas 3 rodadas com 'liberar is not a function'</td><td>Espera até o agente de fato iniciar (até 15 s), no finally solta o agente e aguarda a execução antes de apagar; a limpeza passou a retentar EBUSY/EPERM/ENOTEMPTY por alguns segundos. Asserções intactas</td></tr>
+<tr><td>harness-store.test.js: dois processos (fork) escrevendo 200 vezes (EPERM no rename)</td><td>No teste: o leitor do processo pai lia o destino em laço apertado (setImmediate), mantendo-o quase sempre aberto. Medido: o teste levava ~12 s com ele e ~4 s com leitura a cada 5 ms; com a suíte cheia um filho estourava a espera de 10 s do lock. O código de produção já retenta o rename (10 tentativas) e não foi alterado: nenhuma evidência de falha dele fora dessa carga artificial</td><td>Leitor contínuo com cadência de 5 ms. A asserção de que nunca se vê JSON parcial e de que houve leituras continua igual</td></tr>
+</tbody></table>
+</body></html>

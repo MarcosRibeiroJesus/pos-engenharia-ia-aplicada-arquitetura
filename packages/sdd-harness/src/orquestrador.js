@@ -8,17 +8,35 @@ const emitirOriginal = process.emitWarning;
 process.emitWarning = (aviso, ...resto) =>
   String(aviso).includes('SQLite') ? undefined : emitirOriginal.call(process, aviso, ...resto);
 
-export function abrirUrlNoNavegador(url) {
+// Só URL http local, sem caractere que o cmd.exe interprete (`&`, `^`, `%`, `"`, `|`, `<`, `>`): no
+// Windows o `start` roda dentro do cmd.exe, que reinterpreta a linha mesmo com `shell: false` (T081).
+const URL_LOCAL_RE = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):[0-9]{1,5}(\/[A-Za-z0-9._~/?=-]*)?$/;
+
+/** A URL pode ir ao navegador do sistema? Exportada para teste. */
+export function urlLocalSegura(url) {
+  return typeof url === 'string' && URL_LOCAL_RE.test(url);
+}
+
+// O parâmetro se chama `execFile` de propósito: a varredura de processos (T081) confere cada chamada.
+function abrirCom(execFile, url, plataforma) {
+  if (plataforma === 'win32') {
+    execFile('cmd.exe', ['/d', '/c', 'start', '', url], { shell: false, windowsHide: true }, () => {});
+  } else if (plataforma === 'darwin') {
+    execFile('open', [url], { shell: false }, () => {});
+  } else {
+    execFile('xdg-open', [url], { shell: false }, () => {});
+  }
+}
+
+/** Abre a URL local no navegador; devolve `false` sem executar nada se a URL não for local e segura. */
+export function abrirUrlNoNavegador(url, { plataforma = process.platform, execFile: injetado } = {}) {
+  if (!urlLocalSegura(url)) return false;
   try {
-    if (process.platform === 'win32') {
-      execFile('cmd.exe', ['/c', 'start', '', url], { windowsHide: true }, () => {});
-    } else if (process.platform === 'darwin') {
-      execFile('open', [url], () => {});
-    } else {
-      execFile('xdg-open', [url], () => {});
-    }
+    abrirCom(injetado ?? execFile, url, plataforma);
+    return true;
   } catch {
     // Em ambientes headless/containers segue sem abrir navegador
+    return false;
   }
 }
 

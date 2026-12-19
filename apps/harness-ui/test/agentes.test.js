@@ -123,3 +123,29 @@ test('terminal do agente recebe a chave no ambiente e o login usa o comando da f
   assert.equal(existsSync(join(home, 'agentes.json')), true);
   assert.match(readFileSync(join(home, 'agentes.json'), 'utf8'), /sk-ant-api-valor-123/);
 });
+
+test('catálogo lista codex com login pelo CLI e sem campo de chave de API (D-082, RF-116, RNF-107)', () => {
+  const codex = CATALOGO_AGENTES.find((a) => a.id === 'codex');
+  assert.ok(codex, 'codex deve estar no catálogo');
+  assert.equal(codex.nome, 'Codex');
+  assert.ok(codex.metodos.length >= 1);
+  assert.ok(codex.metodos.some((m) => m.tipo === 'terminal' && m.login));
+  for (const m of codex.metodos) {
+    assert.notEqual(m.tipo, 'chave');
+    assert.notEqual(m.tipo, 'terminal-e-chave');
+    assert.equal(m.variavel, undefined);
+  }
+  assert.doesNotMatch(JSON.stringify(codex), /API_KEY|chave de API/i);
+  const ag = new GerenciadorAgentes({ homeDir: novoHome() });
+  assert.deepEqual(ag.execucaoLogin('codex', 'login-navegador'), { comando: 'codex', args: ['login'] });
+  assert.deepEqual(ag.ambientePara('codex'), {});
+});
+
+test('os três agentes antigos continuam no catálogo, na mesma ordem e com as mesmas formas', () => {
+  const antigos = CATALOGO_AGENTES.slice(0, 3).map((a) => [a.id, a.metodos.map((m) => m.id)]);
+  assert.deepEqual(antigos, [
+    ['claude-code', ['login-navegador', 'token-oauth', 'chave-api']],
+    ['antigravity', ['login-navegador', 'chave-api']],
+    ['copilot', ['login-navegador', 'token']],
+  ]);
+});

@@ -8,7 +8,8 @@ const execFileAsync = promisify(execFile);
 const CLIENT_ID_RE = /^[A-Za-z0-9._-]{6,100}$/;
 
 function execPadrao(cmd, args, opts = {}) {
-  return execFileAsync(cmd, args, { timeout: 5000, windowsHide: true, ...opts });
+  // `shell: false` depois do spread: nenhuma opção de quem chama liga o shell (T081, RNF-107).
+  return execFileAsync(cmd, args, { timeout: 5000, windowsHide: true, ...opts, shell: false });
 }
 
 export class ConectorGitHub {

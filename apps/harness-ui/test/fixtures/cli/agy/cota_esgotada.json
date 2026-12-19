@@ -1,0 +1,13 @@
+{
+  "origem": "sintetica",
+  "versaoCli": "1.5.19",
+  "argv": [
+    "--print",
+    "prompt",
+    "--output-format",
+    "json"
+  ],
+  "stdout": "{\"conversation_id\":\"\",\"status\":\"ERROR\",\"response\":\"\",\"error\":\"Quota exceeded for this model. Try again later.\",\"finished_reason\":\"error\"}\n",
+  "stderr": "error: Quota exceeded for this model. Try again later.\n",
+  "codigo": 1
+}

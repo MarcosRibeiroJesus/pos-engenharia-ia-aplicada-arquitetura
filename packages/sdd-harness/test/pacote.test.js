@@ -49,7 +49,7 @@ test('CLI sdd-harness --version e subcomando bootstrap funcionam em qualquer pas
   });
 
   const ver = execFileSync(process.execPath, [BIN, '--version'], { encoding: 'utf8' }).trim();
-  assert.equal(ver, '0.8.0');
+  assert.equal(ver, '0.9.0');
 
   const out = execFileSync(process.execPath, [BIN, 'bootstrap', repoDir], {
     encoding: 'utf8',
@@ -58,4 +58,24 @@ test('CLI sdd-harness --version e subcomando bootstrap funcionam em qualquer pas
   assert.match(out, /Estrutura SDD inicializada/);
   assert.ok(existsSync(join(repoDir, 'AGENTS.md')));
   assert.ok(existsSync(join(repoDir, 'harness', 'estado.json')));
+});
+
+// ---- T081: abrir o navegador só com URL local, sem shell e sem metacaractere do cmd.exe ----
+import { abrirUrlNoNavegador, urlLocalSegura } from '../src/orquestrador.js';
+
+test('T081: abrirUrlNoNavegador recusa URL não local ou com metacaractere e nunca liga o shell', () => {
+  const chamadas = [];
+  const execFile = (arquivo, args, opcoes) => { chamadas.push({ arquivo, args, opcoes }); };
+  for (const ruim of ['http://127.0.0.1:4318/&calc', 'http://127.0.0.1:4318/?a=1&b=2', 'http://evil.example:80/',
+    'https://127.0.0.1:4318/', 'http://127.0.0.1:4318/"^%x', 'file:///c:/x', 'http://0.0.0.0:4318', null]) {
+    assert.equal(urlLocalSegura(ruim), false, String(ruim));
+    assert.equal(abrirUrlNoNavegador(ruim, { plataforma: 'win32', execFile }), false, String(ruim));
+  }
+  assert.equal(chamadas.length, 0);
+  for (const plataforma of ['win32', 'darwin', 'linux']) {
+    assert.equal(abrirUrlNoNavegador('http://127.0.0.1:4318', { plataforma, execFile }), true);
+  }
+  assert.deepEqual(chamadas.map((c) => c.arquivo), ['cmd.exe', 'open', 'xdg-open']);
+  assert.deepEqual(chamadas[0].args, ['/d', '/c', 'start', '', 'http://127.0.0.1:4318']);
+  for (const c of chamadas) assert.equal(c.opcoes.shell, false);
 });

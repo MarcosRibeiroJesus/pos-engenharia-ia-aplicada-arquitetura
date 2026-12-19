@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "troca.json",
+  "title": "Linha de .harness/auditoria/trocas.jsonl",
+  "type": "object",
+  "required": ["id", "tipo", "data"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "tipo": { "type": "string", "enum": ["troca", "redirecionamento", "conclusao_invalida", "lock_tomado", "edicao_fora_da_api", "perfil_amplo", "integracao"] },
+    "data": { "$ref": "comum.json#/$defs/data" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "tipo": { "enum": ["troca", "redirecionamento"] } }, "required": ["tipo"] },
+      "then": {
+        "required": ["tarefa", "de", "para", "motivo", "categoria_detectada", "versao_cli", "passos_concluidos"],
+        "additionalProperties": false,
+        "properties": {
+          "id": true, "tipo": true, "data": true,
+          "tarefa": { "$ref": "comum.json#/$defs/idTarefa" },
+          "de": { "$ref": "comum.json#/$defs/par" },
+          "para": { "anyOf": [{ "type": "null" }, { "$ref": "comum.json#/$defs/par" }] },
+          "motivo": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "categoria_detectada": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "versao_cli": { "type": ["string", "null"], "maxLength": 100 },
+          "disponivelEm": { "$ref": "comum.json#/$defs/data" },
+          "commit": { "$ref": "comum.json#/$defs/commit" },
+          "passos_concluidos": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "enum": ["handoff", "commit", "marcar_indisponivel", "iniciar_proximo", "avisar"] }
+          },
+          "resultado": { "enum": ["trocado", "parado", "falhou"] },
+          "erro": { "type": "string", "maxLength": 2000 }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "tipo": { "const": "conclusao_invalida" } }, "required": ["tipo"] },
+      "then": {
+        "required": ["tarefa", "motivo"],
+        "additionalProperties": false,
+        "properties": {
+          "id": true, "tipo": true, "data": true,
+          "tarefa": { "$ref": "comum.json#/$defs/idTarefa" },
+          "motivo": { "type": "string", "minLength": 1, "maxLength": 500 }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "tipo": { "const": "lock_tomado" } }, "required": ["tipo"] },
+      "then": {
+        "required": ["anterior", "dono"],
+        "additionalProperties": false,
+        "properties": {
+          "id": true, "tipo": true, "data": true,
+          "anterior": {
+            "type": "object",
+            "required": ["pid", "dono", "criadoEm"],
+            "additionalProperties": false,
+            "properties": {
+              "pid": { "type": "integer", "minimum": 1 },
+              "dono": { "type": "string", "maxLength": 200 },
+              "criadoEm": { "$ref": "comum.json#/$defs/data" }
+            }
+          },
+          "dono": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "tipo": { "const": "edicao_fora_da_api" } }, "required": ["tipo"] },
+      "then": {
+        "required": ["arquivo", "detectadoPor"],
+        "additionalProperties": false,
+        "properties": {
+          "id": true, "tipo": true, "data": true,
+          "arquivo": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "detectadoPor": { "type": "string", "minLength": 1, "maxLength": 100 }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "tipo": { "const": "perfil_amplo" } }, "required": ["tipo"] },
+      "then": {
+        "required": ["projeto", "habilitadoPor", "acao"],
+        "additionalProperties": false,
+        "properties": {
+          "id": true, "tipo": true, "data": true,
+          "projeto": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "habilitadoPor": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "acao": { "enum": ["habilitar", "desabilitar"] }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "tipo": { "const": "integracao" } }, "required": ["tipo"] },
+      "then": {
+        "required": ["tarefa", "branch", "passo", "origem", "commit", "resultado"],
+        "additionalProperties": false,
+        "properties": {
+          "id": true, "tipo": true, "data": true,
+          "tarefa": { "$ref": "comum.json#/$defs/idTarefa" },
+          "branch": { "type": "string", "pattern": "^harness/T-[0-9]{3,5}$" },
+          "passo": { "enum": ["push", "pr"] },
+          "origem": { "enum": ["automatico", "repetir"] },
+          "commit": { "$ref": "comum.json#/$defs/commit" },
+          "resultado": { "enum": ["ok", "falhou"] },
+          "urlPr": { "type": "string", "pattern": "^https://[^\\s]+$", "maxLength": 500 },
+          "retentavel": { "type": "boolean" },
+          "erro": { "type": "string", "maxLength": 2000 }
+        }
+      }
+    }
+  ]
+}
