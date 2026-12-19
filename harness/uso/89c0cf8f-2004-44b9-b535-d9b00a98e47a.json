@@ -1,0 +1,14 @@
+{
+  "sessao": "89c0cf8f-2004-44b9-b535-d9b00a98e47a",
+  "branch": "harness/configuracao-modo-execucao",
+  "atualizado": "2026-12-19T02:14:14+00:00",
+  "modelos": {
+    "claude-opus-5-5": {
+      "requisicoes": 36,
+      "input": 76,
+      "cache_write": 125379,
+      "cache_read": 4004779,
+      "output": 30959
+    }
+  }
+}
