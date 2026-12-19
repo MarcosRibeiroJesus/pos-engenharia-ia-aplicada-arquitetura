@@ -17,6 +17,7 @@
 ## Histórico
 - **0.8.1:**
   - menu de configuração (`harness/configuracao.py`, D-116): modo de execução `assistido` ou `nao-assistido` (padrão, mantém D-047 e D-100) e liga/desliga de cada hook do `.claude/settings.json`. Camadas: padrão do código, `harness/configuracao.json` (versionado), `harness/configuracao.local.json` (gitignorado) e `HARNESS_MODO`. No modo assistido, `gate_execucao` pede permissão (`ask`) antes de `git commit`, `git push` e `gh pr create`, `gate_delegacao` antes de cada subagente, e a skill `executar-tarefas` pausa entre tarefas; o que é proibido continua negado. `gate_sdd` e `gate_execucao` são travados (constituição); arquivo quebrado não desliga nada. Testes em `harness/testes/test_configuracao.py`, inclusive os hooks rodando contra uma configuração temporária, e um teste que reprova hook novo no settings sem entrada no menu.
+  - integração com os PRs #78 a #90: `gate_pr_aberto` (D-101) entra no menu; `config_harness.py` lê e escreve UTF-8 (#78); a pausa do modo assistido passa pelo `gate_pergunta` da D-100 só com `pausar_entre_tarefas` ligado.
   - critérios afetados: 2 (gates estáveis: os gates passam a ter liga/desliga, com os da constituição travados) e 7 (testes).
 - **0.8.0:**
   - pacote npm público unificado `@marcosribeirojesus/sdd-harness` (`packages/sdd-harness/`, binário `sdd-harness`, D-080 atualizando a D-027): reúne o núcleo genérico SDD, `painel-ia` e `harness-ui` sem referências específicas da pós;

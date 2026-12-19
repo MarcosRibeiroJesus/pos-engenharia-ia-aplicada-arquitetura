@@ -52,11 +52,12 @@ def pede_para_continuar(q: dict) -> bool:
     return bool(rotulos) and all(r in _SO_SIM_NAO for r in rotulos)
 
 
-def problemas(entrada: dict) -> list[str]:
+def problemas(entrada: dict, pausa_assistida: bool = False) -> list[str]:
+    """`pausa_assistida`: modo assistido com pausa entre tarefas (D-116), em que perguntar se segue é o pedido do dono."""
     erros = []
     for i, q in enumerate((entrada.get("tool_input") or {}).get("questions") or [], 1):
         rotulo = q.get("header") or f"pergunta {i}"
-        if pede_para_continuar(q):
+        if pede_para_continuar(q) and not pausa_assistida:
             erros.append(MOTIVO_D100.removesuffix("."))
         if not BOA_PRATICA.search(q.get("question") or ""):
             erros.append(f"{rotulo}: explique o porquê pelo nome da boa prática (escreva 'Boa prática: ...' "
@@ -68,14 +69,14 @@ def problemas(entrada: dict) -> list[str]:
 
 
 def main() -> int:
-    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    from config_harness import confirmar, desligado  # harness/configuracao.py (menu de configuração)
     if desligado("gate_pergunta"):
         return 0
     try:
         entrada = json.load(sys.stdin)
     except ValueError:
         return 0
-    erros = problemas(entrada)
+    erros = problemas(entrada, pausa_assistida=confirmar("pausar_entre_tarefas"))
     if erros:
         motivo = "D-041: pergunta ao dono fora do formato. " + "; ".join(erros) + "."
         json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",

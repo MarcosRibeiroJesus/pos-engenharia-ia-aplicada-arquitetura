@@ -7,7 +7,11 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import sys
 from pathlib import Path
+
+for _fluxo in (sys.stdin, sys.stdout, sys.stderr):  # Windows: o evento chega em UTF-8, não na página de código local
+    getattr(_fluxo, "reconfigure", lambda **_: None)(encoding="utf-8")
 
 
 def _modulo():

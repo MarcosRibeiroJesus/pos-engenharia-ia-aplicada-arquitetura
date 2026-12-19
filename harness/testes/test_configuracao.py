@@ -189,6 +189,31 @@ class TestHooks(Base):
         forca = {"tool_name": "Bash", "tool_input": {"command": "git push --force origin x"}, "cwd": "."}
         self.assertEqual(json.loads(self.rodar("gate_execucao", forca))["hookSpecificOutput"]["permissionDecision"], "deny")
 
+    PERGUNTA_SEGUIR = {"tool_name": "AskUserQuestion", "tool_input": {"questions": [{
+        "question": "Boa prática: revisão humana no modo assistido. Tarefa T010 pronta. Posso seguir para a próxima tarefa?",
+        "header": "Seguir", "options": [{"label": "Sim", "description": "segue para a T011"},
+                                        {"label": "Não", "description": "para aqui para você revisar"}]}]}}
+
+    def test_pausa_do_modo_assistido_passa_pelo_gate_da_d100(self):
+        # Não assistido: a D-100 nega pedir licença para continuar.
+        self.assertIn("D-100", self.rodar("gate_pergunta", self.PERGUNTA_SEGUIR))
+        # Assistido com pausa entre tarefas: a pausa é o que o dono pediu.
+        self.cli("modo", "assistido")
+        self.assertEqual(self.rodar("gate_pergunta", self.PERGUNTA_SEGUIR), "")
+        # Assistido sem a pausa: volta a valer a D-100.
+        self.cli("desativar", "pausar_entre_tarefas")
+        self.assertIn("D-100", self.rodar("gate_pergunta", self.PERGUNTA_SEGUIR))
+
+    def test_assistido_nao_dispensa_o_formato_da_pergunta(self):
+        self.cli("modo", "assistido")
+        self.assertIn("deny", self.rodar("gate_pergunta", self.PERGUNTA_RUIM))
+
+    def test_gate_pr_aberto_desligavel(self):
+        self.assertIn("gate_pr_aberto", cfg.FUNCOES)
+        self.assertIsNone(cfg.FUNCOES["gate_pr_aberto"]["travada"])
+        self.cli("desativar", "gate_pr_aberto")
+        self.assertEqual(self.rodar("gate_pr_aberto", {"hook_event_name": "Stop", "cwd": str(self.raiz)}), "")
+
     def test_assistido_pede_confirmacao_de_delegacao(self):
         self.cli("modo", "assistido")
         saida = self.rodar("gate_delegacao", {"tool_name": "Agent", "cwd": str(self.raiz),

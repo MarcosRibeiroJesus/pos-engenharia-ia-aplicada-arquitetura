@@ -57,6 +57,8 @@ FUNCOES: dict[str, dict] = {
                     "descricao": "Compacta a saída do Bash com o rtk (D-067)"},
     "registrar_uso": {"hook": "registrar_uso", "travada": None,
                       "descricao": "Registra o uso de tokens a cada resposta (D-074)"},
+    "gate_pr_aberto": {"hook": "gate_pr_aberto", "travada": None,
+                       "descricao": "Cobra push e PR quando o plano está 100% concluído (D-101)"},
     "gate_sdd": {"hook": "gate_sdd", "travada": "constituição, Artigo I (código só na fase implementar)",
                  "descricao": "Nega edição de código antes da fase implementar"},
     "gate_execucao": {"hook": "gate_execucao",

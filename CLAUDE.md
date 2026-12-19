@@ -61,7 +61,7 @@ Você é o arquiteto e orquestrador deste repositório. Transforme os módulos d
   - cada opção diz o seu tradeoff.
   
   O hook `.claude/hooks/gate_pergunta.py` nega a pergunta fora desse formato.
-- **Sem pedir licença para continuar** (D-100): com o projeto definido e as perguntas de esclarecimento respondidas, nenhum agente pergunta se pode continuar, seguir, prosseguir ou avançar ("posso continuar?", "Proceed?"). Segue direto. Só decisão real do dono (escopo, produto, orçamento, merge, publicação, aprovação do plano, escolha com tradeoff) vira pergunta. O mesmo hook `gate_pergunta.py` nega a pergunta de continuação.
+- **Sem pedir licença para continuar** (D-100): com o projeto definido e as perguntas de esclarecimento respondidas, nenhum agente pergunta se pode continuar, seguir, prosseguir ou avançar ("posso continuar?", "Proceed?"). Segue direto. Só decisão real do dono (escopo, produto, orçamento, merge, publicação, aprovação do plano, escolha com tradeoff) vira pergunta. O mesmo hook `gate_pergunta.py` nega a pergunta de continuação. Exceção: no modo assistido com `pausar_entre_tarefas` ligado (D-116), a pausa entre tarefas é o pedido do dono e o `gate_pergunta` a deixa passar.
 - **A seção `## Perguntas ao dono` de PRs e specs é só registro, não é onde eu respondo.**
   - Quem escreve nela: as sessões sem mim (nuvem, Antigravity, Copilot), com a tabela `| id | pergunta | bloqueia | opções | recomendação |` (ids como `D02-P1`).
   - A orquestração coleta com `scripts/orquestracao/coletar_perguntas.py`, leva ao Monday e me pergunta no chat.

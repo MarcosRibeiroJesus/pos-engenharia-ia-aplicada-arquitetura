@@ -99,6 +99,9 @@ def decidir(evento):
 
 
 def main():
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("gate_pr_aberto"):
+        return 0
     try:
         evento = json.load(sys.stdin)
     except ValueError:
