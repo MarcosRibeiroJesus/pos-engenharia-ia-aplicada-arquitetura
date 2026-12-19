@@ -43,3 +43,9 @@ O Claude Code e o Agent SDK fazem o cache sozinhos: a requisição reaproveita o
 ## Conferência
 - Rode `python3 -m unittest harness/test_harness.py`; ele inclui `harness/testes/test_economia.py`, que confere que as sete regras continuam no `AGENTS.md`.
 - Registre o uso ao fechar a entrega (seção 7 do `CLAUDE.md`).
+
+## Painel de economia por peça (D-114)
+- `python3 harness/economia.py relatorio` (texto) ou `painel` (HTML em `docs/uso/economia-harness.html`).
+- Cada peça aparece com tokens, dólares equivalentes de API (a assinatura cobra valor fixo) e a fonte: `medido` (conta direta sobre `harness/uso/`), `estimativa` (contrafactual declarado, como "se tudo fosse Opus") ou `nao-medido` (sem número, nunca inventado).
+- Preços em `harness/economia.py` (`PRECOS`), da referência oficial da Anthropic; atualize junto com a data em `FONTE_PRECOS`.
+- Peça nova de economia só entra com um sinal de medição; até lá fica `nao-medido` com o que falta medir.

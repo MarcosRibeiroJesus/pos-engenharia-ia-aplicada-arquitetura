@@ -101,3 +101,5 @@ Estas regras valem para todo agente e para todo disparo de subagente. Cada uma n
 7. **Arquivo relido (`arquivo_relido`):** não releia arquivo que não mudou. O briefing do subagente leva o trecho exato ou um resumo, não o arquivo inteiro.
 
 O registro de uso (seção 7 do `CLAUDE.md`, `harness/uso/`) continua obrigatório: é ele que mostra se estas regras estão funcionando.
+
+**Painel de economia por peça** (D-114): `python3 harness/economia.py relatorio` (ou `painel`, que gera `docs/uso/economia-harness.html`) mostra, em tokens e em dólares equivalentes de API, quanto cada peça do harness economiza (cache de prompt, modelo por tarefa, cache de testes, rtk) e marca cada número como `medido`, `estimativa` ou `nao-medido`. Peça nova de economia entra no painel com a sua fonte de medição.

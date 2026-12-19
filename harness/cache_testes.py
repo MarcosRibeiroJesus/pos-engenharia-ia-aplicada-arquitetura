@@ -120,6 +120,7 @@ def rodar(raiz: Path, nome: str, comando: list[str], variaveis: list[str], sem_c
         if _registro_valido(reg, k, tree, comando, agora()):
             print(f"cache: {nome} verde para este código (rodado há {int((agora() - reg['quando']) // 60)} min, "
                   f"{reg['duracao_s']:.0f} s poupados). Rode com --sem-cache para repetir.")
+            registrar_acerto(raiz, reg, agora())
             return 0
     inicio = agora()
     r = subprocess.run(comando, cwd=raiz, capture_output=True, text=True)
@@ -135,8 +136,46 @@ def rodar(raiz: Path, nome: str, comando: list[str], variaveis: list[str], sem_c
             print("cache: o código mudou durante a execução; resultado não guardado.")
         else:
             arq.write_text(json.dumps({"nome": nome, "chave": k, "tree": tree, "comando": comando, "saida": 0,
-                                       "quando": agora(), "duracao_s": agora() - inicio}), encoding="utf-8")
+                                       "quando": agora(), "duracao_s": agora() - inicio,
+                                       "bytes_omitidos": len("\n".join(saida[:-LINHAS_RESUMO]).encode())}),
+                          encoding="utf-8")
     return r.returncode
+
+
+def registrar_acerto(raiz: Path, reg: dict, quando: float) -> None:
+    """Economia observável (painel de economia): um arquivo por worktree e dia em harness/uso/economia/,
+    que o pre-commit inclui como o resto do registro de uso. Só números; nunca derruba o comando.
+    O registro vem de commits (dado de terceiros): recusa symlink e caminho fora da pasta, e ignora
+    conteúdo que não seja objeto com números finitos."""
+    import hashlib
+    import math
+    try:
+        base = raiz / "harness" / "uso" / "economia"
+        if base.is_symlink() or (raiz / "harness" / "uso").is_symlink():
+            return
+        dia = time.strftime("%Y-%m-%d", time.gmtime(quando))
+        h = hashlib.sha256(str(raiz.resolve()).encode()).hexdigest()[:8]
+        arq = base / f"cache-testes-{dia}-{h}.json"
+        base.mkdir(parents=True, exist_ok=True)
+        if arq.is_symlink() or arq.resolve().parent != base.resolve():
+            return
+
+        def num(d, k):
+            v = d.get(k, 0) if isinstance(d, dict) else 0
+            return float(v) if isinstance(v, (int, float)) and math.isfinite(v) and v >= 0 else 0.0
+
+        try:
+            atual = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {}
+        except ValueError:
+            atual = {}
+        novo = {"peca": "cache-testes", "dia": dia, "acertos": int(num(atual, "acertos")) + 1,
+                "segundos": round(num(atual, "segundos") + num(reg, "duracao_s"), 1),
+                "bytes_omitidos": int(num(atual, "bytes_omitidos") + num(reg, "bytes_omitidos"))}
+        fd = os.open(arq, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o644)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(novo) + "\n")
+    except Exception:  # noqa: BLE001 - registro de economia nunca muda o resultado do teste
+        pass
 
 
 def limpar(raiz: Path) -> None:

@@ -105,6 +105,7 @@ class TestObservabilidadeDeErros(unittest.TestCase):
         self.assertEqual(r["chamadas"], 6)
         self.assertEqual(r["erros"], 5)
         self.assertEqual(r["por_tipo"], {"validacao": 2, "transitorio": 1, "nativa": 1, "sem_contrato": 1})
+        self.assertEqual(ef.classificar("Bash", "Permission denied by the user"), "permissao")
         self.assertEqual(r["retentativas_indevidas"], 1)
 
     def test_hook_grava_erros_e_relatorio_soma(self):

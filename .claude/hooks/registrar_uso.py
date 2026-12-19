@@ -73,7 +73,15 @@ def erros_ferramenta(transcript: Path, raiz: Path) -> dict | None:
     try:
         sys.path.insert(0, str(raiz / "harness"))
         import erros_ferramenta as ef
-        return ef.observar(arquivos_da_sessao(transcript))
+        resumo = ef.observar(arquivos_da_sessao(transcript))
+        try:  # base SQLite local com uma linha por chamada (D-115); falha aqui não perde o resumo
+            import observabilidade as obs
+            con = obs.abrir(obs.caminho_base(raiz))
+            obs.gravar_sessao(con, arquivos_da_sessao(transcript), transcript.stem, branch(raiz))
+            con.close()
+        except Exception:  # noqa: BLE001
+            pass
+        return resumo
     except Exception:  # noqa: BLE001 - observabilidade não pode quebrar o registro de uso
         return None
     finally:
