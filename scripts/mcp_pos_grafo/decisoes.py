@@ -236,30 +236,22 @@ class ServicoDecisoes:
             self._texto, self._grafo = texto, GrafoDecisoes(texto, self._projetos())
         return self._grafo
 
-    @staticmethod
-    def _erro(categoria: str, mensagem: str, retentavel: bool) -> dict[str, Any]:
-        # Contrato D-112: o tipo diz ao agente o que fazer; só o transitório se retenta.
-        # Tipo literal em cada caso, para o gate estático do contrato (harness/erros_ferramenta.py) conferir.
-        if retentavel:
-            return {"isError": True, "tipo": "transitorio", "categoria": categoria, "retentavel": True,
-                    "mensagem": mensagem}
-        if categoria == "nao_encontrada":
-            return {"isError": True, "tipo": "negocio", "categoria": categoria, "retentavel": False,
-                    "mensagem": mensagem}
-        return {"isError": True, "tipo": "validacao", "categoria": categoria, "retentavel": False,
-                "mensagem": mensagem}
+    # Contrato D-112: o tipo diz ao agente o que fazer; só o transitório se retenta. Cada erro é um
+    # dicionário literal para o gate estático do contrato (harness/erros_ferramenta.py) conferir.
 
     def buscar_decisoes(self, termo=None, arquivo=None, projeto=None, incluir_substituidas=False,
                         limite=10) -> dict[str, Any]:
         if not any((termo, arquivo, projeto)):
-            return self._erro("parametro_obrigatorio_ausente",
-                              "Informe pelo menos um de `termo`, `arquivo` ou `projeto`.", False)
+            return {"isError": True, "tipo": "validacao", "categoria": "parametro_obrigatorio_ausente", "retentavel": False,
+                    "mensagem": "Informe pelo menos um de `termo`, `arquivo` ou `projeto`."}
         if not 1 <= limite <= 25:
-            return self._erro("parametro_invalido", "O parâmetro `limite` deve estar entre 1 e 25.", False)
+            return {"isError": True, "tipo": "validacao", "categoria": "parametro_invalido", "retentavel": False,
+                    "mensagem": "O parâmetro `limite` deve estar entre 1 e 25."}
         try:
             g = self.grafo()
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
-            return self._erro("memoria_indisponivel", f"Não consegui ler a memória compartilhada: {e}. Tente de novo em alguns segundos.", True)
+            return {"isError": True, "tipo": "transitorio", "categoria": "memoria_indisponivel", "retentavel": True,
+                    "mensagem": f"Não consegui ler a memória compartilhada: {e}. Tente de novo em alguns segundos."}
         res = g.buscar(termo, arquivo, projeto, bool(incluir_substituidas), limite)
         return {"isError": False, "total": len(res), "decisoes": res,
                 "fonte": f"{RAMO}:HISTORICO.md"}
@@ -267,12 +259,15 @@ class ServicoDecisoes:
     def obter_decisao(self, id_decisao: str) -> dict[str, Any]:
         if not isinstance(id_decisao, str) or not (ID_D.fullmatch(id_decisao.strip().upper())
                                                    or ID_PERGUNTA.fullmatch(id_decisao.strip().upper())):
-            return self._erro("parametro_invalido", "O `id` deve ser como `D-042` ou `D02-P6`.", False)
+            return {"isError": True, "tipo": "validacao", "categoria": "parametro_invalido", "retentavel": False,
+                    "mensagem": "O `id` deve ser como `D-042` ou `D02-P6`."}
         try:
             g = self.grafo()
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
-            return self._erro("memoria_indisponivel", f"Não consegui ler a memória compartilhada: {e}. Tente de novo em alguns segundos.", True)
+            return {"isError": True, "tipo": "transitorio", "categoria": "memoria_indisponivel", "retentavel": True,
+                    "mensagem": f"Não consegui ler a memória compartilhada: {e}. Tente de novo em alguns segundos."}
         d = g.obter(id_decisao)
         if d is None:
-            return self._erro("nao_encontrada", f"Decisão {id_decisao} não encontrada no histórico; use `buscar_decisoes` com um termo para achar o id.", False)
+            return {"isError": True, "tipo": "negocio", "categoria": "nao_encontrada", "retentavel": False,
+                    "mensagem": f"Decisão {id_decisao} não encontrada no histórico; use `buscar_decisoes` com um termo para achar o id."}
         return {"isError": False, "decisao": d, "fonte": f"{RAMO}:HISTORICO.md"}
