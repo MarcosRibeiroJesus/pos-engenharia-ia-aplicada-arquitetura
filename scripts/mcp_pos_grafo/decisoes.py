@@ -239,8 +239,15 @@ class ServicoDecisoes:
     @staticmethod
     def _erro(categoria: str, mensagem: str, retentavel: bool) -> dict[str, Any]:
         # Contrato D-112: o tipo diz ao agente o que fazer; só o transitório se retenta.
-        tipo = "transitorio" if retentavel else ("negocio" if categoria == "nao_encontrada" else "validacao")
-        return {"isError": True, "tipo": tipo, "categoria": categoria, "retentavel": retentavel, "mensagem": mensagem}
+        # Tipo literal em cada caso, para o gate estático do contrato (harness/erros_ferramenta.py) conferir.
+        if retentavel:
+            return {"isError": True, "tipo": "transitorio", "categoria": categoria, "retentavel": True,
+                    "mensagem": mensagem}
+        if categoria == "nao_encontrada":
+            return {"isError": True, "tipo": "negocio", "categoria": categoria, "retentavel": False,
+                    "mensagem": mensagem}
+        return {"isError": True, "tipo": "validacao", "categoria": categoria, "retentavel": False,
+                "mensagem": mensagem}
 
     def buscar_decisoes(self, termo=None, arquivo=None, projeto=None, incluir_substituidas=False,
                         limite=10) -> dict[str, Any]:
