@@ -1,6 +1,6 @@
 # Versão do harness
 
-**Versão atual: 0.7.2** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
+**Versão atual: 0.7.3** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
 
 ## Critérios para a 1.0 (estável e testada)
 | # | Critério | Como se prova | Situação |
@@ -15,6 +15,9 @@
 | 8 | Documentação | README do harness com instalação em no máximo 5 passos | pendente |
 
 ## Histórico
+- **0.7.3:**
+  - D-100 (seguir sem pedir licença): o `gate_pergunta.py` nega a pergunta que só pede permissão para continuar (enunciado ou opções só sim/não/continuar/parar), com motivo citando a D-100; decisão real com tradeoff continua passando. Regra no `CLAUDE.md`, no `AGENTS.md` e na skill `executar-tarefas` (e cópia em `.agents/skills/`). Testes em `harness/testes/test_regras_do_dono.py`.
+  - critério afetado: 2 (gates estáveis: regra de conversa que era só convenção virou gate programático).
 - **0.7.2:** a auditoria falha se não conseguir ler `DECISOES.md` no ramo obtido; a skill `decisao-do-dono` explica como consultar o índice em branches defasados. Critérios afetados: 2 (gates estáveis) e 7 (teste da auditoria com memória incompleta).
 - **0.7.1:**
   - compactação de `DECISOES.md` e teto de 8 KB (`MAX_BYTES_DECISOES = 8192`) em `harness/memoria.py auditar` (D-079): `DECISOES.md` mantém por extenso só `## Projetos`, `## Pendências` e o delta de decisões ainda não absorvidas nos manuais do `main`; decisões já incorporadas em `CLAUDE.md`, `AGENTS.md`, skills, hooks ou `harness/estado.json` ficam num índice compacto de 1 linha. Regra documentada em `CLAUDE.md` e na skill `decisao-do-dono`, com testes em `test_memoria.py` e `test_regras_do_dono.py`.
