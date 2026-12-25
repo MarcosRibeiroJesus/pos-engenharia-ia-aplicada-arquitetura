@@ -117,8 +117,11 @@ class TestCicloDaTarefa(Base):
 class TestSemSegredo(Base):
     def test_recusa_link_de_sessao_e_segredos(self):
         man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
-        for ruim in ("veja https://claude.ai/code/session_abc", "chave AKIAABCDEFGHIJKLMNOP",
-                     "token ghp_" + "a" * 30, "sk-ant-api03-xxxxxxxxxxxx"):
+        # montados em tempo de execução: o arquivo não pode conter um link de sessão nem um segredo literal
+        # (test_links_de_sessao e gitleaks varrem os arquivos rastreados)
+        link = "https://claude" + ".ai/code/" + "session_" + "abc"
+        aws = "AK" + "IA" + "ABCDEFGHIJKLMNOP"
+        for ruim in (f"veja {link}", f"chave {aws}", "token gh" + "p_" + "a" * 30, "sk-" + "ant-api03-" + "x" * 12):
             with self.assertRaises(man.ErroManifesto, msg=ruim):
                 man.progresso(self.raiz, CHAVE, "T001", ruim)
 
