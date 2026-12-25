@@ -1,0 +1,14 @@
+{
+  "sessao": "94206794-3df8-59c6-8d04-0164ee13eaf3",
+  "branch": "claude/gallant-planck-66rn6u",
+  "atualizado": "2026-12-25T02:53:55+00:00",
+  "modelos": {
+    "claude-opus-5-6": {
+      "requisicoes": 3,
+      "input": 6,
+      "cache_write": 78488,
+      "cache_read": 304970,
+      "output": 3564
+    }
+  }
+}
