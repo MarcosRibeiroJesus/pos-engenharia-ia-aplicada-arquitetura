@@ -21,6 +21,7 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 - **Cache de prompt** (D-110): automático; não troque modelo, MCP ou plugin no meio da tarefa; TTL de 1 h só nos especialistas com comando longo.
 - **Cache de testes** (D-111): `harness/cache_testes.py rodar`; verificação de tarefa delegada com `--sem-cache`; Floci, rede e AWS sempre direto.
 - **Erros de ferramenta** (D-112): `tipo`, `retentavel` só no transitório, mensagem que orienta, vazio não é erro; observado por sessão no hook de uso.
+- **Manifesto dos subagentes** (D-117): estado de cada tarefa delegada em `harness/manifestos/<chave>.json`; bloco `manifesto.py contexto` em todo briefing; após crash, `manifesto.py retomar` só com o que falta (gate `gate_manifesto.py`, PR aberto).
 - **Evals do harness** (D-113): gate sobre gravações; modelo real só quando skill ou prompt mudar.
 - **Economia e observabilidade** (D-114, D-115): `harness/economia.py` por peça; `harness/observabilidade.py piores --por modelo|tool|mcp` (SQLite local).
 - **security-audit antes de PR** (D-102): diff review da skill da Cloudflare no HEAD antes de abrir PR; gate no `gate_entrega.py` (branch `harness/regra-security-audit`).
