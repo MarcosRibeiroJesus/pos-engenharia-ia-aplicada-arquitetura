@@ -416,6 +416,18 @@ class TestRevisaoDaRetomada(Base):
         bloco.encode("utf-8").decode("utf-8")  # nenhum caractere partido
 
 
+    def test_pendencia_longa_sobrevive_ao_teto_minimo(self):
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        emoji = "\U0001F600"
+        man.progresso(self.raiz, CHAVE, "T001", "falta isto " + emoji * 800, arquivos=["a" * 190] * 1)
+        man.falhar(self.raiz, CHAVE, "T001", emoji * 400, pendente="falta isto " + emoji * 800)
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        bloco = man.contexto(self.raiz, CHAVE, "T001", max_bytes=man.MIN_BYTES_CONTEXTO)
+        self.assertLessEqual(len(bloco.encode("utf-8")), man.MIN_BYTES_CONTEXTO)
+        self.assertIn("parou com isto pendente: falta isto", bloco)
+        self.assertIn("cortado; texto inteiro no manifesto", bloco)
+        self.assertIn("Manifesto-tarefa: T001", bloco)
+
     def test_teto_que_nao_cabe_o_cabecalho_e_recusado(self):
         man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
         with self.assertRaises(man.ErroManifesto):
