@@ -1,6 +1,6 @@
 # Versão do harness
 
-**Versão atual: 0.7.0** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
+**Versão atual: 0.7.3** (pré-estável). O pacote npx só será criado depois da versão estável e testada (D-027), e publicar é decisão do dono.
 
 ## Critérios para a 1.0 (estável e testada)
 | # | Critério | Como se prova | Situação |
@@ -15,6 +15,8 @@
 | 8 | Documentação | README do harness com instalação em no máximo 5 passos | pendente |
 
 ## Histórico
+- **0.7.3:** (independente dos PRs #83, #85 e #74, que usam 0.7.1 e 0.7.2)
+  - Manifesto de estado dos subagentes (D-117): `harness/manifesto.py` grava em `harness/manifestos/<chave>.json` (escrita atômica com lock) o estado de cada tarefa delegada: status, tentativas, arquivos, fatos, ponto de parada e commit. `contexto` gera o bloco que o coordenador cola em todo briefing; `retomar` reconcilia com o git e o `tasks.md` depois de uma queda e lista só o que falta, de forma idempotente. Hook `PreToolUse` `.claude/hooks/gate_manifesto.py` nega, na fase `implementar`, disparo de especialista sem a linha `Manifesto:` atual ou de tarefa já concluída. Skills `executar-tarefas` e `retomar`, `CLAUDE.md` e `AGENTS.md` §8. Testes em `harness/testes/test_manifesto.py` e `.claude/hooks/test_gate_manifesto.py`. Depois da revisão do PR: `entregar` grava o relato antes do commit, `reabrir` abre a correção pedida pelo CI, a entrega precisa citar a chave do projeto, `git revert` reabre a tarefa, a marca `[x]` só conta comitada, `[DONO]` e `[BLOQUEADO]` ficam fora de `a fazer`, o lock é do sistema operacional e o gate confere a tarefa do bloco. Critério 2 (gates estáveis) e 7 (testes) afetados.
 - **0.7.0:**
   - destroy automático padrão de 6 h após a subida (decisão do dono); o teto de 24 h (D-024) continua valendo para `estender` e para o máximo do apply. `harness/infra.py` e o modelo `harness/modelos/apply.yml` mudam. O workflow real `.github/workflows/*-apply.yml` ainda tem 24 e precisa ser ajustado por revisão humana (as regras proíbem agentes de alterar `.github/workflows/`).
   - hook de 230 mil tokens (D-076) passa a salvar o estado da sessão em `harness/handoff/<sessao>.json` (gitignorado) e a pedir ao dono que decida fechar ou continuar. A memória compartilhada não é escrita pelo hook: só a orquestração grava nela.

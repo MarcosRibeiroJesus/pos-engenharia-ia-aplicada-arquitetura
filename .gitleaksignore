@@ -1,2 +1,4 @@
 ﻿# Falso positivo em fixture sintetica de teste (ja substituida no commit d27f230)
 4bbfd3199ca56fffed5e0c80f4a00a3071d83cd7:apps/painel-ia/test/provedores.test.js:generic-api-key:38
+# Falso positivo: chave AWS sintetica na fixture de teste do manifesto (D-117), substituida por valor montado em tempo de execucao no commit seguinte
+e11ee8490154e3e182dca992318cf05769e78aa2:harness/testes/test_manifesto.py:aws-access-token:120

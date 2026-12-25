@@ -82,6 +82,7 @@ especificar → esclarecer → planejar → tarefas → analisar → implementar
   - O briefing começa com `Projeto: <chave>`. Um disparo avulso aprovado pelo dono leva `Aprovação do dono: <palavras dele e quando>`.
   - A aprovação do plano só é registrada depois que o dono aprova: `python3 harness/estado.py aprovar-plano <chave> --fonte "..."`. Plano alterado depois disso exige nova aprovação.
   - No Claude Code, o hook `gate_delegacao.py` aplica a regra.
+- **Manifesto de estado dos subagentes** (D-117): o coordenador grava cada tarefa delegada em `harness/manifestos/<chave>.json` (`python3 harness/manifesto.py iniciar|progresso|entregar|concluir|falhar|reabrir`), cola o bloco de `manifesto.py contexto <chave> --tarefa <Txxx>` em todo briefing (o especialista não herda o histórico do coordenador) e, depois de uma queda, roda `manifesto.py retomar <chave>` para repassar só o que falta, sem repetir o que já foi feito. No Claude Code o hook `gate_manifesto.py` nega o disparo na fase `implementar` sem o manifesto atual; Antigravity e Copilot seguem a regra por conta própria.
 - **Decisão do dono vira regra ou skill no mesmo turno** (D-025). Use a skill `decisao-do-dono`.
 
 ## 9. Economia de tokens (obrigatória)

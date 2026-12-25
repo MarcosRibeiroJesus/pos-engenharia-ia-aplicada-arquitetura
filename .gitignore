@@ -50,3 +50,7 @@ harness/handoff/
 
 # volume local do banco de grafo da Pós (D-001, D-079): dados locais, nunca commitados
 .neo4j-data/
+
+# manifesto dos subagentes (D-117): o JSON é versionado; lock e temporário de escrita atômica não
+harness/manifestos/.*.lock
+harness/manifestos/.*.tmp

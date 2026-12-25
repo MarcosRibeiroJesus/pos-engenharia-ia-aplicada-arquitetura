@@ -17,10 +17,10 @@ Você começa sem memória das sessões anteriores. A continuidade está em arqu
    - o que falta;
    - os ids das decisões aplicadas;
    - as perguntas abertas.
-4. Rode os testes do projeto antes de mudar qualquer coisa: o estado precisa estar verde.
+4. Rode os testes do projeto antes de mudar qualquer coisa: o estado precisa estar verde. A exceção é a retomada depois de uma queda: se só o teste da tarefa interrompida está vermelho e ele corresponde ao pendente registrado no manifesto (`manifesto.py retomar`), esse teste é o ponto de partida da tarefa. Diagnostique e continue; não conclua nada com teste vermelho.
 5. **Escolha o trabalho pela fase.**
    - Fase `especificar` a `analisar`: use a skill da fase.
-   - Fase `implementar`: pegue a **primeira** tarefa não marcada de `tasks.md`, e só ela (skill `sdd-implementar`).
+   - Fase `implementar`: rode antes `python3 harness/manifesto.py retomar <chave>` (D-117). Depois de uma queda, ele separa o que já foi feito (não refaça) do que foi interrompido (retome com o bloco de `manifesto.py contexto`). Então pegue a **primeira tarefa elegível** da lista `a fazer`, e só ela (skill `sdd-implementar` ou `executar-tarefas`): a lista já deixa de fora `[DONO]` e `[BLOQUEADO: ...]`; pule também a que tem dependência pendente no `tasks.md`.
 6. **Ao terminar a sessão:**
    - acrescente uma linha em `harness/progresso.md`: data, projeto, sessão, o que foi feito, testes e próxima tarefa;
    - faça commit com mensagem descritiva.
