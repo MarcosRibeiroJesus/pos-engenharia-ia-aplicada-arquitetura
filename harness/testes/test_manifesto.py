@@ -403,6 +403,19 @@ class TestRevisaoDaRetomada(Base):
         self.assertIn("Manifesto-tarefa: T001", bloco)
 
 
+    def test_teto_conta_bytes_com_caracteres_multibyte(self):
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        emoji = "\U0001F600"
+        man.progresso(self.raiz, CHAVE, "T001", emoji * 800,
+                      arquivos=[f"{i}" + emoji * 199 for i in range(5)])
+        man.falhar(self.raiz, CHAVE, "T001", emoji * 400, pendente=emoji * 800)
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        bloco = man.contexto(self.raiz, CHAVE, "T001")
+        self.assertLessEqual(len(bloco.encode("utf-8")), man.MAX_BYTES_CONTEXTO)
+        self.assertIn("Manifesto-tarefa: T001", bloco)
+        bloco.encode("utf-8").decode("utf-8")  # nenhum caractere partido
+
+
 class TestContextoDoBriefing(Base):
     def test_traz_sha_feito_e_fatos(self):
         man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")

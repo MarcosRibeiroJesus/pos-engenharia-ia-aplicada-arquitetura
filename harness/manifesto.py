@@ -572,15 +572,28 @@ def retomar(raiz: Path, chave: str) -> dict:
 
 # ---------------------------------------------------------------- bloco do briefing
 
+def _bytes(texto: str) -> int:
+    return len(texto.encode("utf-8"))
+
+
 def _juntar_ate(itens: list[str], limite: int, sep: str = ", ") -> str:
-    """Junta itens até `limite` caracteres e diz quantos ficaram de fora."""
+    """Junta itens até `limite` bytes em UTF-8 e diz quantos ficaram de fora."""
     saida, total = [], 0
     for i, it in enumerate(itens):
-        if total + len(it) + len(sep) > limite:
+        if total + _bytes(it) + _bytes(sep) > limite:
             return sep.join(saida) + f"{sep}(+{len(itens) - i} no manifesto)"
         saida.append(it)
-        total += len(it) + len(sep)
+        total += _bytes(it) + _bytes(sep)
     return sep.join(saida)
+
+
+def _cortar_bytes(texto: str, limite: int) -> str:
+    """Último recurso do teto: corta no limite de bytes sem partir um caractere e marca o corte."""
+    marca = "\n(bloco cortado no teto; o resto está no manifesto)\n"
+    if _bytes(texto) <= limite:
+        return texto
+    corpo = texto.encode("utf-8")[: max(0, limite - _bytes(marca))].decode("utf-8", errors="ignore")
+    return corpo.rsplit("\n", 1)[0] + marca
 
 
 def contexto(raiz: Path, chave: str, tarefa: str | None = None, max_bytes: int = MAX_BYTES_CONTEXTO) -> str:
@@ -652,9 +665,9 @@ def contexto(raiz: Path, chave: str, tarefa: str | None = None, max_bytes: int =
         else:
             n_feitas -= 1
         bloco = montar(n_feitas, n_fatos)
-    if len(bloco.encode("utf-8")) > max_bytes:
+    if _bytes(bloco) > max_bytes:
         bloco = montar(0, 0, com_outras=False)
-    return bloco
+    return _cortar_bytes(bloco, max_bytes)
 
 
 def status(raiz: Path, chave: str) -> str:
