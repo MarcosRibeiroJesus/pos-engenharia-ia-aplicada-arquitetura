@@ -322,6 +322,9 @@ class TestRevisaoDaRetomada(Base):
         (self.raiz / "outro.txt").write_text("x", encoding="utf-8")
         sh(self.raiz, "git", "add", "-A")
         sh(self.raiz, "git", "commit", "-q", "-m", "feat(98-outro): T001 entrega de outro projeto")
+        (self.raiz / "outro2.txt").write_text("x", encoding="utf-8")
+        sh(self.raiz, "git", "add", "-A")
+        sh(self.raiz, "git", "commit", "-q", "-m", f"feat(98-outro): T001 integra {CHAVE}")  # chave fora do escopo
         r = man.retomar(self.raiz, CHAVE)
         self.assertEqual(r["interrompidas"], ["T001"])
 

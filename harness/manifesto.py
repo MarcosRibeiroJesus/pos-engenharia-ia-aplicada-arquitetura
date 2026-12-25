@@ -442,14 +442,14 @@ def _instante(iso: str) -> datetime:
 def commit_da_tarefa(raiz: Path, chave: str, tarefa: str, desde: str | None = None) -> str | None:
     """O commit mais novo do HEAD que entrega a tarefa DESTE projeto (`feat(<chave>): T041 ...`).
 
-    O assunto precisa citar a chave do projeto e o id da tarefa, porque os ids se repetem entre
-    projetos. Reversões e commits só do manifesto não contam como entrega.
+    O assunto precisa ter a chave do projeto como escopo (`tipo(<chave>): ...`) e citar o id da tarefa,
+    porque os ids se repetem entre projetos e outro projeto pode citar esta chave no texto. Reversões e commits só do manifesto não contam como entrega.
     """
     saida = _git(raiz, "log", "--format=%H%x09%cI%x09%s", "-n", "500", "HEAD")
     if not saida:
         return None
     marca = re.compile(rf"(?<![A-Za-z0-9]){re.escape(tarefa)}(?![0-9A-Za-z])")
-    escopo = re.compile(rf"(?<![A-Za-z0-9._-]){re.escape(chave)}(?![A-Za-z0-9._-])")
+    escopo = re.compile(rf"^[a-z]+\({re.escape(chave)}\)!?:\s")  # `tipo(<chave>): ...`, o formato da skill
     for linha in saida.splitlines():
         h, quando, assunto = (linha.split("\t", 2) + ["", ""])[:3]
         if assunto.startswith(("Revert", "Reapply", PREFIXO_COMMIT)):
