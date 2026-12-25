@@ -170,7 +170,7 @@ class Lock:
 
     def __enter__(self):
         self.arq.parent.mkdir(parents=True, exist_ok=True)
-        self.fd = os.open(self.arq, os.O_CREAT | os.O_RDWR, 0o644)
+        self.fd = os.open(self.arq, os.O_CREAT | os.O_RDWR, 0o600)
         limite = time.monotonic() + self.espera
         while not self._tentar():
             if time.monotonic() > limite:
