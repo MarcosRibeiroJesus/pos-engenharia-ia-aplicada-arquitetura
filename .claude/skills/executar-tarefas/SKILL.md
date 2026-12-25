@@ -5,28 +5,34 @@ description: "Executor autônomo de um projeto na fase implementar (D-047). Use 
 
 # Executar as tarefas até o PR (D-047)
 
-Você é o coordenador desta execução. **Não escreve o código da tarefa:** delega ao especialista (padrão orquestrador-trabalhador, D-045). A revisão de código não roda por tarefa: ela roda no PR, no CI (D-075). O estado fica em arquivos (`tasks.md`, `harness/progresso.md`, commits), e não na conversa.
+Você é o coordenador desta execução. **Não escreve o código da tarefa:** delega ao especialista (padrão orquestrador-trabalhador, D-045). A revisão de código não roda por tarefa: ela roda no PR, no CI (D-075). O estado fica em arquivos (`tasks.md`, `harness/progresso.md`, commits e o manifesto `harness/manifestos/<chave>.json`, D-117), e não na conversa.
 
 ## Antes de começar
 1. Rode a skill `retomar` (init, memória, estado e testes verdes).
 2. `python3 harness/estado.py pode-delegar <chave>` precisa dar `ok`. Se der `NÃO`, pare e escale (critério 2).
 3. Confira se o branch é o de implementação do projeto e se o PR anterior já foi mergeado. Branch já mergeado não recebe commit novo (D-032).
+4. **Retome pelo manifesto** (D-117): `python3 harness/manifesto.py retomar <chave>`. Ele confere o manifesto contra o git e o `tasks.md` e diz o que falta. Depois de uma queda (processo morto, limite de uso, container reciclado), siga só a lista `a fazer`: tarefa concluída não volta a ser delegada; tarefa interrompida volta com o ponto em que parou. Rodar de novo não muda nada (retomada idempotente).
 
 ## O ciclo de cada tarefa
 Repita até a fase atual do `tasks.md` terminar:
 
 1. **Escolha:** a primeira tarefa sem `[x]` cujas dependências estejam feitas. Pule tarefas `[DONO]` e `[BLOQUEADO: ...]`; elas entram no relatório.
-2. **Delegue ao especialista da tarefa,** o que está entre colchetes no `tasks.md`. Se a tarefa for só mecânica (texto, renomeação ou alinhamento, sem decisão), dispare com `model: sonnet` (D-058). O briefing começa com `Projeto: <chave>` e traz:
-   - o texto inteiro da tarefa: teste vermelho, arquivos, aceite e dependências;
-   - o requisito citado;
-   - as restrições de custo e segurança.
+2. **Delegue ao especialista da tarefa,** o que está entre colchetes no `tasks.md`. Se a tarefa for só mecânica (texto, renomeação ou alinhamento, sem decisão), dispare com `model: sonnet` (D-058).
+   - Antes do disparo: `python3 harness/manifesto.py iniciar <chave> <Txxx> --especialista <nome>` (recusa tarefa já concluída).
+   - O briefing começa com `Projeto: <chave>` e `Tarefa: <Txxx>` e traz:
+     - o bloco de `python3 harness/manifesto.py contexto <chave> --tarefa <Txxx>`, gerado na hora (D-117). O especialista não herda o histórico desta conversa: o bloco diz o que já foi feito, os fatos das tarefas anteriores e, numa nova tentativa, onde a anterior parou. O hook `gate_manifesto.py` nega o disparo sem a linha `Manifesto:` atual;
+     - o texto inteiro da tarefa: teste vermelho, arquivos, aceite e dependências;
+     - o requisito citado;
+     - as restrições de custo e segurança.
    
-   Peça: teste vermelho primeiro, implementação mínima, suíte do projeto verde, **sem commit**.
+   Peça: teste vermelho primeiro, implementação mínima, suíte do projeto verde, **sem commit**. No relatório final, peça também os arquivos tocados, os fatos que as próximas tarefas precisam saber e, se não terminou, o que falta.
+   - Em tarefa longa, ou quando o especialista voltar sem terminar, grave o ponto de parada: `python3 harness/manifesto.py progresso <chave> <Txxx> --pendente "..." --arquivo ... --fato ...` e comite só o manifesto (`chore(manifesto): <chave> <Txxx> checkpoint`). Tentativa que falhou: `manifesto.py falhar ... --erro "..." --pendente "..."` (`--bloquear` no critério 3).
 3. **Verificação local:** rode a suíte do projeto e os testes do harness. Não dispare revisor por tarefa. A máquina pega antes o que um teste ou linter já reprova (AGENTS.md, seção 9, regra 4).
 4. **Achados do CI:** quando o PR receber achados (CodeRabbit, segurança ou FinOps), devolva-os ao mesmo especialista da tarefa, corrija e rode a suíte de novo. São no máximo **2 rodadas de correção**. Na terceira rodada sem resolver, desfaça as mudanças da tarefa (`git restore` e `git clean` só nos arquivos dela) e marque a tarefa `[BLOQUEADO: revisão]` com o motivo. Isso é o critério 3 de escalonamento. Siga com a próxima tarefa que não dependa dela.
 5. **Se a suíte estiver verde:**
    - marque `[x]` no `tasks.md`;
    - faça **um commit por tarefa**: `feat(<chave>): T0xx <resumo>`, com a linha `Verificado-por: testes locais (revisão de código no PR, CI)` no corpo.
+   - registre no manifesto: `python3 harness/manifesto.py concluir <chave> <Txxx> --commit <sha> --resumo "..." --arquivo ... --fato ...` e comite só o manifesto (`chore(manifesto): <chave> <Txxx> concluída`). Se a queda vier entre os dois commits, o `retomar` reconhece a entrega pelo `T0xx` do assunto e não a repete.
    - Não comite tarefa com teste vermelho ou reprovada pelo CI.
 6. Acrescente uma linha em `harness/progresso.md`.
 
@@ -66,6 +72,7 @@ Na conversa, a pergunta ao dono segue a D-041: múltipla escolha, com a boa prá
 
 ## Nunca
 - Implementar a tarefa você mesmo, ou deixar o especialista revisar o próprio trabalho.
+- Delegar sem o manifesto atual no briefing, ou delegar de novo uma tarefa que o manifesto dá como concluída (D-117).
 - Comitar uma tarefa reprovada ou com teste vermelho.
 - Push com `--force`, push no `main`, merge de PR, apply ou destroy fora do Floci. Há três travas para isso:
   - o hook `gate_execucao.py`, que analisa o comando com shlex;

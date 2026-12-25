@@ -20,7 +20,7 @@ Você começa sem memória das sessões anteriores. A continuidade está em arqu
 4. Rode os testes do projeto antes de mudar qualquer coisa: o estado precisa estar verde.
 5. **Escolha o trabalho pela fase.**
    - Fase `especificar` a `analisar`: use a skill da fase.
-   - Fase `implementar`: pegue a **primeira** tarefa não marcada de `tasks.md`, e só ela (skill `sdd-implementar`).
+   - Fase `implementar`: rode antes `python3 harness/manifesto.py retomar <chave>` (D-117). Depois de uma queda, ele separa o que já foi feito (não refaça) do que foi interrompido (retome com o bloco de `manifesto.py contexto`). Então pegue a **primeira** tarefa da lista `a fazer`, e só ela (skill `sdd-implementar` ou `executar-tarefas`).
 6. **Ao terminar a sessão:**
    - acrescente uma linha em `harness/progresso.md`: data, projeto, sessão, o que foi feito, testes e próxima tarefa;
    - faça commit com mensagem descritiva.
