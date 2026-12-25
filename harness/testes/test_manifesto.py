@@ -7,6 +7,7 @@ Os testes usam um repositório git temporário com `harness/estado.json` e `task
 from __future__ import annotations
 
 import os
+import threading
 import time
 
 from comum import *  # noqa: F401,F403
@@ -17,6 +18,8 @@ TASKS = """# Tarefas
 - [ ] T001 [operador-harness] Primeira tarefa
 - [ ] T002 [engenheiro-terraform] Segunda tarefa
 - [ ] T003 [engenheiro-seguranca] Terceira tarefa
+- [ ] T004 [DONO] Aprovar o apply na conta real
+- [ ] T005 [BLOQUEADO: revisão] [operador-harness] Quinta tarefa
 """
 
 
@@ -37,12 +40,15 @@ def repo(tmp: Path) -> Path:
     return raiz
 
 
-def commitar_tarefa(raiz: Path, tarefa: str) -> str:
-    """Simula o commit de uma tarefa como a skill executar-tarefas faz: código + [x] no tasks.md."""
+def commitar_tarefa(raiz: Path, tarefa: str, so_codigo: bool = False) -> str:
+    """Simula o commit de uma tarefa como a skill executar-tarefas faz: código + [x] no tasks.md (+ manifesto)."""
     (raiz / f"{tarefa}.txt").write_text(tarefa, encoding="utf-8")
     md = raiz / "specs" / CHAVE / "tasks.md"
     md.write_text(md.read_text(encoding="utf-8").replace(f"- [ ] {tarefa}", f"- [x] {tarefa}"), encoding="utf-8")
-    sh(raiz, "git", "add", "-A")
+    if so_codigo:
+        sh(raiz, "git", "add", f"{tarefa}.txt", str(md.relative_to(raiz)))
+    else:
+        sh(raiz, "git", "add", "-A")
     sh(raiz, "git", "commit", "-q", "-m", f"feat({CHAVE}): {tarefa} entrega")
     return sh(raiz, "git", "rev-parse", "HEAD").strip()
 
@@ -85,8 +91,9 @@ class TestCicloDaTarefa(Base):
     def test_iniciar_progresso_concluir(self):
         man.iniciar(self.raiz, CHAVE, "T001", "operador-harness", briefing="briefing")
         man.progresso(self.raiz, CHAVE, "T001", "falta o teste de borda", arquivos=["a.py"], fatos=["usa porta 8080"])
+        man.entregar(self.raiz, CHAVE, "T001", "rascunho", arquivos=["b.py"])
         c = commitar_tarefa(self.raiz, "T001")
-        man.concluir(self.raiz, CHAVE, "T001", c, "entregou a primeira", arquivos=["b.py"])
+        man.concluir(self.raiz, CHAVE, "T001", c, "entregou a primeira")
         t = self.dados()["tarefas"]["T001"]
         self.assertEqual(t["status"], "concluida")
         self.assertEqual(t["commit"], c[:12])
@@ -172,15 +179,35 @@ class TestQuedaNaEscrita(Base):
         man.progresso(self.raiz, CHAVE, "T001", "segue")
         self.assertEqual(self.dados()["tarefas"]["T001"]["pendente"], "segue")
 
-    def test_lock_abandonado_por_processo_morto_e_tomado(self):
+    def test_arquivo_de_lock_de_processo_morto_nao_trava(self):
         arq = man.caminho(self.raiz, CHAVE)
         arq.parent.mkdir(parents=True, exist_ok=True)
-        lock = arq.with_name(f".{arq.stem}.lock")
-        lock.write_text("99999", encoding="utf-8")
-        velho = time.time() - 3600
-        os.utime(lock, (velho, velho))
+        arq.with_name(f".{arq.stem}.lock").write_text("99999", encoding="utf-8")  # sobrou de uma queda
         man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
-        self.assertFalse(lock.exists())
+        self.assertEqual(self.dados()["tarefas"]["T001"]["status"], "em_andamento")
+
+    def test_lock_em_uso_bloqueia_outro_escritor(self):
+        arq = man.caminho(self.raiz, CHAVE)
+        lock = arq.with_name(f".{arq.stem}.lock")
+        segurando, soltar = threading.Event(), threading.Event()
+
+        def dono():
+            with man.Lock(lock):
+                segurando.set()
+                soltar.wait(5)
+
+        th = threading.Thread(target=dono)
+        th.start()
+        segurando.wait(5)
+        try:
+            with self.assertRaises(man.ErroManifesto):
+                with man.Lock(lock, espera=0.2):
+                    pass
+        finally:
+            soltar.set()
+            th.join()
+        with man.Lock(lock, espera=1):  # solto pelo dono, entra
+            pass
 
     def test_json_corrompido_da_erro_que_orienta(self):
         arq = man.caminho(self.raiz, CHAVE)
@@ -275,6 +302,105 @@ class TestRetomadaSemRepetirTrabalho(Base):
         self.assertIsNone(r["sha"])
         self.assertFalse(man.caminho(self.raiz, CHAVE).exists())
         self.assertEqual(r["a_fazer"], ["T001", "T002", "T003"])
+
+
+class TestRevisaoDaRetomada(Base):
+    """Casos que a revisão do PR #92 apontou: marca local, escopo do commit, reversão, correção e elegibilidade."""
+
+    def test_marca_x_so_no_diretorio_de_trabalho_nao_conclui(self):
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        man.progresso(self.raiz, CHAVE, "T001", "falta o teste de borda")
+        md = self.raiz / "specs" / CHAVE / "tasks.md"
+        md.write_text(md.read_text(encoding="utf-8").replace("- [ ] T001", "- [x] T001"), encoding="utf-8")
+        # crash aqui: marcou [x] mas não comitou
+        r = man.retomar(self.raiz, CHAVE)
+        self.assertEqual(r["interrompidas"], ["T001"])
+        self.assertEqual(self.dados()["tarefas"]["T001"]["pendente"], "falta o teste de borda")
+
+    def test_commit_de_outro_projeto_com_o_mesmo_id_nao_conta(self):
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        (self.raiz / "outro.txt").write_text("x", encoding="utf-8")
+        sh(self.raiz, "git", "add", "-A")
+        sh(self.raiz, "git", "commit", "-q", "-m", "feat(98-outro): T001 entrega de outro projeto")
+        r = man.retomar(self.raiz, CHAVE)
+        self.assertEqual(r["interrompidas"], ["T001"])
+
+    def test_entrega_revertida_reabre_a_tarefa(self):
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        c = commitar_tarefa(self.raiz, "T001", so_codigo=True)
+        man.concluir(self.raiz, CHAVE, "T001", c, "ok")
+        sh(self.raiz, "git", "add", "-A")
+        sh(self.raiz, "git", "commit", "-q", "-m", f"{man.PREFIXO_COMMIT}: {CHAVE} T001 concluída")
+        sh(self.raiz, "git", "revert", "--no-edit", c)
+        r = man.retomar(self.raiz, CHAVE)
+        self.assertIn("T001", r["a_fazer"])
+        t = self.dados()["tarefas"]["T001"]
+        self.assertEqual(t["status"], "pendente")
+        self.assertEqual(t["commit_anterior"], c[:12])
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")  # aceita nova delegação
+
+    def test_entrega_revertida_antes_do_concluir_nao_reconcilia(self):
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        man.entregar(self.raiz, CHAVE, "T001", "primeira")
+        c = commitar_tarefa(self.raiz, "T001")  # manifesto no mesmo commit
+        sh(self.raiz, "git", "revert", "--no-edit", c)  # desfaz código, [x] e o manifesto daquele commit
+        r = man.retomar(self.raiz, CHAVE)
+        self.assertNotIn("T001", r["concluidas"])
+        self.assertEqual(r["proxima"], "T001")
+
+    def test_correcao_depois_do_ci(self):
+        man.iniciar(self.raiz, CHAVE, "T002", "engenheiro-terraform")
+        c1 = commitar_tarefa(self.raiz, "T002")
+        man.concluir(self.raiz, CHAVE, "T002", c1, "módulo de rede")
+        man.reabrir(self.raiz, CHAVE, "T002", "CodeRabbit: falta criptografia no bucket")
+        self.assertIn("T002", man.retomar(self.raiz, CHAVE)["a_fazer"])
+        man.iniciar(self.raiz, CHAVE, "T002", "engenheiro-terraform")
+        bloco = man.contexto(self.raiz, CHAVE, "T002")
+        self.assertIn(f"commit {c1[:12]}", bloco)
+        self.assertIn("falta criptografia no bucket", bloco)
+        (self.raiz / "fix.txt").write_text("fix", encoding="utf-8")
+        sh(self.raiz, "git", "add", "-A")
+        sh(self.raiz, "git", "commit", "-q", "-m", f"fix({CHAVE}): T002 criptografia no bucket")
+        c2 = sh(self.raiz, "git", "rev-parse", "HEAD").strip()
+        man.entregar(self.raiz, CHAVE, "T002", "criptografia aplicada")
+        t = man.concluir(self.raiz, CHAVE, "T002", c2)
+        self.assertEqual((t["commit"], t["resumo"], t["correcoes"]), (c2[:12], "criptografia aplicada", 1))
+        with self.assertRaises(man.ErroManifesto):
+            man.reabrir(self.raiz, CHAVE, "T003", "não concluída")
+
+    def test_nao_conclui_tarefa_com_pendencia_nao_entregue(self):
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        man.progresso(self.raiz, CHAVE, "T001", "falta metade")
+        with self.assertRaises(man.ErroManifesto):
+            man.concluir(self.raiz, CHAVE, "T001", "abcdef1", "ok")
+
+    def test_relato_gravado_antes_do_commit_sobrevive_a_queda(self):
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        man.entregar(self.raiz, CHAVE, "T001", "criou a fila", arquivos=["fila.py"], fatos=["a fila se chama pedidos"])
+        c = commitar_tarefa(self.raiz, "T001")  # o manifesto entra no mesmo commit
+        # crash aqui: o `concluir` não rodou
+        man.retomar(self.raiz, CHAVE)
+        t = self.dados()["tarefas"]["T001"]
+        self.assertEqual((t["status"], t["commit"], t["resumo"]), ("concluida", c[:12], "criou a fila"))
+        self.assertEqual(t["fatos"], ["a fila se chama pedidos"])
+
+    def test_tarefas_do_dono_e_bloqueadas_ficam_fora_de_a_fazer(self):
+        r = man.retomar(self.raiz, CHAVE)
+        self.assertEqual(r["a_fazer"], ["T001", "T002", "T003"])
+        self.assertEqual(r["bloqueadas"], ["T004", "T005"])
+
+    def test_teto_vale_para_tarefa_interrompida_com_muitos_arquivos(self):
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        arquivos = [f"pasta/{i:02d}/" + "a" * 180 for i in range(40)]
+        man.progresso(self.raiz, CHAVE, "T001", "p" * 900, arquivos=arquivos)
+        for tid in ("T002", "T003"):
+            man.iniciar(self.raiz, CHAVE, tid, "x")
+            man.falhar(self.raiz, CHAVE, tid, "e" * 500)
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        bloco = man.contexto(self.raiz, CHAVE, "T001")
+        self.assertLessEqual(len(bloco.encode("utf-8")), man.MAX_BYTES_CONTEXTO)
+        self.assertIn("no manifesto)", bloco)
+        self.assertIn("Manifesto-tarefa: T001", bloco)
 
 
 class TestContextoDoBriefing(Base):

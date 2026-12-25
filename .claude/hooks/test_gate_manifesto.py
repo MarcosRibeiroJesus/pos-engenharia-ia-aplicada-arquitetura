@@ -90,6 +90,27 @@ def test_tarefa_do_bloco_nao_e_confundida_com_a_do_briefing(tmp_path):
     assert gate.decidir(entrada(f"Projeto: {CHAVE}\n\n{bloco}\nImplemente a T002 conforme o tasks.md"), raiz) is None
 
 
+def test_bloco_de_outra_tarefa_e_negado(tmp_path):
+    raiz = montar(tmp_path)
+    man = manifesto(raiz)
+    man.iniciar(raiz, CHAVE, "T002", "engenheiro-terraform")
+    man.iniciar(raiz, CHAVE, "T003", "engenheiro-terraform")
+    bloco_t3 = man.contexto(raiz, CHAVE, "T003")
+    motivo = gate.decidir(entrada(f"Projeto: {CHAVE}\nTarefa: T002\n\n{bloco_t3}"), raiz)
+    assert motivo and "da T003" in motivo and "--tarefa T002" in motivo
+
+
+def test_tarefa_reaberta_para_correcao_pode_ser_delegada(tmp_path):
+    raiz = montar(tmp_path)
+    man = manifesto(raiz)
+    man.iniciar(raiz, CHAVE, "T001", "operador-harness")
+    man.concluir(raiz, CHAVE, "T001", "abcdef1", "feita")
+    man.reabrir(raiz, CHAVE, "T001", "achado do CI")
+    man.iniciar(raiz, CHAVE, "T001", "operador-harness")
+    bloco = man.contexto(raiz, CHAVE, "T001")
+    assert gate.decidir(entrada(f"Projeto: {CHAVE}\nTarefa: T001\n\n{bloco}"), raiz) is None
+
+
 def test_fora_da_fase_implementar_ou_fora_de_especialista_passa(tmp_path):
     raiz = montar(tmp_path, fase="planejar")
     assert gate.decidir(entrada(f"Projeto: {CHAVE}\nTarefa: T002"), raiz) is None

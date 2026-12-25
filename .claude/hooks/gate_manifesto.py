@@ -7,6 +7,7 @@ precisa trazer o bloco de `python3 harness/manifesto.py contexto <chave> --taref
 linha `Manifesto: <sha12>`. Este gate nega o disparo:
 - sem a linha `Manifesto:` (o coordenador esqueceu de carregar o estado);
 - com um sha diferente do manifesto atual (cópia velha, de antes da última tarefa ou de antes da queda);
+- com o bloco de outra tarefa (linha `Manifesto-tarefa:` diferente da tarefa do briefing);
 - quando a tarefa do briefing (`Tarefa: Txxx`, ou o primeiro `Txxx` fora do bloco do manifesto) já está
   concluída no manifesto (o trabalho seria repetido).
 
@@ -21,6 +22,7 @@ from pathlib import Path
 
 PROJETO = re.compile(r"^\s*Projeto:\s*`?([A-Za-z0-9._-]+)`?", re.M)
 MANIFESTO = re.compile(r"^\s*Manifesto:\s*`?([0-9a-f]{12})`?", re.M)
+MANIFESTO_TAREFA = re.compile(r"^\s*Manifesto-tarefa:\s*`?(T\d{3,4}[a-z]?)\b", re.M)
 TAREFA = re.compile(r"^\s*Tarefa:\s*`?(T\d{3,4}[a-z]?)\b", re.M)
 QUALQUER_TAREFA = re.compile(r"(?<![A-Za-z0-9])(T\d{3,4}[a-z]?)(?![0-9A-Za-z])")
 # O bloco colado do manifesto lista tarefas já feitas; ele vai do título até a primeira linha vazia.
@@ -77,6 +79,12 @@ def decidir(entrada: dict, raiz: Path) -> str | None:
         return (f"D-117: o manifesto do briefing ({linha.group(1)}) está desatualizado; o atual de {chave} é {atual}. "
                 f"Gere o bloco de novo com `python3 harness/manifesto.py contexto {chave}"
                 f"{' --tarefa ' + tarefa if tarefa else ''}`.")
+    da_tarefa = MANIFESTO_TAREFA.search(prompt)
+    if tarefa and (not da_tarefa or da_tarefa.group(1) != tarefa):
+        return (f"D-117: o bloco do manifesto no briefing é "
+                f"{'da ' + da_tarefa.group(1) if da_tarefa else 'genérico'}, mas o briefing é da {tarefa}. Gere o "
+                f"bloco desta tarefa com `python3 harness/manifesto.py contexto {chave} --tarefa {tarefa}`: ele traz o "
+                "ponto em que a tentativa anterior parou.")
     return None
 
 
