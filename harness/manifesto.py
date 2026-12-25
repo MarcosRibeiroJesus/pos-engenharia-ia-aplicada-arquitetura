@@ -59,6 +59,7 @@ TAREFA_MD = re.compile(r"^- \[( |x|X)\] (T\d{3,4}[a-z]?)\b", re.M)
 LIM_RESUMO, LIM_PENDENTE, LIM_ERRO = 600, 800, 400
 LIM_FATO, MAX_FATOS, MAX_ARQUIVOS = 240, 8, 40
 MAX_BYTES_CONTEXTO = 6000
+MIN_BYTES_CONTEXTO = 1024  # abaixo disso o cabeçalho (sha, tarefa e aviso) não cabe com folga
 # Commit que só grava o manifesto (checkpoint ou conclusão): nunca conta como entrega da tarefa.
 PREFIXO_COMMIT = "chore(manifesto)"
 
@@ -604,6 +605,9 @@ def contexto(raiz: Path, chave: str, tarefa: str | None = None, max_bytes: int =
     para a tarefa do briefing, o ponto em que a tentativa anterior parou. As seções fixas têm teto
     próprio; as concluídas mais antigas e os fatos são cortados primeiro para caber em `max_bytes`.
     """
+    if max_bytes < MIN_BYTES_CONTEXTO:
+        raise ErroManifesto(f"--max-bytes precisa ser pelo menos {MIN_BYTES_CONTEXTO}: abaixo disso o cabeçalho "
+                            "do manifesto não cabe no bloco")
     d = carregar(raiz, chave)
     s = sha(d)
     tarefas = d["tarefas"]
@@ -654,6 +658,8 @@ def contexto(raiz: Path, chave: str, tarefa: str | None = None, max_bytes: int =
         if outras and com_outras:
             linhas.append("### Fora do caminho (não dependa delas)")
             linhas += outras
+        elif fora:
+            linhas.append(f"- ({len(fora)} tarefas bloqueadas ou com falha no manifesto; não dependa delas)")
         linhas += alvo
         return "\n".join(linhas) + "\n"
 

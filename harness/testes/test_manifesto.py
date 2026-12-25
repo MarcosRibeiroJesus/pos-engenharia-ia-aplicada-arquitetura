@@ -416,6 +416,27 @@ class TestRevisaoDaRetomada(Base):
         bloco.encode("utf-8").decode("utf-8")  # nenhum caractere partido
 
 
+    def test_teto_que_nao_cabe_o_cabecalho_e_recusado(self):
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        with self.assertRaises(man.ErroManifesto):
+            man.contexto(self.raiz, CHAVE, "T001", max_bytes=1)
+        self.assertEqual(man.main(["contexto", CHAVE, "--max-bytes", "10"], raiz=self.raiz), 2)
+
+    def test_secao_fora_do_caminho_cortada_deixa_a_contagem(self):
+        for i in range(10):
+            tid = f"T2{i:02d}"
+            man.iniciar(self.raiz, CHAVE, tid, "x")
+            man.falhar(self.raiz, CHAVE, tid, "e" * 400)
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        man.progresso(self.raiz, CHAVE, "T001", "p" * 800, arquivos=[f"{i}" + "a" * 190 for i in range(40)])
+        man.falhar(self.raiz, CHAVE, "T001", "x" * 400, pendente="p" * 800)
+        man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
+        bloco = man.contexto(self.raiz, CHAVE, "T001", max_bytes=2500)
+        self.assertLessEqual(len(bloco.encode("utf-8")), 2500)
+        self.assertIn("Manifesto-tarefa: T001", bloco)
+        self.assertIn("10 tarefas bloqueadas ou com falha no manifesto", bloco)
+
+
 class TestContextoDoBriefing(Base):
     def test_traz_sha_feito_e_fatos(self):
         man.iniciar(self.raiz, CHAVE, "T001", "operador-harness")
@@ -440,7 +461,7 @@ class TestContextoDoBriefing(Base):
             tid = f"T{100 + i}"
             man.iniciar(self.raiz, CHAVE, tid, "operador-harness")
             man.concluir(self.raiz, CHAVE, tid, "a" * 12, "r" * 300, fatos=["f" * 200])
-        bloco = man.contexto(self.raiz, CHAVE, max_bytes=3000)
+        bloco = man.contexto(self.raiz, CHAVE, max_bytes=3000)  # acima do mínimo de 1024
         self.assertLessEqual(len(bloco.encode("utf-8")), 3000)
         self.assertIn("Manifesto:", bloco)
         self.assertIn("tarefas concluídas mais antigas no manifesto", bloco)
