@@ -1,0 +1,14 @@
+{
+  "sessao": "feccdf9b-0bfe-5e63-91b6-bae6b8b91fc3",
+  "branch": "claude/nice-sagan-n49mh8",
+  "atualizado": "2026-12-27T04:11:25+00:00",
+  "modelos": {
+    "claude-opus-5-6": {
+      "requisicoes": 8,
+      "input": 15,
+      "cache_write": 80216,
+      "cache_read": 986848,
+      "output": 3034
+    }
+  }
+}
