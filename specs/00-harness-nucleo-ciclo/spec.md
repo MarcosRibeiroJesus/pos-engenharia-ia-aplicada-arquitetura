@@ -1,7 +1,7 @@
 # Spec: Harness com núcleo completo no pacote e ciclo do agente observável
 
 - **Projeto:** `00-harness-nucleo-ciclo` · **Tipo:** plataforma (ferramenta local, sem infraestrutura AWS)
-- **Decisões do dono:** D-118 (tudo que não é 100% específico da pós entra no pacote), D-119 (a CLI ou o Agent SDK executam o ciclo; o orquestrador controla e registra) D-120 (conteúdo mascarado, local e pesquisável), D-121 (formato imposto pelo SQLite), D-122 (Claude comanda outros agentes, com modelo por agente e em paralelo) e D-123 (dados de todos os agentes, retenção indeterminada configurável)
+- **Decisões do dono:** D-118 (tudo que não é 100% específico da pós entra no pacote), D-119 (a CLI ou o Agent SDK executam o ciclo; o orquestrador controla e registra) D-120 (conteúdo mascarado, local e pesquisável), D-121 (formato imposto pelo SQLite), D-122 (Claude comanda outros agentes, com modelo por agente e em paralelo) D-123 (dados de todos os agentes, retenção indeterminada configurável) e D-124 (2 execuções por agente, quadro de execuções no painel e plano aprovado)
 - **Artigos da constituição:** I, II, III, IV, V, VI, VII, VIII
 
 ## Problema e objetivo
@@ -68,6 +68,7 @@ Responsabilidade do orquestrador, pela D-119: iniciar, limitar, autorizar, acomp
 - **RF-220 (Todo agente pelo mesmo contrato):** Claude Code, Copilot, Antigravity e Codex gravam nas mesmas tabelas, com todos os passos e o conteúdo inteiro que a CLI de cada um expõe. O que a CLI não expõe aparece como `nao-medido`. **Aceite:** cada agente tem gravação real no contrato; sem ela, o painel marca o agente como não verificado.
 - **RF-216 (Busca):** texto sem diferenciar acentos, combinado com filtros de período, projeto, ferramenta, modelo, situação e tipo de erro. **Aceite:** busca em 100 mil eventos sintéticos responde em até 500 ms na máquina de teste.
 - **RF-217 (Painel):** aba "Ciclo do agente" com execuções, linha do tempo, detalhe do passo, busca e indicadores. **Aceite:** uma execução em andamento aparece sem recarregar a página, em até 5 s.
+- **RF-221 (Quadro de execuções):** o painel mostra, por projeto, as tarefas em execução e na fila, com agente, modelo, tempo decorrido e tokens ou valor usado até o momento. **Aceite:** com tarefas de dois projetos e três agentes, cada linha mostra o projeto, o agente e o modelo certos e se atualiza em até 5 s; agente que só informa o uso no fim aparece como "aguardando medição", e o que não informa, como `nao-medido`. Valor em dólar de assinatura leva o rótulo "equivalente de API".
 - **RNF-210 (Máscara antes de gravar):** o segredo é mascarado antes de chegar ao disco. **Aceite:** nenhum segredo de uma lista sintética aparece nos arquivos do banco, inclusive no índice de busca.
 - **RNF-211 (Só local):** o conteúdo só é servido em `127.0.0.1`, com token da sessão, e nunca entra no git nem em relatório exportado.
 - **RNF-212 (Registro não derruba a execução):** falha ao gravar não interrompe o Claude; o painel mostra que há passos perdidos.
@@ -81,7 +82,7 @@ Hoje não existe: `sdd-harness tarefa iniciar` só muda o status, a execução p
 - **RF-233 (Paralelo entre projetos):** trocar o projeto ativo na tela não para as execuções dos outros. **Aceite:** tarefas de dois projetos rodam juntas, cada registro no seu projeto.
 - **RF-234 (Aba por execução):** cada execução tem aba própria, com agente, modelo, passos ao vivo e botão de parar.
 - **RF-235 (Contexto compartilhado):** o agente recebe a tarefa e os fatos de `.harness/memory/`; só o harness grava na memória. **Aceite:** execuções simultâneas não perdem nem sobrescrevem fatos.
-- **RF-236 (Fila e teto):** acima do teto de execuções simultâneas, a tarefa espera em fila visível. O teto é configurável no menu.
+- **RF-236 (Fila e teto):** cada agente de código executa no máximo 2 tarefas ao mesmo tempo, somando todos os projetos; acima disso, a tarefa espera em fila visível. O teto é configurável por agente no menu. A conversa principal do Claude não conta. **Aceite:** a terceira tarefa do mesmo agente espera, enquanto uma tarefa de outro agente começa.
 - **RNF-230 (Sem escalada):** agente delegado não delega, e a delegação não amplia a permissão definida pelo usuário.
 
 ## Fora do escopo
@@ -94,7 +95,7 @@ Hoje não existe: `sdd-harness tarefa iniciar` só muda o status, a execução p
 |---|---|---|---|---|
 | NC-P1 | Retenção | — | — | Respondida (D-123): indeterminada, configurável no menu |
 | NC-P2 | Agentes com ciclo detalhado | — | — | Respondida (D-123): todos |
-| NC-P3 | Ordem das entregas | ordem dos PRs | a do plano / outra | a do plano, com o comando entre agentes logo após a base |
+| NC-P3 | Ordem das entregas | — | — | Respondida (D-124): E1 a E5, na ordem do plano |
 | NC-P4 | Agentes em paralelo | — | — | Respondida (D-122): permitidos, no mesmo projeto e entre projetos |
-| NC-P5 | Quantas execuções simultâneas por padrão, somando os projetos? | valor inicial do RF-236 | 3 / 4 / sem teto | 3, mudável no menu |
+| NC-P5 | Execuções simultâneas | — | — | Respondida (D-124): 2 por agente de código, mudável no menu |
 | MA-P6 | Quando publicar no npm? | só a publicação | após tudo / após a primeira entrega / adiar | após tudo |

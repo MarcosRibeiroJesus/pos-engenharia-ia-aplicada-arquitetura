@@ -251,7 +251,7 @@
         "apps/harness-ciclo/"
       ],
       "specs": "specs/00-harness-nucleo-ciclo/",
-      "fase": "esclarecer",
+      "fase": "tarefas",
       "retroativo": false,
       "pr": null,
       "cloud": null,
@@ -261,10 +261,16 @@
         "D-120",
         "D-121",
         "D-122",
-        "D-123"
+        "D-123",
+        "D-124"
       ],
       "nota": "",
-      "infra_real": false
+      "infra_real": false,
+      "plano_aprovado": {
+        "data": "2026-12-27",
+        "fonte": "Marcos no chat em 2026-12-27: '1 - 2 por agente de código; 2 - Sim, só quero que seja também exibido no painel de IA tarefas que estão sendo executadas por projeto e por qual agente e modelo, exibindo tokens ou valor usado.; 3 - aprovo.'",
+        "sha256": "44286530b93a557ea9a953d7750d14c7a6e2fa0fc728845e3198811afc9496e2"
+      }
     }
   ]
 }

@@ -1,12 +1,12 @@
 # Plano: Harness com núcleo completo no pacote e ciclo do agente observável
 
-- **Spec:** `specs/00-harness-nucleo-ciclo/spec.md` · **Status:** rascunho, em discussão com o dono
+- **Spec:** `specs/00-harness-nucleo-ciclo/spec.md` · **Status:** aprovado pelo dono em 2026-12-27 (D-124)
 
 ## Verificação da constituição
 | Artigo | Como o plano cumpre | Risco |
 |---|---|---|
 | I · SDD | projeto próprio no `estado.json`; código só na fase implementar | E1 e E4 também alteram `apps/harness-ui` e `packages/sdd-harness`, que pertencem ao projeto multiagente, ainda aberto |
-| II · Dono | NC-P3, NC-P5 e MA-P6 pendentes na spec | — |
+| II · Dono | só a MA-P6 (publicação no npm) pendente | — |
 | III · Testes | gravações reais sanitizadas, contrato único para os dois motores | versão da CLI muda os eventos |
 | IV · Segurança | máscara antes de gravar, só local, menor privilégio por papel | segredo em formato desconhecido |
 | V · Custo | sem nuvem; teto por execução em conexão paga | — |
@@ -32,7 +32,7 @@ flowchart LR
 |---|---|---|
 | Motor CLI | `apps/harness-ui/src/motor-chat/motor-cli.js` | troca a saída `json` por `stream-json` e lê linha a linha; a interface `enviar` continua igual e ganha `aoEvento` |
 | Adaptadores | `apps/harness-ui/src/adaptadores/*.js` | saída em eventos (`stream-json` ou JSONL) e repasse do modelo, hoje ignorado |
-| Execução paralela | `apps/harness-ui/src/executor.js` e `rotas-execucao.js` | troca a trava de um agente por uma fila com teto; estado por execução, não por projeto |
+| Execução paralela | `apps/harness-ui/src/executor.js` e `rotas-execucao.js` | troca a trava de um agente por uma fila com teto de 2 por agente, somando os projetos; estado por execução, não por projeto |
 | Motor SDK | `apps/harness-ciclo/src/motor-sdk.js` | novo; dependência opcional, carregada só quando o papel usa chave, Bedrock ou Vertex |
 | Normalizador | `apps/harness-ciclo/src/eventos.js` | converte os dois motores para o mesmo evento |
 | Máscara | `apps/harness-ciclo/src/mascara.js` | aproveita as regras já testadas de `gravar-cli.js`; guarda o texto inteiro |
@@ -55,7 +55,7 @@ flowchart LR
 |---|---|---|
 | **E1 · Base** | gravação real dos eventos dos quatro agentes, adaptadores em modo de eventos e com `--model`, normalizador, máscara, registro | RF-210, 212 a 215, 218 a 220, 231 e RNF-210 e 212 verdes |
 | **E2 · Comando entre agentes** | servidor MCP, execução paralela no projeto e entre projetos, fila, aba por execução | RF-230, 232 a 236 e RNF-230 verdes; roteiro real com Claude comandando os agentes disponíveis |
-| **E3 · Painel** | aba Ciclo do agente, busca, tempo real, menu de retenção | RF-216, 217, RNF-211 e 213 verdes |
+| **E3 · Painel** | quadro de execuções por projeto, agente e modelo com tokens ou valor; aba Ciclo do agente, busca, tempo real, menu de retenção | RF-216, 217, 221, RNF-211 e 213 verdes |
 | **E4 · Agent SDK** | motor SDK e contrato comum | RF-211 verde com gravações |
 | **E5 · Núcleo** | manifesto, generalização, bootstrap, menu na CLI | RF-201 a 204, RNF-201 e 202 verdes |
 
