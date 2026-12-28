@@ -240,6 +240,28 @@
         "fonte": "Marcos no chat em 2026-12-11: 'Aprovo e sigo para as tarefas' (plan.md com MA-P3, MA-P7 e MA-P8 aplicadas, D-089 a D-091)",
         "sha256": "7e1559b348447a53952c30f96b6f69f1e4582ed71b481423d64b98103244c69e"
       }
+    },
+    {
+      "chave": "00-harness-nucleo-ciclo",
+      "disciplina": "00",
+      "tipo": "plataforma",
+      "titulo": "Harness: núcleo completo no pacote e ciclo do agente observável",
+      "branch": "harness/pacote-nucleo-completo",
+      "pastas": [
+        "apps/harness-ciclo/"
+      ],
+      "specs": "specs/00-harness-nucleo-ciclo/",
+      "fase": "esclarecer",
+      "retroativo": false,
+      "pr": null,
+      "cloud": null,
+      "decisoes": [
+        "D-118",
+        "D-119",
+        "D-120"
+      ],
+      "nota": "",
+      "infra_real": false
     }
   ]
 }
