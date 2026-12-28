@@ -6,6 +6,11 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-27 · D-121 · Formato dos registros imposto pelo SQLite, com exemplos explícitos · fonte: Marcos
+- Pedido do Marcos: "quero um esquema que enforce o formato dos logs no sqlite e exemplos explícitos para que o harness possa salvar as informações em cada campo corretamente sem perder ou corromper o dado." O contrato recusa no próprio banco tipo, valor, ordem e ligação errados; o que não couber vai para quarentena. Boa prática: validação na fronteira com contrato único; evita confiar que cada agente grave certo.
+- Pendente: NC-P4 (vários agentes ao mesmo tempo, comandados pelo Claude), que mudaria a D-088 (um agente por vez).
+**Aplicado em:** `specs/00-harness-nucleo-ciclo/contratos/` (`rastreio.sql`, `exemplos.json`, `verificar.mjs`), spec (RF-218 a RF-220) e plano; branch `harness/pacote-nucleo-completo`, commit `7078abb`.
+
 ### 2026-12-27 · D-119 e D-120 · Ciclo do agente controlado e observável pelo orquestrador · fonte: Marcos
 - Pedido do Marcos: o orquestrador responsável por envio das mensagens, identificação e execução de ferramentas, retorno dos resultados, histórico e continuação até concluir, com observabilidade pesquisável e exibida no painel de IA. Duas escolhas no chat:
 - **D-119 (quem executa o ciclo):** **"CLI e Agent SDK"**: a CLI ou o Agent SDK executam as ferramentas; o orquestrador controla permissões e tetos e registra cada passo. Mantém a D-081 (motor do chat) e a D-105 (motor e catálogo). Tradeoff aceito: o orquestrador não executa as ferramentas em código próprio. Boa prática: loop guiado pelo sinal de fim do motor; evita decidir o fim pelo texto da resposta.
