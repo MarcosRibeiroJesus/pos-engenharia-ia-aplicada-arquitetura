@@ -14,7 +14,9 @@ CREATE TABLE execucoes (
   versao_motor TEXT NOT NULL CHECK (versao_motor <> ''),
   sessao_motor TEXT,                                   -- id de sessão do próprio agente, para retomar
   projeto TEXT NOT NULL CHECK (projeto <> ''),
-  tarefa TEXT, papel TEXT, modelo TEXT, aba TEXT,
+  tarefa TEXT, papel TEXT, aba TEXT,
+  modelo_pedido TEXT NOT NULL CHECK (modelo_pedido <> ''), -- o escolhido; 'padrao' = o agente decide
+  modelo_usado TEXT,                                   -- o informado pelo agente
   perfil TEXT NOT NULL CHECK (perfil IN ('restrito','amplo')),
   iniciada_em TEXT NOT NULL CHECK (iniciada_em GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9].[0-9][0-9][0-9]Z'),
   encerrada_em TEXT CHECK (encerrada_em IS NULL OR encerrada_em GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9].[0-9][0-9][0-9]Z'),
@@ -61,15 +63,14 @@ CREATE UNIQUE INDEX ux_pedido ON eventos(execucao_id, chamada_id) WHERE passo = 
 CREATE UNIQUE INDEX ux_desfecho ON eventos(execucao_id, chamada_id) WHERE passo IN ('resultado_ferramenta','negacao_ferramenta');
 CREATE INDEX ix_eventos_busca ON eventos(ferramenta, erro_tipo, em);
 
--- Conteúdo separado: a retenção apaga o texto e mantém os metadados.
+-- Conteúdo separado: se houver retenção, ela apaga o texto pela data do evento e mantém os metadados.
+-- Padrão: retenção indeterminada (nada é apagado).
 CREATE TABLE conteudos (
   evento_id INTEGER PRIMARY KEY REFERENCES eventos(id),
-  texto TEXT NOT NULL CHECK (length(CAST(texto AS BLOB)) <= 65536),
+  texto TEXT NOT NULL,                                 -- inteiro, sem corte; só os segredos são mascarados
   sha256 TEXT NOT NULL CHECK (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'), -- do texto já mascarado
   mascaras INTEGER NOT NULL CHECK (mascaras >= 0),
-  bytes_original INTEGER NOT NULL CHECK (bytes_original >= 0),
-  cortado INTEGER NOT NULL CHECK (cortado IN (0,1)),
-  expira_em TEXT NOT NULL CHECK (expira_em GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]T*Z')
+  bytes_original INTEGER NOT NULL CHECK (bytes_original >= 0)
 ) STRICT;
 
 -- O que não couber no contrato vem para cá, já mascarado, em vez de sumir.
@@ -98,7 +99,8 @@ CREATE TRIGGER execucao_permanente BEFORE DELETE ON execucoes BEGIN SELECT RAISE
 CREATE TRIGGER execucao_encerrada BEFORE UPDATE ON execucoes BEGIN
   SELECT RAISE(ABORT, 'execucao encerrada e imutavel') WHERE OLD.situacao <> 'em_andamento';
   SELECT RAISE(ABORT, 'identidade da execucao e imutavel') WHERE NEW.id IS NOT OLD.id OR NEW.agente IS NOT OLD.agente OR NEW.motor IS NOT OLD.motor
-    OR NEW.projeto IS NOT OLD.projeto OR NEW.execucao_pai IS NOT OLD.execucao_pai OR NEW.iniciada_em IS NOT OLD.iniciada_em;
+    OR NEW.projeto IS NOT OLD.projeto OR NEW.execucao_pai IS NOT OLD.execucao_pai OR NEW.iniciada_em IS NOT OLD.iniciada_em
+    OR NEW.modelo_pedido IS NOT OLD.modelo_pedido;
   SELECT RAISE(ABORT, 'encerramento sem evento fim') WHERE NEW.situacao IN ('concluida','falhou')
     AND NOT EXISTS (SELECT 1 FROM eventos WHERE execucao_id = OLD.id AND passo = 'fim');
   SELECT RAISE(ABORT, 'concluida exige fim concluido') WHERE NEW.situacao = 'concluida'

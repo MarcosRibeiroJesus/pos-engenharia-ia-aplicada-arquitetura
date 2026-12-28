@@ -1,7 +1,7 @@
 # Spec: Harness com núcleo completo no pacote e ciclo do agente observável
 
 - **Projeto:** `00-harness-nucleo-ciclo` · **Tipo:** plataforma (ferramenta local, sem infraestrutura AWS)
-- **Decisões do dono:** D-118 (tudo que não é 100% específico da pós entra no pacote), D-119 (a CLI ou o Agent SDK executam o ciclo; o orquestrador controla e registra) e D-120 (conteúdo mascarado, local e pesquisável)
+- **Decisões do dono:** D-118 (tudo que não é 100% específico da pós entra no pacote), D-119 (a CLI ou o Agent SDK executam o ciclo; o orquestrador controla e registra) D-120 (conteúdo mascarado, local e pesquisável), D-121 (formato imposto pelo SQLite), D-122 (Claude comanda outros agentes, com modelo por agente e em paralelo) e D-123 (dados de todos os agentes, retenção indeterminada configurável)
 - **Artigos da constituição:** I, II, III, IV, V, VI, VII, VIII
 
 ## Problema e objetivo
@@ -65,21 +65,24 @@ Responsabilidade do orquestrador, pela D-119: iniciar, limitar, autorizar, acomp
 - **RF-215 (Registro):** cada passo guarda execução, ordem, sessão, projeto, tarefa, papel, modelo, ferramenta, servidor MCP, duração, tokens, custo, erro e conteúdo mascarado. Valor não informado pelo motor fica `nao-medido`.
 - **RF-218 (Formato imposto pelo banco):** o contrato é `contratos/rastreio.sql`; tipo, lista de valores, campo obrigatório por passo, ordem, ligação entre pedido e resultado e imutabilidade são recusados pelo SQLite, não só pelo código. **Aceite:** `contratos/verificar.mjs` passa com todos os exemplos de `contratos/exemplos.json`, válidos e inválidos, no Windows e no Linux.
 - **RF-219 (Nada some):** linha que não cumpre o contrato vai mascarada para `quarentena`, com o motivo, e é contada no painel. Evento desconhecido, mas legível, entra como `desconhecido`. **Aceite:** linhas recebidas = eventos + quarentena + ignoradas por regra escrita.
-- **RF-220 (Todo agente pelo mesmo contrato):** Claude Code, Copilot, Antigravity e Codex gravam nas mesmas tabelas; o nível de detalhe de cada um depende da NC-P2. **Aceite:** cada agente tem um exemplo no contrato, trocado por gravação real quando houver.
+- **RF-220 (Todo agente pelo mesmo contrato):** Claude Code, Copilot, Antigravity e Codex gravam nas mesmas tabelas, com todos os passos e o conteúdo inteiro que a CLI de cada um expõe. O que a CLI não expõe aparece como `nao-medido`. **Aceite:** cada agente tem gravação real no contrato; sem ela, o painel marca o agente como não verificado.
 - **RF-216 (Busca):** texto sem diferenciar acentos, combinado com filtros de período, projeto, ferramenta, modelo, situação e tipo de erro. **Aceite:** busca em 100 mil eventos sintéticos responde em até 500 ms na máquina de teste.
 - **RF-217 (Painel):** aba "Ciclo do agente" com execuções, linha do tempo, detalhe do passo, busca e indicadores. **Aceite:** uma execução em andamento aparece sem recarregar a página, em até 5 s.
 - **RNF-210 (Máscara antes de gravar):** o segredo é mascarado antes de chegar ao disco. **Aceite:** nenhum segredo de uma lista sintética aparece nos arquivos do banco, inclusive no índice de busca.
 - **RNF-211 (Só local):** o conteúdo só é servido em `127.0.0.1`, com token da sessão, e nunca entra no git nem em relatório exportado.
 - **RNF-212 (Registro não derruba a execução):** falha ao gravar não interrompe o Claude; o painel mostra que há passos perdidos.
-- **RNF-213 (Retenção):** o conteúdo expira no prazo configurado e pode ser apagado por comando; os metadados ficam.
+- **RNF-213 (Retenção):** padrão indeterminado: nada é apagado. O menu do harness-ui permite definir um prazo; antes de aplicar, mostra quanto será apagado e pede confirmação. Os metadados ficam. **Aceite:** sem prazo, nenhuma linha é apagada; com prazo, só o conteúdo vencido sai, também da busca.
 
-## Comando entre agentes (depende da NC-P4)
-Hoje não existe: `sdd-harness tarefa iniciar` só muda o status, a execução parte do navegador, roda sem aba e aceita um agente por vez por projeto (D-088, um agente por vez).
-- **RF-230 (Delegar pela CLI do Claude):** um servidor MCP local do harness oferece ao Claude delegar, acompanhar, ler o resultado e parar uma tarefa. **Aceite:** o Claude principal inicia uma tarefa em outro agente e recebe o resultado estruturado.
-- **RF-231 (Paralelo isolado):** cada tarefa roda no próprio worktree e branch, com teto de agentes simultâneos. **Aceite:** duas tarefas simultâneas não alteram o worktree uma da outra.
-- **RF-232 (Aba por execução):** cada execução tem a sua aba no harness-ui, com os passos ao vivo e botão de parar.
-- **RF-233 (Contexto compartilhado):** o agente recebe os fatos de `.harness/memory/` e a tarefa; só o harness grava na memória. **Aceite:** execuções simultâneas não perdem nem sobrescrevem fatos.
-- **RNF-230 (Sem escalada):** agente delegado não delega, e a delegação não amplia o perfil de permissão definido pelo usuário.
+## Comando entre agentes (prioridade do dono, D-122)
+Hoje não existe: `sdd-harness tarefa iniciar` só muda o status, a execução parte do navegador, roda sem aba, aceita um agente por vez por projeto e não repassa o modelo escolhido à CLI.
+- **RF-230 (Delegar pela CLI do Claude):** um servidor MCP local do harness oferece ao Claude listar agentes e modelos, delegar, acompanhar, ler o resultado e parar. **Aceite:** o Claude inicia uma tarefa em outro agente e recebe o resultado estruturado.
+- **RF-231 (Escolha de agente e modelo):** cada delegação informa agente e modelo, e a CLI do agente recebe esse modelo. Sem modelo informado, vale o do papel. **Aceite:** o comando montado de cada um dos quatro agentes contém o modelo pedido; modelo recusado pela CLI volta como erro de validação, sem troca silenciosa.
+- **RF-232 (Paralelo no mesmo projeto):** cada tarefa roda no próprio worktree e branch. **Aceite:** Claude, Copilot e Antigravity executam ao mesmo tempo no mesmo projeto sem alterar o worktree um do outro.
+- **RF-233 (Paralelo entre projetos):** trocar o projeto ativo na tela não para as execuções dos outros. **Aceite:** tarefas de dois projetos rodam juntas, cada registro no seu projeto.
+- **RF-234 (Aba por execução):** cada execução tem aba própria, com agente, modelo, passos ao vivo e botão de parar.
+- **RF-235 (Contexto compartilhado):** o agente recebe a tarefa e os fatos de `.harness/memory/`; só o harness grava na memória. **Aceite:** execuções simultâneas não perdem nem sobrescrevem fatos.
+- **RF-236 (Fila e teto):** acima do teto de execuções simultâneas, a tarefa espera em fila visível. O teto é configurável no menu.
+- **RNF-230 (Sem escalada):** agente delegado não delega, e a delegação não amplia a permissão definida pelo usuário.
 
 ## Fora do escopo
 - Executar ferramentas em código próprio pela API de mensagens (opção não escolhida na D-119).
@@ -89,8 +92,9 @@ Hoje não existe: `sdd-harness tarefa iniciar` só muda o status, a execução p
 ## Perguntas ao dono
 | id | pergunta | bloqueia | opções | recomendação |
 |---|---|---|---|---|
-| NC-P1 | Por quanto tempo guardar o conteúdo mascarado? | RNF-213 | 7, 30 ou 90 dias | 30 dias |
-| NC-P2 | Quais agentes têm o ciclo detalhado agora? | RF-210 | só Claude / todos | só Claude; os outros com início, fim e situação |
-| NC-P3 | Em que ordem entregar? | ordem dos PRs | ciclo primeiro / núcleo primeiro | ciclo primeiro |
-| NC-P4 | Permitir vários agentes ao mesmo tempo, comandados pelo Claude? (muda a D-088) | RF-230 a 233 | até 2 / até 3 / manter um por vez | até 2 |
+| NC-P1 | Retenção | — | — | Respondida (D-123): indeterminada, configurável no menu |
+| NC-P2 | Agentes com ciclo detalhado | — | — | Respondida (D-123): todos |
+| NC-P3 | Ordem das entregas | ordem dos PRs | a do plano / outra | a do plano, com o comando entre agentes logo após a base |
+| NC-P4 | Agentes em paralelo | — | — | Respondida (D-122): permitidos, no mesmo projeto e entre projetos |
+| NC-P5 | Quantas execuções simultâneas por padrão, somando os projetos? | valor inicial do RF-236 | 3 / 4 / sem teto | 3, mudável no menu |
 | MA-P6 | Quando publicar no npm? | só a publicação | após tudo / após a primeira entrega / adiar | após tudo |

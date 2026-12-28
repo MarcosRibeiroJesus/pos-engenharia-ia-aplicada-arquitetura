@@ -14,10 +14,11 @@
     "projeto": "projeto-exemplo",
     "tarefa": "T-001",
     "papel": "principal",
-    "modelo": "sonnet",
     "aba": "aba-1",
     "perfil": "restrito",
-    "iniciada_em": "2026-01-15T12:00:00.000Z"
+    "iniciada_em": "2026-01-15T12:00:00.000Z",
+    "modelo_pedido": "sonnet",
+    "modelo_usado": "claude-sonnet"
    },
    "eventos": [
     {
@@ -101,10 +102,11 @@
     "projeto": "projeto-exemplo",
     "tarefa": "T-002",
     "papel": null,
-    "modelo": null,
     "aba": "aba-2",
     "perfil": "restrito",
-    "iniciada_em": "2026-01-15T12:00:00.000Z"
+    "iniciada_em": "2026-01-15T12:00:00.000Z",
+    "modelo_pedido": "gpt-sintetico",
+    "modelo_usado": null
    },
    "eventos": [
     {
@@ -175,10 +177,11 @@
     "projeto": "projeto-exemplo",
     "tarefa": "T-003",
     "papel": null,
-    "modelo": null,
     "aba": "aba-3",
     "perfil": "restrito",
-    "iniciada_em": "2026-01-15T12:00:00.000Z"
+    "iniciada_em": "2026-01-15T12:00:00.000Z",
+    "modelo_pedido": "gemini-sintetico",
+    "modelo_usado": null
    },
    "eventos": [
     {
@@ -254,10 +257,11 @@
     "projeto": "projeto-exemplo",
     "tarefa": "T-004",
     "papel": null,
-    "modelo": null,
     "aba": "aba-4",
     "perfil": "restrito",
-    "iniciada_em": "2026-01-15T12:00:00.000Z"
+    "iniciada_em": "2026-01-15T12:00:00.000Z",
+    "modelo_pedido": "padrao",
+    "modelo_usado": null
    },
    "eventos": [
     {
@@ -322,10 +326,30 @@
     "projeto": "projeto-exemplo",
     "tarefa": "T-009",
     "papel": null,
-    "modelo": null,
     "aba": "aba-9",
     "perfil": "restrito",
-    "iniciada_em": "2026-01-15T12:00:00.000Z"
+    "iniciada_em": "2026-01-15T12:00:00.000Z",
+    "modelo_pedido": "padrao",
+    "modelo_usado": null
+   }
+  },
+  {
+   "nome": "execução sem modelo escolhido",
+   "porque": "todo agente registra o modelo pedido",
+   "execucao": {
+    "id": "00000000-0000-4000-8000-000000000008",
+    "execucao_pai": null,
+    "agente": "copilot",
+    "motor": "cli",
+    "versao_motor": "1.0.116",
+    "sessao_motor": "sessao-sintetica-2",
+    "projeto": "projeto-exemplo",
+    "tarefa": "T-002",
+    "papel": null,
+    "aba": "aba-2",
+    "perfil": "restrito",
+    "iniciada_em": "2026-01-15T12:00:00.000Z",
+    "modelo_usado": null
    }
   },
   {

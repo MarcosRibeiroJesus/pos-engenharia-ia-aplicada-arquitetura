@@ -25,7 +25,7 @@ function gravar(db, execucao, { texto, ...ev }) {
     const id = inserir(db, 'eventos', { execucao_id: execucao, ...ev });
     if (texto !== undefined) {
       inserir(db, 'conteudos', { evento_id: id, texto, sha256: createHash('sha256').update(texto).digest('hex'),
-        mascaras: 0, bytes_original: Buffer.byteLength(texto), cortado: 0, expira_em: '2026-02-14T12:00:00.000Z' });
+        mascaras: 0, bytes_original: Buffer.byteLength(texto) });
     }
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -33,7 +33,7 @@ function gravar(db, execucao, { texto, ...ev }) {
 function encerrar(db, id, o) {
   db.prepare(`UPDATE execucoes SET ${Object.keys(o).map((k) => `${k}=?`)} WHERE id=?`).run(...Object.values(o), id);
 }
-const base = (id) => ({ id, agente: 'claude-code', motor: 'cli', versao_motor: 'x', projeto: 'p', perfil: 'restrito', iniciada_em: '2026-01-15T12:00:00.000Z' });
+const base = (id) => ({ id, agente: 'claude-code', motor: 'cli', versao_motor: 'x', modelo_pedido: 'padrao', projeto: 'p', perfil: 'restrito', iniciada_em: '2026-01-15T12:00:00.000Z' });
 const em = '2026-01-15T12:00:01.000Z';
 
 if (process.argv[2] === 'escritor') {
@@ -81,6 +81,12 @@ try {
   recusa('alterar evento gravado', "UPDATE eventos SET passo='resposta' WHERE id=1");
   recusa('apagar evento', 'DELETE FROM eventos WHERE id=1');
   recusa('reabrir execução encerrada', "UPDATE execucoes SET situacao='em_andamento', encerrada_em=NULL WHERE situacao='concluida'");
+  const grande = `início ${'dado '.repeat(1_000_000)} fimdotexto`;
+  const idG = '00000000-0000-4000-8000-000000005000';
+  inserir(db, 'execucoes', base(idG));
+  gravar(db, idG, { seq: 1, origem_id: 'g', tipo_original: 't', passo: 'resposta', em, texto: grande });
+  const volta = db.prepare('SELECT c.texto FROM conteudos c JOIN eventos e ON e.id=c.evento_id WHERE e.execucao_id=?').get(idG).texto;
+  conferir('conteúdo de 5 MB volta inteiro, sem corte', volta === grande);
   const achar = (t) => db.prepare('SELECT count(*) c FROM busca WHERE busca MATCH ?').get(t).c;
   conferir('busca sem acento encontra texto com acento', achar('permissao') === 1);
   db.exec("DELETE FROM conteudos WHERE texto LIKE '%permissão%'");

@@ -6,7 +6,7 @@
 | Artigo | Como o plano cumpre | Risco |
 |---|---|---|
 | I · SDD | projeto próprio no `estado.json`; código só na fase implementar | E1 e E4 também alteram `apps/harness-ui` e `packages/sdd-harness`, que pertencem ao projeto multiagente, ainda aberto |
-| II · Dono | 5 perguntas pendentes na spec | — |
+| II · Dono | NC-P3, NC-P5 e MA-P6 pendentes na spec | — |
 | III · Testes | gravações reais sanitizadas, contrato único para os dois motores | versão da CLI muda os eventos |
 | IV · Segurança | máscara antes de gravar, só local, menor privilégio por papel | segredo em formato desconhecido |
 | V · Custo | sem nuvem; teto por execução em conexão paga | — |
@@ -31,12 +31,14 @@ flowchart LR
 | Componente | Local | O que faz |
 |---|---|---|
 | Motor CLI | `apps/harness-ui/src/motor-chat/motor-cli.js` | troca a saída `json` por `stream-json` e lê linha a linha; a interface `enviar` continua igual e ganha `aoEvento` |
+| Adaptadores | `apps/harness-ui/src/adaptadores/*.js` | saída em eventos (`stream-json` ou JSONL) e repasse do modelo, hoje ignorado |
+| Execução paralela | `apps/harness-ui/src/executor.js` e `rotas-execucao.js` | troca a trava de um agente por uma fila com teto; estado por execução, não por projeto |
 | Motor SDK | `apps/harness-ciclo/src/motor-sdk.js` | novo; dependência opcional, carregada só quando o papel usa chave, Bedrock ou Vertex |
 | Normalizador | `apps/harness-ciclo/src/eventos.js` | converte os dois motores para o mesmo evento |
-| Máscara | `apps/harness-ciclo/src/mascara.js` | aproveita as regras já testadas de `gravar-cli.js`; corta conteúdo acima de 64 KB e marca o corte |
+| Máscara | `apps/harness-ciclo/src/mascara.js` | aproveita as regras já testadas de `gravar-cli.js`; guarda o texto inteiro |
 | Registro | `apps/harness-ciclo/src/registro.js` | segue `contratos/rastreio.sql`; evento e conteúdo na mesma transação; grava `rastreio.sqlite`, separado do banco do painel, que hoje promete não guardar texto |
 | Painel | `apps/painel-ia/src/ciclo.js` e `public/` | lê o banco só para leitura; rotas de lista, linha do tempo e busca; nova aba |
-| Comando entre agentes | `apps/harness-ciclo/src/mcp.js` | servidor MCP local que fala com o harness-ui pelo token da sessão; depende da NC-P4 |
+| Comando entre agentes | `apps/harness-ciclo/src/mcp.js` | servidor MCP local que fala com o harness-ui pelo token da sessão |
 | Núcleo | `packages/sdd-harness/conteudo.json` e `scripts/build-dist.js` | manifesto do que entra, generalização e verificação |
 | Bootstrap | `apps/harness-ui/src/workspaces.js` | instala o núcleo sem sobrescrever arquivos do usuário |
 
@@ -45,16 +47,17 @@ flowchart LR
 - **ADR-0002 · Permissão definida antes da execução.** Lista de ferramentas por papel nas flags da CLI e nas opções do SDK, com hook `PreToolUse` no SDK. Rejeitado: `canUseTool` como única trava, porque ele não é chamado para ferramenta já liberada. (1.4, 1.5)
 - **ADR-0003 · Banco de rastreio separado, com busca FTS5 do SQLite.** Sem dependência nova. Rejeitado: serviço externo de observabilidade, que tiraria conteúdo da máquina. (5.3, 5.6)
 - **ADR-0004 · Máscara na entrada.** Rejeitado: mascarar só na tela, porque o segredo já estaria no disco. (5.6)
+- **ADR-0006 · Comando por servidor MCP local.** Rejeitado: o Claude chamar as outras CLIs direto pelo Bash, que pularia permissão, registro, fila e aba. (1.2, 1.3, 2.1, 2.2)
 - **ADR-0005 · Manifesto de conteúdo do pacote.** Rejeitado: lista fixa no build, que foi como o núcleo ficou de fora sem ninguém notar. (1.4, 3.6)
 
 ## Entregas
 | Entrega | Conteúdo | Pronta quando |
 |---|---|---|
-| **E1 · Ciclo** | gravação real dos eventos, motor CLI, normalizador, máscara, registro | RF-210, 212 a 215, 218 a 220 e RNF-210 e 212 verdes com a CLI |
-| **E2 · Painel** | aba, busca, tempo real, retenção | RF-216, 217, RNF-211 e 213 verdes |
-| **E3 · Agent SDK** | motor SDK e contrato comum | RF-211 verde com gravações |
-| **E4 · Núcleo** | manifesto, generalização, bootstrap, menu na CLI | RF-201 a 204, RNF-201 e 202 verdes |
-| **E5 · Comando entre agentes** | servidor MCP, execução paralela, aba por execução; só se a NC-P4 aprovar | RF-230 a 233 e RNF-230 verdes |
+| **E1 · Base** | gravação real dos eventos dos quatro agentes, adaptadores em modo de eventos e com `--model`, normalizador, máscara, registro | RF-210, 212 a 215, 218 a 220, 231 e RNF-210 e 212 verdes |
+| **E2 · Comando entre agentes** | servidor MCP, execução paralela no projeto e entre projetos, fila, aba por execução | RF-230, 232 a 236 e RNF-230 verdes; roteiro real com Claude comandando os agentes disponíveis |
+| **E3 · Painel** | aba Ciclo do agente, busca, tempo real, menu de retenção | RF-216, 217, RNF-211 e 213 verdes |
+| **E4 · Agent SDK** | motor SDK e contrato comum | RF-211 verde com gravações |
+| **E5 · Núcleo** | manifesto, generalização, bootstrap, menu na CLI | RF-201 a 204, RNF-201 e 202 verdes |
 
 Cada entrega é um PR a partir do `main`. O branch de integração `v0.9` precisa ser mergeado antes, porque os arquivos alterados só existem nele.
 
@@ -65,7 +68,7 @@ Cada entrega é um PR a partir do `main`. O branch de integração `v0.9` precis
 - **Máscara:** lista de segredos sintéticos, com busca no arquivo do banco, no WAL e no índice.
 - **Painel:** rotas, acesso sem token negado, conteúdo com HTML exibido como texto.
 - **Núcleo:** bootstrap em repositório vazio e em repositório já configurado, no Windows e no Linux.
-- **Antes da E4:** corrigir os testes que já falham no Windows (banco aberto e link simbólico).
+- **Antes da E5:** corrigir os testes que já falham no Windows (banco aberto e link simbólico).
 - **Matriz regra → teste:** `specs/00-harness-nucleo-ciclo/matriz.md`, na fase tarefas.
 
 ## Cloud comparativa
@@ -80,12 +83,12 @@ Não se aplica: ferramenta local, sem infraestrutura.
 | Risco | Efeito | Tratamento |
 |---|---|---|
 | Nova versão da CLI muda os eventos | passos somem | evento desconhecido é guardado como `desconhecido` e contado; teste de contrato por versão |
-| Máscara não reconhece um segredo | segredo no disco local | retenção, apagar por comando, arquivo restrito ao usuário |
+| Máscara não reconhece um segredo | segredo no disco local | arquivo restrito ao usuário e comando para apagar; pesa mais com retenção indeterminada |
 | Terminais abertos à mão nas abas | não passam pelo orquestrador | ficam com a leitura atual de transcripts, sem conteúdo |
 | O teto de turnos não aparece na ajuda da CLI 2.1.358 | loop longo na assinatura | teto de custo e de tempo da CLI; contagem de turnos pelos eventos, com encerramento |
 | Antigravity no perfil restrito roda em modo de plano | pode não conseguir editar arquivos | confirmar na gravação real; se não editar, só recebe tarefa de leitura ou exige o perfil amplo |
-| Vários agentes ao mesmo tempo | limite de uso acaba antes e há conflito na integração | teto de agentes, worktree por tarefa e integração uma por vez |
-| Banco cresce | busca lenta | retenção, corte de 64 KB e teste de desempenho |
+| Vários agentes ao mesmo tempo | limite de uso acaba antes e há conflito na integração | fila com teto, worktree por tarefa e integração uma por vez |
+| Banco cresce | busca lenta | tamanho do banco visível no menu, prazo opcional e teste de desempenho |
 
 ## Fontes
 - https://code.claude.com/docs/en/headless (formato `stream-json`), lida em 2026-12-27
