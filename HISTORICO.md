@@ -6,6 +6,12 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-27 · D-122 e D-123 · Claude comanda outros agentes em paralelo; dados de todos os agentes com retenção configurável · fonte: Marcos
+- **D-122 (comando e paralelismo, substitui a D-088):** "É prioridade que o Claude consiga gerenciar ou ordenar ao orquestrador que use/inicie outros agentes diferentes [...] escolhendo inclusive o modelo a ser utilizado por cada agente. Tarefas paralelas acontecendo entre agentes agy, claude, copilot devem ser permitidas para o mesmo projeto e para projetos diferentes". Boa prática: coordenador e trabalhadores com contexto explícito e isolamento por worktree; evita dois agentes no mesmo estado.
+- **D-123 (dados e retenção, completa a D-120):** "quero que salve todos os dados dos agentes. retenção indeterminada inicialmente mas configurável via menu do harness-ui". Conteúdo inteiro, com segredos mascarados (D-120). Boa prática: nada é apagado sem ação explícita; evita perder o dado antes de investigar.
+- Pendentes: aprovação do plano, NC-P3 (ordem das entregas) e NC-P5 (execuções simultâneas por padrão).
+**Aplicado em:** `specs/00-harness-nucleo-ciclo/` (RF-219, RF-220, RF-230 a RF-236, RNF-213, contrato e plano), `harness/estado.json`; branch `harness/pacote-nucleo-completo`, commit `6e40ea2`.
+
 ### 2026-12-27 · D-121 · Formato dos registros imposto pelo SQLite, com exemplos explícitos · fonte: Marcos
 - Pedido do Marcos: "quero um esquema que enforce o formato dos logs no sqlite e exemplos explícitos para que o harness possa salvar as informações em cada campo corretamente sem perder ou corromper o dado." O contrato recusa no próprio banco tipo, valor, ordem e ligação errados; o que não couber vai para quarentena. Boa prática: validação na fronteira com contrato único; evita confiar que cada agente grave certo.
 - Pendente: NC-P4 (vários agentes ao mesmo tempo, comandados pelo Claude), que mudaria a D-088 (um agente por vez).

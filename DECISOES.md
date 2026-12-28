@@ -14,7 +14,7 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 ## Regras ativas
 
 ### Delta ativo (ainda não absorvido no `main`)
-- **sdd-harness v0.9 multiagente** (D-081 a D-093, `specs/00-sdd-harness-multiagente/`, plano aprovado): chat principal pelo `claude -p --resume` headless, sem chave de API; Codex somado a Claude Code, Antigravity e Copilot; `.harness/` só nos projetos do pacote (este repo migra depois); fallback automático com handoff, commit no branch `harness/<tarefa>` sem push, aviso e auditoria (D-085); repo novo privado (D-086); principal só Claude Code (D-087); um por vez (D-088); restrito por padrão, resíduo aceito (D-089, D-093); PR automático após concluída (D-090, D-092); sem transcrição versionada (D-091).
+- **sdd-harness v0.9 multiagente** (D-081 a D-093, `specs/00-sdd-harness-multiagente/`, plano aprovado): chat principal pelo `claude -p --resume` headless, sem chave de API; Codex somado a Claude Code, Antigravity e Copilot; `.harness/` só nos projetos do pacote (este repo migra depois); fallback automático com handoff, commit no branch `harness/<tarefa>` sem push, aviso e auditoria (D-085); repo novo privado (D-086); principal só Claude Code (D-087); agentes em paralelo no projeto e entre projetos, comandados pelo Claude com modelo por agente (D-122, substitui a D-088); restrito por padrão, resíduo aceito (D-089, D-093); PR automático após concluída (D-090, D-092); sem transcrição versionada (D-091).
 - **Sem pedir ok** (D-095, D-100): decisão vai à memória no mesmo turno; projeto definido e perguntas respondidas: seguir sem perguntar "posso continuar?" (gate `gate_pergunta.py`); PR só com 100% do plano feito com TDD e review (D-101, hook Stop).
 - **Grafo de decisões** (D-103, D-104): porquê das decisões pelo MCP `pos-grafo` (`buscar_decisoes`, `obter_decisao`), não lendo o histórico inteiro; este arquivo fica índice de 8 KB, a compactar após o merge (PR #86).
 - **Agent SDK por papel** (D-105 a D-109): cliente escolhe agente, modelo e conexão por papel em `harness/harness.config.json` (sem segredo); SDK só com chave, Bedrock ou Vertex; assinatura só pela CLI do usuário; limites por papel. Regra `.claude/rules/agent-sdk.md`.
@@ -26,7 +26,7 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 - **Economia e observabilidade** (D-114, D-115): `harness/economia.py` por peça; `harness/observabilidade.py piores --por modelo|tool|mcp` (SQLite local).
 - **security-audit antes de PR** (D-102): diff review da skill da Cloudflare no HEAD antes de abrir PR; gate no `gate_entrega.py` (branch `harness/regra-security-audit`).
 - **Código em modelo econômico** (D-094): código em Sonnet (mecânico em Haiku); Opus só em plano, segurança e review pedido pelo dono; gate no `gate_delegacao.py` (PR #81).
-- **Pacote npm `@marcosribeirojesus/sdd-harness` v0.8.0** (D-080): pacote público (`packages/sdd-harness/`) com núcleo SDD, `painel-ia` e `harness-ui` genéricos (PR #79); leva tudo que não é 100% específico da pós (D-118). Ciclo na CLI ou no Agent SDK, controlado e registrado pelo orquestrador (D-119), com conteúdo mascarado, local e pesquisável no painel (D-120) e formato imposto pelo banco (D-121): `specs/00-harness-nucleo-ciclo/`.
+- **Pacote npm `@marcosribeirojesus/sdd-harness` v0.8.0** (D-080): pacote público (`packages/sdd-harness/`) com núcleo SDD, `painel-ia` e `harness-ui` genéricos (PR #79); leva tudo que não é 100% específico da pós (D-118). Ciclo na CLI ou no Agent SDK, controlado e registrado pelo orquestrador (D-119), com conteúdo mascarado, local e pesquisável no painel (D-120), formato imposto pelo banco (D-121) e retenção indeterminada, mudável no menu (D-123): `specs/00-harness-nucleo-ciclo/`.
 - **Compactação da memória** (D-079): `DECISOES.md` traz por extenso só `Projetos`, `Pendências` e este delta; decisões já no `main` ficam no índice abaixo (teto 8 KB em `memoria.py auditar`, branch `harness/compactar-memoria-compartilhada`).
 - **01-doom** (D-078, D-098, D-099): Jev + Astra adiado (P1=C); port no repo (P2); YOLO oficial no build (P3); Claude via plataforma (P5=B); pixels + estado do motor (P7); zerar 1 fase, navegação completa; **sem hospedagem AWS, só repo/Pages (P6)**; operador envia telemetria (P8=A); Guardrail base (P9=A).
 - **Sessões agora** (D-097, exceção à D-066): D03 + plano do Doom; recomendação depois.
@@ -42,7 +42,7 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 
 ## Pendências (aguardando o Marcos; não trate como decidido)
 - sdd-harness v0.9: MA-P6 (publicar a 0.9.0 no npm).
-- 00-harness-nucleo-ciclo: aprovar o plano; NC-P1 (retenção), NC-P2 (agentes com ciclo detalhado), NC-P3 (ordem das entregas), NC-P4 (agentes em paralelo).
+- 00-harness-nucleo-ciclo: aprovar o plano; NC-P3 (ordem das entregas), NC-P5 (execuções simultâneas por padrão).
 - Conversa de orquestração: o Marcos respondeu "Outra conversa"; o id dela ainda não foi informado, então nenhuma gravação de orquestração sai até o id (sem id ainda).
 - Níveis de risco da revisão (D-075): 4 níveis aprovados em princípio; falta definir como aplicar cada nível ao CodeRabbit. Pendente até o Marcos decidir.
 - Medição automática do transcript para o reinício da orquestração em 230 mil tokens (D-076): pendente de construção.
