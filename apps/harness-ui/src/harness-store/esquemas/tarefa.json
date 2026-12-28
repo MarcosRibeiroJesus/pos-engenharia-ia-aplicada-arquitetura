@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tarefa.json",
+  "title": ".harness/tasks/<id>.json",
+  "type": "object",
+  "required": ["id", "titulo", "descricao", "tipo", "requisito", "criterios", "responsavel", "status", "historico"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "$ref": "comum.json#/$defs/idTarefa" },
+    "titulo": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "descricao": { "type": "string", "minLength": 1 },
+    "tipo": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 40 },
+    "requisito": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "criterios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "texto"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "texto": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "testes": { "type": "array", "items": { "$ref": "comum.json#/$defs/comando" } },
+    "responsavel": { "anyOf": [{ "type": "null" }, { "$ref": "comum.json#/$defs/par" }] },
+    "status": { "type": "string", "enum": ["pendente", "em_andamento", "em_validacao", "concluida", "reprovada", "bloqueada", "cancelada"] },
+    "historico": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["de", "para", "por", "data", "motivo"],
+        "additionalProperties": false,
+        "properties": {
+          "de": { "type": ["string", "null"] },
+          "para": { "type": "string", "minLength": 1 },
+          "por": { "type": "string", "minLength": 1 },
+          "data": { "$ref": "comum.json#/$defs/data" },
+          "motivo": { "type": "string" }
+        }
+      }
+    },
+    "validacao": {
+      "type": "object",
+      "required": ["commit", "testes", "criterios", "validador", "data"],
+      "additionalProperties": false,
+      "properties": {
+        "commit": { "$ref": "comum.json#/$defs/commit" },
+        "testes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["comando", "codigo", "resumo"],
+            "additionalProperties": false,
+            "properties": {
+              "comando": { "$ref": "comum.json#/$defs/comando" },
+              "codigo": { "type": "integer" },
+              "resumo": { "type": "string" }
+            }
+          }
+        },
+        "criterios": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "atendido", "evidencia"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "atendido": { "type": "boolean" },
+              "evidencia": { "type": "string" }
+            }
+          }
+        },
+        "validador": { "$ref": "comum.json#/$defs/par" },
+        "data": { "$ref": "comum.json#/$defs/data" }
+      }
+    },
+    "bloqueio": {
+      "type": "object",
+      "required": ["motivo", "desde"],
+      "additionalProperties": false,
+      "properties": {
+        "motivo": { "type": "string", "minLength": 1 },
+        "desde": { "$ref": "comum.json#/$defs/data" }
+      }
+    },
+    "integracao": {
+      "type": "object",
+      "required": ["push", "pr"],
+      "additionalProperties": false,
+      "properties": {
+        "push": { "enum": ["ok", "falhou", null] },
+        "pr": { "enum": ["ok", "falhou", null] },
+        "urlPr": { "type": "string", "pattern": "^https://[^\\s]+$", "maxLength": 500 }
+      }
+    }
+  },
+  "allOf": [
+    { "if": { "properties": { "status": { "const": "concluida" } }, "required": ["status"] }, "then": { "required": ["validacao"] } },
+    { "if": { "properties": { "status": { "const": "bloqueada" } }, "required": ["status"] }, "then": { "required": ["bloqueio"] } },
+    { "if": { "not": { "properties": { "status": { "const": "concluida" } }, "required": ["status"] } }, "then": { "properties": { "integracao": false } } }
+  ]
+}

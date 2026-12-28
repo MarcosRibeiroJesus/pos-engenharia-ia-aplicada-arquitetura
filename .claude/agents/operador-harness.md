@@ -2,6 +2,7 @@
 name: operador-harness
 description: "Tarefas mecânicas do harness: sincronizar skills e agentes, validar estado, atualizar progresso, formatar e conferir links. Use para manutenção sem decisão."
 model: haiku
+maxTurns: 30
 tools:
   - Read
   - Grep
@@ -11,6 +12,10 @@ tools:
   - Bash
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - evolucao-do-harness

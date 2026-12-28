@@ -1,0 +1,13 @@
+{
+  "origem": "sintetica",
+  "versaoCli": "GitHub Copilot CLI 1.0.116.",
+  "argv": [
+    "-p",
+    "prompt",
+    "--output-format",
+    "json"
+  ],
+  "stdout": "",
+  "stderr": "Error: You have reached your monthly premium request limit.\n",
+  "codigo": 1
+}

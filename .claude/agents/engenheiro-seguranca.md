@@ -2,6 +2,7 @@
 name: engenheiro-seguranca
 description: "Modela ameaças, revisa e corrige segurança de infraestrutura, código, componente Claude, servidor MCP e workflows. Use nas tarefas de segurança e antes do merge."
 model: opus
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -11,6 +12,10 @@ tools:
   - Bash
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - modelo-de-ameacas

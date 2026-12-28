@@ -9,12 +9,12 @@ Cada tarefa fim tem um especialista com o modelo do nível da tarefa, só as ski
 | `especificador` | especificacao | opus | `regras-do-especialista`, `sdd-especificar`, `pesquisa-fontes`, `novo-projeto` | — |
 | `arquiteto-aws` | arquitetura | opus | `regras-do-especialista`, `sdd-planejar`, `sdd-tarefas`, `plataforma-agentes`, `custo-diario`, `ciclo-demonstracao`, `modelo-de-ameacas`, `pesquisa-fontes` | `aws-core@claude-plugins-official` |
 | `analista-sdd` | analise-sdd | opus | `regras-do-especialista`, `sdd-analisar` | `spec-to-code-compliance@trailofbits` |
-| `engenheiro-terraform` | codigo, infra | opus | `regras-do-especialista`, `terraform-tdd`, `sdd-implementar`, `ciclo-demonstracao`, `custo-diario`, `evolucao-do-harness` | `terraform@hashicorp` (ligado) |
-| `engenheiro-claude` | componente-claude | opus | `regras-do-especialista`, `componente-claude`, `sdd-implementar`, `avaliacao-llm`, `plataforma-agentes` | `claude-api@anthropic-agent-skills` |
-| `engenheiro-mcp` | mcp | opus | `regras-do-especialista`, `servidor-mcp`, `sdd-implementar`, `componente-claude`, `plataforma-agentes` | `mcp-server-dev@claude-plugins-official` (ligado), `example-skills@anthropic-agent-skills` |
-| `engenheiro-ml` | ml | opus | `regras-do-especialista`, `sdd-implementar`, `terraform-tdd`, `custo-diario` | `aws-core@claude-plugins-official` |
-| `engenheiro-visao-web` | visao-web | opus | `regras-do-especialista`, `sdd-implementar` | `playwright@claude-plugins-official`, `example-skills@anthropic-agent-skills` |
-| `avaliador-llm` | avaliacao | opus | `regras-do-especialista`, `avaliacao-llm`, `modelo-de-ameacas` | `promptfoo@promptfoo` (ligado) |
+| `engenheiro-terraform` | codigo, infra | sonnet | `regras-do-especialista`, `terraform-tdd`, `sdd-implementar`, `ciclo-demonstracao`, `custo-diario`, `evolucao-do-harness` | `terraform@hashicorp` (ligado) |
+| `engenheiro-claude` | componente-claude | sonnet | `regras-do-especialista`, `componente-claude`, `sdd-implementar`, `avaliacao-llm`, `plataforma-agentes` | `claude-api@anthropic-agent-skills` |
+| `engenheiro-mcp` | mcp | sonnet | `regras-do-especialista`, `servidor-mcp`, `sdd-implementar`, `componente-claude`, `plataforma-agentes` | `mcp-server-dev@claude-plugins-official` (ligado), `example-skills@anthropic-agent-skills` |
+| `engenheiro-ml` | ml | sonnet | `regras-do-especialista`, `sdd-implementar`, `terraform-tdd`, `custo-diario` | `aws-core@claude-plugins-official` |
+| `engenheiro-visao-web` | visao-web | sonnet | `regras-do-especialista`, `sdd-implementar` | `playwright@claude-plugins-official`, `example-skills@anthropic-agent-skills` |
+| `avaliador-llm` | avaliacao | sonnet | `regras-do-especialista`, `avaliacao-llm`, `modelo-de-ameacas` | `promptfoo@promptfoo` (ligado) |
 | `engenheiro-seguranca` | seguranca | opus | `regras-do-especialista`, `modelo-de-ameacas`, `terraform-tdd` | `security-guidance@claude-plugins-official` (ligado), `claude-security@claude-plugins-official`, `insecure-defaults@trailofbits`, `static-analysis@trailofbits`, `agentic-actions-auditor@trailofbits`, `supply-chain-risk-auditor@trailofbits` |
 | `testador-integracao` | teste | sonnet | `regras-do-especialista`, `integracao-floci` | — |
 | `finops-demonstracao` | finops | sonnet | `regras-do-especialista`, `custo-diario`, `ciclo-demonstracao` | — |

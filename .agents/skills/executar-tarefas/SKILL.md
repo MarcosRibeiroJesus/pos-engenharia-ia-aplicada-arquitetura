@@ -11,6 +11,10 @@ Você é o coordenador desta execução. **Não escreve o código da tarefa:** d
 1. Rode a skill `retomar` (init, memória, estado e testes verdes).
 2. `python3 harness/estado.py pode-delegar <chave>` precisa dar `ok`. Se der `NÃO`, pare e escale (critério 2).
 3. Confira se o branch é o de implementação do projeto e se o PR anterior já foi mergeado. Branch já mergeado não recebe commit novo (D-032).
+4. Leia o modo de execução: `python3 harness/configuracao.py modo`.
+   - `nao-assistido` (padrão): siga o ciclo até o PR, interrompendo o dono só pelos critérios de escalonamento.
+   - `assistido`: o dono acompanha. Os hooks já pedem o ok dele antes de commit, push e disparo de subagente, conforme as confirmações ligadas. Se `python3 harness/configuracao.py confirmar pausar_entre_tarefas` sair com 0, pare ao fim de cada tarefa com o resumo (tarefa, arquivos, testes) e pergunte, por `AskUserQuestion`, se segue para a próxima.
+   - O dono troca o modo e liga ou desliga as funções do harness pelo menu: `python3 harness/configuracao.py`.
 
 ## O ciclo de cada tarefa
 Repita até a fase atual do `tasks.md` terminar:
@@ -22,7 +26,7 @@ Repita até a fase atual do `tasks.md` terminar:
    - as restrições de custo e segurança.
    
    Peça: teste vermelho primeiro, implementação mínima, suíte do projeto verde, **sem commit**.
-3. **Verificação local:** rode a suíte do projeto e os testes do harness. Não dispare revisor por tarefa. A máquina pega antes o que um teste ou linter já reprova (AGENTS.md, seção 9, regra 4).
+3. **Verificação local:** rode a suíte do projeto e os testes do harness por `python3 harness/cache_testes.py rodar <nome> --sem-cache -- <comando>` (D-111). Depois de uma mudança de especialista, a execução é sempre nova: o registro do cache não serve de prova de que a mudança de outro agente passou. O script guarda o resultado verde, para a próxima sessão no mesmo código não repetir, e traz só o resumo da saída. Integração no Floci roda direto. Não dispare revisor por tarefa. A máquina pega antes o que um teste ou linter já reprova (AGENTS.md, seção 9, regra 4).
 4. **Achados do CI:** quando o PR receber achados (CodeRabbit, segurança ou FinOps), devolva-os ao mesmo especialista da tarefa, corrija e rode a suíte de novo. São no máximo **2 rodadas de correção**. Na terceira rodada sem resolver, desfaça as mudanças da tarefa (`git restore` e `git clean` só nos arquivos dela) e marque a tarefa `[BLOQUEADO: revisão]` com o motivo. Isso é o critério 3 de escalonamento. Siga com a próxima tarefa que não dependa dela.
 5. **Se a suíte estiver verde:**
    - marque `[x]` no `tasks.md`;
@@ -48,6 +52,7 @@ Repita até a fase atual do `tasks.md` terminar:
 4. Ação irreversível que não está no plano.
 
 Fora desses casos, não pergunte: decida pelas regras do repositório e registre o porquê no commit.
+Nunca peça permissão para continuar ("posso seguir?", "avanço para a próxima tarefa?"): com o projeto definido, siga (D-100). Exceção: no modo assistido com `pausar_entre_tarefas` ligado (D-116), a pausa entre tarefas é o pedido do dono e o `gate_pergunta` a deixa passar.
 
 ## Como avisar
 Leve o contexto pronto para o dono decidir sem abrir a sessão:

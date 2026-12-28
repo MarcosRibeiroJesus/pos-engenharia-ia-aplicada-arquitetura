@@ -118,6 +118,11 @@
             "type": "command",
             "command": "if command -v python3 >/dev/null 2>&1; then python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/registrar_uso.py\"; else python \"$CLAUDE_PROJECT_DIR/.claude/hooks/registrar_uso.py\"; fi",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "if command -v python3 >/dev/null 2>&1; then python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/gate_pr_aberto.py\"; else python \"$CLAUDE_PROJECT_DIR/.claude/hooks/gate_pr_aberto.py\"; fi",
+            "timeout": 30
           }
         ]
       }

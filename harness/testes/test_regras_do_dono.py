@@ -45,6 +45,39 @@ class TestPerguntaAoDono(unittest.TestCase):
                                                                "erro comum: instrução no prompt.",
                                                                ("ganha x", "perde y"))), [])
 
+    def _evento_opcoes(self, enunciado: str, opcoes: list[tuple[str, str]]) -> dict:
+        return {"tool_input": {"questions": [{"header": "X", "question": enunciado, "options": [
+            {"label": r, "description": d} for r, d in opcoes]}]}}
+
+    def test_d100_pergunta_de_continuacao_nega(self):
+        """D-100: com o projeto definido, pedir permissão para continuar é negado."""
+        for enunciado in ("Boa prática: gate. Posso continuar?", "Boa prática: gate. Pode seguir com a próxima tarefa?",
+                          "Boa prática: gate. Quer que eu prossiga?", "Boa prática: gate. Devo avançar para a próxima etapa?",
+                          "Best practice: gate. Should I go ahead?", "Boa prática: gate. Proceed?",
+                          "Boa prática: gate. Continue?"):
+            erros = gate_pergunta.problemas(self._evento(enunciado, ("ganha x", "perde y")))
+            self.assertTrue(any("D-100" in e for e in erros), enunciado)
+
+    def test_d100_opcoes_so_sim_nao_nega(self):
+        erros = gate_pergunta.problemas(self._evento_opcoes(
+            "Boa prática: gate. Tudo pronto para a fase seguinte.",
+            [("Sim", "segue"), ("Não", "para")]))
+        self.assertTrue(any("D-100" in e for e in erros))
+
+    def test_d100_decisao_real_passa(self):
+        """Decisão com tradeoff passa, mesmo com opção chamada 'Seguir com A'."""
+        self.assertEqual(gate_pergunta.problemas(self._evento_opcoes(
+            "Boa prática: gate programático. Qual âncora seguir para o projeto de recomendação?",
+            [("Seguir com A", "ganha custo baixo, perde escala"), ("Seguir com B", "ganha escala, custa mais")])), [])
+        self.assertEqual(gate_pergunta.problemas(self._evento_opcoes(
+            "Boa prática: gate. Posso continuar usando a opção A ou a B para o orçamento?",
+            [("Opção A", "mais barata"), ("Opção B", "mais rápida")])), [])
+
+    def test_d100_motivo_no_hook(self):
+        self.assertIn("D-100", (AQUI.parent / ".claude" / "hooks" / "gate_pergunta.py").read_text(encoding="utf-8"))
+        for arq in ("CLAUDE.md", "AGENTS.md"):
+            self.assertIn("D-100", (AQUI.parent / arq).read_text(encoding="utf-8"), arq)
+
     def test_hook_registrado_e_regra_nos_manuais(self):
         cfg = json.loads((AQUI.parent / ".claude" / "settings.json").read_text(encoding="utf-8"))
         self.assertTrue(any("gate_pergunta.py" in h["command"] and m["matcher"] == "AskUserQuestion"
@@ -118,4 +151,18 @@ class TestConsumoCompletoDaPlataformaD074(unittest.TestCase):
             self.assertIn("D-074", texto, arq)
             self.assertIn("00-plataforma-agentes", texto, arq)
             self.assertIn("100% alinhad", texto, arq)
+
+
+class TestCompactacaoDaMemoriaD079(unittest.TestCase):
+    """D-079: DECISOES.md mantém só Projetos, Pendências e delta não mergeado; o que já está no main vira índice curto (teto 8 KB)."""
+
+    def test_regra_no_claude_md_e_nas_duas_copias_da_skill_decisao_do_dono(self):
+        raiz = AQUI.parent
+        for arq in ("CLAUDE.md",
+                    ".claude/skills/decisao-do-dono/SKILL.md",
+                    ".agents/skills/decisao-do-dono/SKILL.md"):
+            texto = (raiz / arq).read_text(encoding="utf-8")
+            self.assertIn("D-079", texto, arq)
+            self.assertIn("8 KB", texto, arq)
+
 

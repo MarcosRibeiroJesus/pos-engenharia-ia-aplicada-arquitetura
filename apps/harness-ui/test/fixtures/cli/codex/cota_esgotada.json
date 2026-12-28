@@ -1,0 +1,12 @@
+{
+  "origem": "sintetica",
+  "versaoCli": "nao-instalado (sintetica)",
+  "argv": [
+    "exec",
+    "--json",
+    "prompt"
+  ],
+  "stdout": "{\"type\":\"error\",\"message\":\"You have hit your usage limit. Try again later.\"}\n",
+  "stderr": "",
+  "codigo": 1
+}

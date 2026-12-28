@@ -9,7 +9,7 @@ description: Projetar, implementar e testar servidores MCP (projeto da D03, regr
 - **Nome e descrição:** verbo e objeto, com o que a tool faz, quando usar e quando **não** usar, e o formato da entrada e da saída.
 - **Poucas tools e bem separadas:** sem duas tools que um modelo confundiria. Consulta somente leitura vira resource (2.4).
 - **Entrada com JSON Schema estrito:** enums, limites e unidades no nome do campo (`valor_brl`, `prazo_dias`).
-- **Erros** (2.2): `isError: true` com categoria, mensagem para o modelo agir e `retentavel`. Exceção vazando para o transporte é bug.
+- **Erros** (2.2, D-112): `isError: true` com `tipo` (`transitorio`, `validacao`, `negocio`, `permissao`), `categoria` específica, `retentavel` (só no transitório) e mensagem que diz o que corrigir (parâmetro e formato esperado). Busca sem resultado é sucesso com lista vazia, não erro. Exceção vazando para o transporte é bug. Regra completa: `.claude/rules/erros-de-ferramenta.md`.
 
 ## Versão do protocolo (D-011)
 - O alvo é a versão 2026-07-28, sem estado, com uma lane de compatibilidade para clientes antigos.

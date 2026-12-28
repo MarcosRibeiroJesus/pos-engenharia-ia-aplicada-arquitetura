@@ -112,7 +112,7 @@ class TestMcpPosGrafoD079(unittest.TestCase):
             self.assertEqual(resp_init["result"]["protocolVersion"], "2026-07-28")
 
             # 2. Contrato das 4 tools (additionalProperties: false e descrição em 4 partes)
-            self.assertEqual(len(TOOLS_MCP), 4)
+            self.assertEqual(len(TOOLS_MCP), 6)  # 4 do conteúdo + 2 de decisões (D-103)
             for tool in TOOLS_MCP:
                 self.assertIs(tool["inputSchema"].get("additionalProperties"), False)
                 desc = tool["description"]

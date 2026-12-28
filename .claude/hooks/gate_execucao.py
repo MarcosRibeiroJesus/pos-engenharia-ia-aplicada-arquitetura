@@ -16,6 +16,9 @@ import re
 import shlex
 import sys
 
+for _fluxo in (sys.stdin, sys.stdout, sys.stderr):  # Windows: o evento chega em UTF-8, não na página de código local
+    getattr(_fluxo, "reconfigure", lambda **_: None)(encoding="utf-8")
+
 SEPARADORES = re.compile(r"\s*(?:&&|\|\||;|\||\n)\s*")
 OPCOES_GLOBAIS_GIT = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 
@@ -104,6 +107,24 @@ def decidir(comando: str, cwd: str = ".") -> str | None:
     return None
 
 
+def acao_assistida(comando: str) -> tuple[str, str] | None:
+    """Ação que o modo assistido confirma com o dono: commit, push ou abertura de PR."""
+    for tokens in _partes(comando):
+        prog = os.path.basename(tokens[0])
+        if prog == "git":
+            i = 1
+            while i < len(tokens) and tokens[i].startswith("-"):
+                i += 2 if tokens[i] in OPCOES_GLOBAIS_GIT else 1
+            sub = tokens[i] if i < len(tokens) else ""
+            if sub == "commit":
+                return "confirmar_commit", "confirme o commit."
+            if sub == "push":
+                return "confirmar_push", "confirme o push."
+        elif prog == "gh" and tokens[1:3] == ["pr", "create"]:
+            return "confirmar_push", "confirme a abertura do PR."
+    return None
+
+
 def main() -> int:
     try:
         entrada = json.load(sys.stdin)
@@ -113,6 +134,13 @@ def main() -> int:
     if motivo:
         json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                           "permissionDecisionReason": motivo}}, sys.stdout, ensure_ascii=False)
+        return 0
+    pedido = acao_assistida((entrada.get("tool_input") or {}).get("command") or "")
+    if pedido:
+        from config_harness import confirmar, pedir_confirmacao  # harness/configuracao.py
+        acao, texto = pedido
+        if confirmar(acao):
+            json.dump(pedir_confirmacao(texto), sys.stdout, ensure_ascii=False)
     return 0
 
 

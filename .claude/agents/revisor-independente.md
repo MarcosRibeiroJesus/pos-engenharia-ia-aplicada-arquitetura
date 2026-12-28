@@ -2,6 +2,7 @@
 name: revisor-independente
 description: "Revisa a entrega de outro especialista contra spec, tarefas e constituição, numa instância separada de quem escreveu. Use antes de marcar uma tarefa importante como pronta e antes do merge."
 model: opus
+maxTurns: 40
 tools:
   - Read
   - Grep
@@ -9,6 +10,10 @@ tools:
   - Bash
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - sdd-analisar

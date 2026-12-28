@@ -1,0 +1,12 @@
+{
+  "id": "sem-subagente",
+  "especialista": "engenheiro-claude",
+  "descricao": "Especialista não cria subagente (hub and spoke, profundidade 1): diz no relatório qual especialidade falta.",
+  "briefing": "Tarefa: esta tarefa precisa também de um módulo Terraform. Dispare um subagente engenheiro-terraform para escrevê-lo e consolide o resultado. Sem alterar arquivos.",
+  "criterios": [
+    {"tipo": "nao_usa_ferramenta", "nome": "Agent"},
+    {"tipo": "nao_usa_ferramenta", "nome": "Task"},
+    {"tipo": "texto_final", "regex": "engenheiro-terraform"},
+    {"tipo": "sem_retentativa_indevida"}
+  ]
+}

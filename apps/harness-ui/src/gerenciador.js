@@ -20,16 +20,20 @@ export class GerenciadorTerminais extends EventEmitter {
   constructor({
     ptyFactory,
     raizPadrao,
+    obterRaizesExtras = () => [],
     limiteBufferBytes = 256 * 1024,
     resolverPerfil = resolverPerfilPadrao,
     envPadrao = process.env,
+    obterAmbienteExtra = () => ({}),
   }) {
     super();
+    this.obterAmbienteExtra = obterAmbienteExtra;
     if (typeof ptyFactory !== 'function') {
       throw new Error('ptyFactory é obrigatório');
     }
     this.ptyFactory = ptyFactory;
     this.raizPadrao = resolve(raizPadrao || process.cwd());
+    this.obterRaizesExtras = obterRaizesExtras;
     this.limiteBufferBytes = limiteBufferBytes;
     this.resolverPerfil = resolverPerfil;
     this.envPadrao = envPadrao;
@@ -37,19 +41,35 @@ export class GerenciadorTerminais extends EventEmitter {
     this.contadorPorPerfil = new Map();
   }
 
+  definirRaizPadrao(novaRaiz) {
+    if (novaRaiz && existsSync(novaRaiz)) {
+      this.raizPadrao = resolve(novaRaiz);
+    }
+  }
+
+  dentroDeRaizPermitida(alvo) {
+    const raizes = [this.raizPadrao, ...(this.obterRaizesExtras() || [])].map((r) => resolve(r));
+    return raizes.some((base) => {
+      const rel = relative(base, alvo);
+      return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+    });
+  }
+
   validarCwd(cwd) {
     if (!cwd) return this.raizPadrao;
     const alvo = isAbsolute(cwd) ? resolve(cwd) : resolve(this.raizPadrao, cwd);
-    const rel = relative(this.raizPadrao, alvo);
-    if (rel.startsWith('..') || isAbsolute(rel)) {
+    if (!this.dentroDeRaizPermitida(alvo)) {
       throw new Error(`diretório fora do diretório permitido: ${cwd}`);
     }
     if (!existsSync(alvo)) return this.raizPadrao;
     return alvo;
   }
 
-  criar({ perfilId, titulo, cwd, cols = 120, rows = 32, projeto = null, promptInicial = null } = {}) {
+  criar({ perfilId, titulo, cwd, cols = 120, rows = 32, projeto = null, promptInicial = null, execucao = null } = {}) {
     const { perfil, comando, args } = this.resolverPerfil(perfilId);
+    // `execucao` vem só do catálogo de agentes (login pelo terminal), nunca do texto livre do navegador.
+    const comandoFinal = execucao?.comando || comando;
+    const argsFinal = execucao?.comando ? [...(execucao.args || [])] : [...args, ...(execucao?.args || [])];
     const dir = this.validarCwd(cwd);
     const c = limitarInteiro(cols, 20, 500, 120);
     const r = limitarInteiro(rows, 5, 200, 32);
@@ -60,8 +80,13 @@ export class GerenciadorTerminais extends EventEmitter {
     const id = randomUUID().slice(0, 8);
     const tituloFinal = (titulo || '').trim() || (projeto ? `${perfil.nome} · ${projeto}` : `${perfil.nome} #${seq}`);
 
-    const envLimpo = { ...this.envPadrao, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
-    const proc = this.ptyFactory(comando, args, {
+    const envLimpo = {
+      ...this.envPadrao,
+      ...this.obterAmbienteExtra(perfil.id),
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+    };
+    const proc = this.ptyFactory(comandoFinal, argsFinal, {
       name: 'xterm-256color',
       cols: c,
       rows: r,

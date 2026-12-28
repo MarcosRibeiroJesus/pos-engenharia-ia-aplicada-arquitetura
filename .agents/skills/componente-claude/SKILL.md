@@ -12,7 +12,7 @@ Todo projeto tem um componente que exercita tarefas da prova CCAR-F (Artigo VII)
 - **Saída estruturada via tool_use** (4.3): defina uma tool com JSON Schema e force com `tool_choice`. Valide com o schema no código.
 - **Validação e retentativa** (4.4): se a validação falhar, reenvie uma vez com o erro de validação como `tool_result` `is_error`. Depois disso, escale (5.2).
 - **Critérios explícitos e few-shot** (4.1, 4.2): defina critérios mensuráveis no prompt de sistema e use de 2 a 4 exemplos, incluindo um caso limite.
-- **Erros estruturados nas tools** (2.2): `isError`, categoria (`validacao`, `permissao`, `transitorio`, `negocio`) e `retentavel`.
+- **Erros estruturados nas tools** (2.2, D-112): `is_error` no `tool_result` (Messages API) ou `isError` (MCP), com `tipo` (`validacao`, `permissao`, `transitorio`, `negocio`), `categoria` específica, `retentavel` só no transitório e mensagem que diz o que corrigir. Retente só o transitório; corrija a validação antes de tentar de novo; não retente negócio nem permissão. Consulta sem resultado é sucesso com lista vazia. Regra: `.claude/rules/erros-de-ferramenta.md`.
 - **Poucas tools por agente** (2.3): no máximo 4 ou 5 por agente; mais que isso vira coordenador com subagentes (1.2).
 - **Custo:** prompt caching no prefixo estável e Message Batches para lote sem pressa (4.5).
 

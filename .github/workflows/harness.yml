@@ -17,6 +17,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # O dist/ do pacote npm não é versionado; os testes do pacote (test_pacote_npm.py) leem o build.
+      - name: Build do pacote npm (dist/)
+        run: node packages/sdd-harness/scripts/build-dist.js
       - name: Testes do harness
         run: python3 -m unittest harness/test_harness.py
       - name: Branch com o harness atual da base

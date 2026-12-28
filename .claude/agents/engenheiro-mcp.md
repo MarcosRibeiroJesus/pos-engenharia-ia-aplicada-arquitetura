@@ -1,7 +1,8 @@
 ---
 name: engenheiro-mcp
 description: "Implementa o servidor MCP da D03 (regras do CDB com liquidez diária): tools, resources, erros com isError, protocolo 2026-07-28 com lane de compatibilidade e testes de contrato."
-model: opus
+model: sonnet
+maxTurns: 60
 tools:
   - Read
   - Grep
@@ -12,6 +13,10 @@ tools:
   - WebFetch
 disallowedTools:
   - Agent
+  - Bash(git push --force:*)
+  - Bash(git push -f:*)
+  - Bash(git push --force-with-lease:*)
+  - Bash(gh pr merge:*)
 skills:
   - regras-do-especialista
   - servidor-mcp

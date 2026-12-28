@@ -1,0 +1,14 @@
+{
+  "sessao": "5ea28989-0a39-4aac-aa81-596d750732fe",
+  "branch": "modulo/02-apis-ia-generativa/assistente-agendamento",
+  "atualizado": "2026-11-26T21:48:29+00:00",
+  "modelos": {
+    "claude-haiku-5-5": {
+      "requisicoes": 26,
+      "input": 52,
+      "cache_write": 92117,
+      "cache_read": 2398314,
+      "output": 16006
+    }
+  }
+}

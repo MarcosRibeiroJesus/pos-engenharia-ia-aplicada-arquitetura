@@ -12,6 +12,9 @@ import json
 import os
 import subprocess
 import sys
+
+for _fluxo in (sys.stdin, sys.stdout, sys.stderr):  # Windows: o evento chega em UTF-8, não na página de código local
+    getattr(_fluxo, "reconfigure", lambda **_: None)(encoding="utf-8")
 import time
 from pathlib import Path
 
@@ -91,6 +94,9 @@ def _ler_e_marcar(evento: str, raiz: Path, estado: dict) -> str | None:
 
 
 def main() -> int:
+    from config_harness import desligado  # harness/configuracao.py (menu de configuração)
+    if desligado("memoria_compartilhada"):
+        return 0
     try:
         entrada = json.load(sys.stdin)
     except ValueError:

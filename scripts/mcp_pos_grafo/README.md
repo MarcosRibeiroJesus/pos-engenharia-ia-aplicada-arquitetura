@@ -26,6 +26,16 @@ de grafo **Neo4j 5 Community** (com snapshot local em `.neo4j-data/grafo_pos.jso
   - `(:TrechoLegenda)-[:PROXIMO_TRECHO]->(:TrechoLegenda)`
   - `(:Aula|TrechoLegenda|PaginaPDF)-[:MENCIONA_CONCEITO]->(:Conceito)`
 
+### Grafo de decisões (D-103)
+
+Lido do `HISTORICO.md` do branch `memoria-compartilhada` (público, então fica só em memória, sem snapshot),
+e recarregado quando o topo da memória muda. Módulo: `decisoes.py`.
+
+- **Nós:** `(:Decisao {id, data, titulo, fonte, texto, aplicado_em})`, `(:Arquivo {caminho})`,
+  `(:Projeto {chave})` e a `(:Disciplina)` do grafo das aulas.
+- **Arestas:** `(:Decisao)-[:SUBSTITUI|ATUALIZA|CITA]->(:Decisao)`, `(:Decisao)-[:APLICADA_EM]->(:Arquivo)` e
+  `(:Decisao)-[:AFETA]->(:Projeto|Disciplina)`. Decisão com um `SUBSTITUI` apontando para ela sai de "em vigor".
+
 ## Como usar
 
 ### 1. Ingerir / atualizar o grafo a partir de `docs/curso/pos-*`
@@ -51,3 +61,5 @@ python scripts/mcp_pos_grafo/servidor_mcp.py --sync-neo4j
 2. `localizar_aula_por_termo_ou_link(termo)` — encontra a disciplina, aula e minuto exato (`HH:MM:SS`) em que um repositório, link ou ferramenta foi mostrado.
 3. `obter_contexto_aula(disciplina, aula, timestamp_foco?)` — retorna o subgrafo completo da aula.
 4. `consultar_grafo_cypher(cypher, parametros?)` — executa Cypher somente-leitura (`MATCH ... RETURN ...`), bloqueando qualquer mutação (`CREATE`, `MERGE`, `DELETE`, `SET`, `REMOVE`, `DROP`) com `isError: true`.
+5. `buscar_decisoes(termo?, arquivo?, projeto?, incluir_substituidas?, limite?)` — decisões em vigor ligadas a um arquivo, projeto/disciplina ou termo.
+6. `obter_decisao(id)` — texto completo, relações nos dois sentidos e a cadeia até a decisão em vigor.
