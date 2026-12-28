@@ -6,6 +6,11 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-27 · D-124 · Plano do 00-harness-nucleo-ciclo aprovado, 2 execuções por agente e quadro no painel · fonte: Marcos
+- "1 - 2 por agente de código; 2 - Sim, só quero que seja também exibido no painel de IA tarefas que estão sendo executadas por projeto e por qual agente e modelo, exibindo tokens ou valor usado.; 3 - aprovo." Ordem: base, comando entre agentes, painel, Agent SDK, núcleo do pacote. O teto de 2 soma os projetos e muda no menu (interpretação da sessão, na spec). Boa prática: paralelismo com teto e medição visível; evita esgotar a cota sem perceber.
+- Pendente: MA-P6 (publicação no npm). O código começa depois do merge do PR #91 (integração v0.8.1), que o Marcos vai fazer.
+**Aplicado em:** `specs/00-harness-nucleo-ciclo/` (RF-221, RF-236, plano aprovado), `harness/estado.json` (aprovação com hash); branch `harness/pacote-nucleo-completo`, commit `65c8fd5`.
+
 ### 2026-12-27 · D-122 e D-123 · Claude comanda outros agentes em paralelo; dados de todos os agentes com retenção configurável · fonte: Marcos
 - **D-122 (comando e paralelismo, substitui a D-088):** "É prioridade que o Claude consiga gerenciar ou ordenar ao orquestrador que use/inicie outros agentes diferentes [...] escolhendo inclusive o modelo a ser utilizado por cada agente. Tarefas paralelas acontecendo entre agentes agy, claude, copilot devem ser permitidas para o mesmo projeto e para projetos diferentes". Boa prática: coordenador e trabalhadores com contexto explícito e isolamento por worktree; evita dois agentes no mesmo estado.
 - **D-123 (dados e retenção, completa a D-120):** "quero que salve todos os dados dos agentes. retenção indeterminada inicialmente mas configurável via menu do harness-ui". Conteúdo inteiro, com segredos mascarados (D-120). Boa prática: nada é apagado sem ação explícita; evita perder o dado antes de investigar.
