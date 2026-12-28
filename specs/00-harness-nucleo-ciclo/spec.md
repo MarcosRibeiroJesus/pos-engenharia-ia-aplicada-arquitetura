@@ -63,12 +63,23 @@ Responsabilidade do orquestrador, pela D-119: iniciar, limitar, autorizar, acomp
 - **RF-213 (Fim explícito):** o fim vem do evento final do motor, nunca do texto da resposta. **Aceite:** processo morto no meio vira `interrompida`, nunca `concluída`.
 - **RF-214 (Retomada):** a sessão retomada continua a mesma linha do tempo. **Aceite:** duas execuções da mesma sessão aparecem ligadas.
 - **RF-215 (Registro):** cada passo guarda execução, ordem, sessão, projeto, tarefa, papel, modelo, ferramenta, servidor MCP, duração, tokens, custo, erro e conteúdo mascarado. Valor não informado pelo motor fica `nao-medido`.
+- **RF-218 (Formato imposto pelo banco):** o contrato é `contratos/rastreio.sql`; tipo, lista de valores, campo obrigatório por passo, ordem, ligação entre pedido e resultado e imutabilidade são recusados pelo SQLite, não só pelo código. **Aceite:** `contratos/verificar.mjs` passa com todos os exemplos de `contratos/exemplos.json`, válidos e inválidos, no Windows e no Linux.
+- **RF-219 (Nada some):** linha que não cumpre o contrato vai mascarada para `quarentena`, com o motivo, e é contada no painel. Evento desconhecido, mas legível, entra como `desconhecido`. **Aceite:** linhas recebidas = eventos + quarentena + ignoradas por regra escrita.
+- **RF-220 (Todo agente pelo mesmo contrato):** Claude Code, Copilot, Antigravity e Codex gravam nas mesmas tabelas; o nível de detalhe de cada um depende da NC-P2. **Aceite:** cada agente tem um exemplo no contrato, trocado por gravação real quando houver.
 - **RF-216 (Busca):** texto sem diferenciar acentos, combinado com filtros de período, projeto, ferramenta, modelo, situação e tipo de erro. **Aceite:** busca em 100 mil eventos sintéticos responde em até 500 ms na máquina de teste.
 - **RF-217 (Painel):** aba "Ciclo do agente" com execuções, linha do tempo, detalhe do passo, busca e indicadores. **Aceite:** uma execução em andamento aparece sem recarregar a página, em até 5 s.
 - **RNF-210 (Máscara antes de gravar):** o segredo é mascarado antes de chegar ao disco. **Aceite:** nenhum segredo de uma lista sintética aparece nos arquivos do banco, inclusive no índice de busca.
 - **RNF-211 (Só local):** o conteúdo só é servido em `127.0.0.1`, com token da sessão, e nunca entra no git nem em relatório exportado.
 - **RNF-212 (Registro não derruba a execução):** falha ao gravar não interrompe o Claude; o painel mostra que há passos perdidos.
 - **RNF-213 (Retenção):** o conteúdo expira no prazo configurado e pode ser apagado por comando; os metadados ficam.
+
+## Comando entre agentes (depende da NC-P4)
+Hoje não existe: `sdd-harness tarefa iniciar` só muda o status, a execução parte do navegador, roda sem aba e aceita um agente por vez por projeto (D-088, um agente por vez).
+- **RF-230 (Delegar pela CLI do Claude):** um servidor MCP local do harness oferece ao Claude delegar, acompanhar, ler o resultado e parar uma tarefa. **Aceite:** o Claude principal inicia uma tarefa em outro agente e recebe o resultado estruturado.
+- **RF-231 (Paralelo isolado):** cada tarefa roda no próprio worktree e branch, com teto de agentes simultâneos. **Aceite:** duas tarefas simultâneas não alteram o worktree uma da outra.
+- **RF-232 (Aba por execução):** cada execução tem a sua aba no harness-ui, com os passos ao vivo e botão de parar.
+- **RF-233 (Contexto compartilhado):** o agente recebe os fatos de `.harness/memory/` e a tarefa; só o harness grava na memória. **Aceite:** execuções simultâneas não perdem nem sobrescrevem fatos.
+- **RNF-230 (Sem escalada):** agente delegado não delega, e a delegação não amplia o perfil de permissão definido pelo usuário.
 
 ## Fora do escopo
 - Executar ferramentas em código próprio pela API de mensagens (opção não escolhida na D-119).
@@ -81,4 +92,5 @@ Responsabilidade do orquestrador, pela D-119: iniciar, limitar, autorizar, acomp
 | NC-P1 | Por quanto tempo guardar o conteúdo mascarado? | RNF-213 | 7, 30 ou 90 dias | 30 dias |
 | NC-P2 | Quais agentes têm o ciclo detalhado agora? | RF-210 | só Claude / todos | só Claude; os outros com início, fim e situação |
 | NC-P3 | Em que ordem entregar? | ordem dos PRs | ciclo primeiro / núcleo primeiro | ciclo primeiro |
+| NC-P4 | Permitir vários agentes ao mesmo tempo, comandados pelo Claude? (muda a D-088) | RF-230 a 233 | até 2 / até 3 / manter um por vez | até 2 |
 | MA-P6 | Quando publicar no npm? | só a publicação | após tudo / após a primeira entrega / adiar | após tudo |

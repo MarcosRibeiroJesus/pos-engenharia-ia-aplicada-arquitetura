@@ -1,0 +1,476 @@
+{
+ "nota": "Dados sintéticos. `tipo_original` é o nome do evento na origem. mapeamento=confirmado só quando há gravação real desse evento; hipotese vira gravação real na entrega E1.",
+ "validos": [
+  {
+   "nome": "claude: ferramenta com sucesso",
+   "mapeamento": "hipotese",
+   "execucao": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "execucao_pai": null,
+    "agente": "claude-code",
+    "motor": "cli",
+    "versao_motor": "2.1.358",
+    "sessao_motor": "sessao-sintetica-1",
+    "projeto": "projeto-exemplo",
+    "tarefa": "T-001",
+    "papel": "principal",
+    "modelo": "sonnet",
+    "aba": "aba-1",
+    "perfil": "restrito",
+    "iniciada_em": "2026-01-15T12:00:00.000Z"
+   },
+   "eventos": [
+    {
+     "seq": 1,
+     "passo": "mensagem",
+     "tipo_original": "entrada",
+     "origem_id": "o-1",
+     "em": "2026-01-15T12:00:01.000Z",
+     "turno": 1,
+     "texto": "Rode os testes e resuma."
+    },
+    {
+     "seq": 2,
+     "passo": "pedido_ferramenta",
+     "tipo_original": "assistant.tool_use",
+     "origem_id": "o-2",
+     "em": "2026-01-15T12:00:02.000Z",
+     "turno": 1,
+     "chamada_id": "toolu_1",
+     "ferramenta": "Bash",
+     "texto": "{\"command\":\"npm test\"}"
+    },
+    {
+     "seq": 3,
+     "passo": "resultado_ferramenta",
+     "tipo_original": "user.tool_result",
+     "origem_id": "o-3",
+     "em": "2026-01-15T12:00:03.000Z",
+     "turno": 1,
+     "chamada_id": "toolu_1",
+     "ferramenta": "Bash",
+     "ok": 1,
+     "duracao_ms": 1840,
+     "texto": "12 testes passaram"
+    },
+    {
+     "seq": 4,
+     "passo": "resposta",
+     "tipo_original": "assistant.text",
+     "origem_id": "o-4",
+     "em": "2026-01-15T12:00:04.000Z",
+     "turno": 2,
+     "texto": "Todos os 12 testes passaram."
+    },
+    {
+     "seq": 5,
+     "passo": "historico",
+     "tipo_original": "result.session_id",
+     "origem_id": "o-5",
+     "em": "2026-01-15T12:00:05.000Z",
+     "turno": 2
+    },
+    {
+     "seq": 6,
+     "passo": "fim",
+     "tipo_original": "result",
+     "origem_id": "o-6",
+     "em": "2026-01-15T12:00:06.000Z",
+     "turno": 2,
+     "motivo_fim": "concluido"
+    }
+   ],
+   "encerramento": {
+    "situacao": "concluida",
+    "encerrada_em": "2026-01-15T12:00:07.000Z",
+    "tokens_entrada": 5140,
+    "tokens_saida": 54,
+    "custo_microusd": 42192
+   }
+  },
+  {
+   "nome": "copilot: ferramenta negada, comandado pelo claude",
+   "mapeamento": "hipotese",
+   "execucao": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "execucao_pai": "00000000-0000-4000-8000-000000000001",
+    "agente": "copilot",
+    "motor": "cli",
+    "versao_motor": "1.0.116",
+    "sessao_motor": "sessao-sintetica-2",
+    "projeto": "projeto-exemplo",
+    "tarefa": "T-002",
+    "papel": null,
+    "modelo": null,
+    "aba": "aba-2",
+    "perfil": "restrito",
+    "iniciada_em": "2026-01-15T12:00:00.000Z"
+   },
+   "eventos": [
+    {
+     "seq": 1,
+     "passo": "mensagem",
+     "tipo_original": "entrada",
+     "origem_id": "o-1",
+     "em": "2026-01-15T12:00:01.000Z",
+     "texto": "Envie o branch."
+    },
+    {
+     "seq": 2,
+     "passo": "pedido_ferramenta",
+     "tipo_original": "tool.request",
+     "origem_id": "o-2",
+     "em": "2026-01-15T12:00:02.000Z",
+     "chamada_id": "call_1",
+     "ferramenta": "shell",
+     "texto": "{\"command\":\"git push\"}"
+    },
+    {
+     "seq": 3,
+     "passo": "negacao_ferramenta",
+     "tipo_original": "tool.denied",
+     "origem_id": "o-3",
+     "em": "2026-01-15T12:00:03.000Z",
+     "chamada_id": "call_1",
+     "ferramenta": "shell",
+     "erro_tipo": "permissao",
+     "retentavel": 0,
+     "texto": "negado pela regra shell(git push)"
+    },
+    {
+     "seq": 4,
+     "passo": "resposta",
+     "tipo_original": "assistant.message",
+     "origem_id": "o-4",
+     "em": "2026-01-15T12:00:04.000Z",
+     "texto": "Não tenho permissão para enviar o branch."
+    },
+    {
+     "seq": 5,
+     "passo": "fim",
+     "tipo_original": "result",
+     "origem_id": "o-5",
+     "em": "2026-01-15T12:00:05.000Z",
+     "motivo_fim": "concluido"
+    }
+   ],
+   "encerramento": {
+    "situacao": "concluida",
+    "encerrada_em": "2026-01-15T12:00:06.000Z",
+    "tokens_entrada": null,
+    "tokens_saida": null,
+    "custo_microusd": null
+   }
+  },
+  {
+   "nome": "antigravity: ferramenta MCP com erro transitório e falta de cota",
+   "mapeamento": "hipotese",
+   "execucao": {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "execucao_pai": "00000000-0000-4000-8000-000000000001",
+    "agente": "antigravity",
+    "motor": "cli",
+    "versao_motor": "1.5.19",
+    "sessao_motor": "sessao-sintetica-3",
+    "projeto": "projeto-exemplo",
+    "tarefa": "T-003",
+    "papel": null,
+    "modelo": null,
+    "aba": "aba-3",
+    "perfil": "restrito",
+    "iniciada_em": "2026-01-15T12:00:00.000Z"
+   },
+   "eventos": [
+    {
+     "seq": 1,
+     "passo": "mensagem",
+     "tipo_original": "entrada",
+     "origem_id": "o-1",
+     "em": "2026-01-15T12:00:01.000Z",
+     "texto": "Consulte a decisão."
+    },
+    {
+     "seq": 2,
+     "passo": "pedido_ferramenta",
+     "tipo_original": "tool_use",
+     "origem_id": "o-2",
+     "em": "2026-01-15T12:00:02.000Z",
+     "chamada_id": "agy_1",
+     "ferramenta": "buscar_decisoes",
+     "servidor_mcp": "decisoes",
+     "texto": "{\"termo\":\"cache\"}"
+    },
+    {
+     "seq": 3,
+     "passo": "resultado_ferramenta",
+     "tipo_original": "tool_result",
+     "origem_id": "o-3",
+     "em": "2026-01-15T12:00:03.000Z",
+     "chamada_id": "agy_1",
+     "ferramenta": "buscar_decisoes",
+     "servidor_mcp": "decisoes",
+     "ok": 0,
+     "erro_tipo": "transitorio",
+     "retentavel": 1,
+     "texto": "tempo esgotado"
+    },
+    {
+     "seq": 4,
+     "passo": "erro",
+     "tipo_original": "error",
+     "origem_id": "o-4",
+     "em": "2026-01-15T12:00:04.000Z",
+     "erro_tipo": "nao_classificado",
+     "retentavel": 0,
+     "texto": "cota esgotada"
+    },
+    {
+     "seq": 5,
+     "passo": "fim",
+     "tipo_original": "result",
+     "origem_id": "o-5",
+     "em": "2026-01-15T12:00:05.000Z",
+     "motivo_fim": "cota"
+    }
+   ],
+   "encerramento": {
+    "situacao": "falhou",
+    "encerrada_em": "2026-01-15T12:00:06.000Z",
+    "tokens_entrada": null,
+    "tokens_saida": null,
+    "custo_microusd": null
+   }
+  },
+  {
+   "nome": "codex: evento desconhecido e processo morto no meio",
+   "mapeamento": "hipotese",
+   "execucao": {
+    "id": "00000000-0000-4000-8000-000000000004",
+    "execucao_pai": "00000000-0000-4000-8000-000000000001",
+    "agente": "codex",
+    "motor": "cli",
+    "versao_motor": "sintetica",
+    "sessao_motor": "sessao-sintetica-4",
+    "projeto": "projeto-exemplo",
+    "tarefa": "T-004",
+    "papel": null,
+    "modelo": null,
+    "aba": "aba-4",
+    "perfil": "restrito",
+    "iniciada_em": "2026-01-15T12:00:00.000Z"
+   },
+   "eventos": [
+    {
+     "seq": 1,
+     "passo": "mensagem",
+     "tipo_original": "entrada",
+     "origem_id": "o-1",
+     "em": "2026-01-15T12:00:01.000Z",
+     "texto": "Corrija o teste."
+    },
+    {
+     "seq": 2,
+     "passo": "desconhecido",
+     "tipo_original": "item.novo_tipo",
+     "origem_id": "o-2",
+     "em": "2026-01-15T12:00:02.000Z",
+     "texto": "{\"campo\":\"valor\"}"
+    },
+    {
+     "seq": 3,
+     "passo": "pedido_ferramenta",
+     "tipo_original": "item.command_execution",
+     "origem_id": "o-3",
+     "em": "2026-01-15T12:00:03.000Z",
+     "chamada_id": "item_1",
+     "ferramenta": "command_execution",
+     "texto": "{\"command\":\"npm test\"}"
+    }
+   ],
+   "encerramento": {
+    "situacao": "interrompida",
+    "encerrada_em": "2026-01-15T12:00:04.000Z",
+    "tokens_entrada": null,
+    "tokens_saida": null,
+    "custo_microusd": null
+   }
+  }
+ ],
+ "invalidos": [
+  {
+   "nome": "numero como texto",
+   "porque": "tipo errado em campo numérico",
+   "evento": {
+    "seq": 2,
+    "passo": "resposta",
+    "tipo_original": "x",
+    "origem_id": "o-2",
+    "em": "2026-01-15T12:00:02.000Z",
+    "duracao_ms": "rápido"
+   }
+  },
+  {
+   "nome": "agente fora da lista",
+   "porque": "lista fechada de agentes",
+   "execucao": {
+    "id": "00000000-0000-4000-8000-000000000009",
+    "execucao_pai": null,
+    "agente": "outro",
+    "motor": "cli",
+    "versao_motor": "1",
+    "sessao_motor": "sessao-sintetica-9",
+    "projeto": "projeto-exemplo",
+    "tarefa": "T-009",
+    "papel": null,
+    "modelo": null,
+    "aba": "aba-9",
+    "perfil": "restrito",
+    "iniciada_em": "2026-01-15T12:00:00.000Z"
+   }
+  },
+  {
+   "nome": "data sem fuso UTC",
+   "porque": "data precisa terminar em Z com milissegundos",
+   "evento": {
+    "seq": 2,
+    "passo": "resposta",
+    "tipo_original": "x",
+    "origem_id": "o-2",
+    "em": "15/01/2026 12:00"
+   }
+  },
+  {
+   "nome": "ferramenta sem id da chamada",
+   "porque": "sem o id não dá para ligar pedido e resultado",
+   "evento": {
+    "seq": 2,
+    "passo": "pedido_ferramenta",
+    "tipo_original": "x",
+    "origem_id": "o-2",
+    "em": "2026-01-15T12:00:02.000Z",
+    "ferramenta": "Bash"
+   }
+  },
+  {
+   "nome": "resultado sem pedido",
+   "porque": "resultado órfão",
+   "evento": {
+    "seq": 2,
+    "passo": "resultado_ferramenta",
+    "tipo_original": "x",
+    "origem_id": "o-2",
+    "em": "2026-01-15T12:00:02.000Z",
+    "chamada_id": "nao-existe",
+    "ferramenta": "Bash",
+    "ok": 1
+   }
+  },
+  {
+   "nome": "resultado sem dizer se deu certo",
+   "porque": "campo ok obrigatório no resultado",
+   "evento": {
+    "seq": 2,
+    "passo": "resultado_ferramenta",
+    "tipo_original": "x",
+    "origem_id": "o-2",
+    "em": "2026-01-15T12:00:02.000Z",
+    "chamada_id": "c1",
+    "ferramenta": "Bash"
+   },
+   "com_pedido": true
+  },
+  {
+   "nome": "falha sem tipo de erro",
+   "porque": "ok=0 exige erro_tipo",
+   "evento": {
+    "seq": 2,
+    "passo": "resultado_ferramenta",
+    "tipo_original": "x",
+    "origem_id": "o-2",
+    "em": "2026-01-15T12:00:02.000Z",
+    "chamada_id": "c1",
+    "ferramenta": "Bash",
+    "ok": 0
+   },
+   "com_pedido": true
+  },
+  {
+   "nome": "resultado de outra ferramenta",
+   "porque": "a ferramenta precisa ser a do pedido",
+   "evento": {
+    "seq": 2,
+    "passo": "resultado_ferramenta",
+    "tipo_original": "x",
+    "origem_id": "o-2",
+    "em": "2026-01-15T12:00:02.000Z",
+    "chamada_id": "c1",
+    "ferramenta": "Read",
+    "ok": 1
+   },
+   "com_pedido": true
+  },
+  {
+   "nome": "erro de validação marcado como retentável",
+   "porque": "só erro transitório se retenta",
+   "evento": {
+    "seq": 2,
+    "passo": "erro",
+    "tipo_original": "x",
+    "origem_id": "o-2",
+    "em": "2026-01-15T12:00:02.000Z",
+    "erro_tipo": "validacao",
+    "retentavel": 1
+   }
+  },
+  {
+   "nome": "fim sem motivo",
+   "porque": "motivo do fim obrigatório",
+   "evento": {
+    "seq": 2,
+    "passo": "fim",
+    "tipo_original": "x",
+    "origem_id": "o-2",
+    "em": "2026-01-15T12:00:02.000Z"
+   }
+  },
+  {
+   "nome": "ordem com buraco",
+   "porque": "seq precisa ser o próximo número",
+   "evento": {
+    "seq": 5,
+    "passo": "resposta",
+    "tipo_original": "x",
+    "origem_id": "o-2",
+    "em": "2026-01-15T12:00:02.000Z"
+   }
+  },
+  {
+   "nome": "evento repetido",
+   "porque": "mesmo origem_id na mesma execução",
+   "evento": {
+    "seq": 2,
+    "passo": "resposta",
+    "tipo_original": "x",
+    "origem_id": "o-1",
+    "em": "2026-01-15T12:00:02.000Z"
+   }
+  },
+  {
+   "nome": "campo que não existe",
+   "porque": "coluna desconhecida",
+   "evento": {
+    "seq": 2,
+    "passo": "resposta",
+    "tipo_original": "x",
+    "origem_id": "o-2",
+    "em": "2026-01-15T12:00:02.000Z",
+    "campo_novo": "x"
+   }
+  },
+  {
+   "nome": "concluída sem evento fim",
+   "porque": "não se conclui sem o sinal do motor",
+   "encerrar": "concluida"
+  }
+ ]
+}

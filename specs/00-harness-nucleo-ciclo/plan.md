@@ -6,7 +6,7 @@
 | Artigo | Como o plano cumpre | Risco |
 |---|---|---|
 | I · SDD | projeto próprio no `estado.json`; código só na fase implementar | E1 e E4 também alteram `apps/harness-ui` e `packages/sdd-harness`, que pertencem ao projeto multiagente, ainda aberto |
-| II · Dono | 4 perguntas pendentes na spec | — |
+| II · Dono | 5 perguntas pendentes na spec | — |
 | III · Testes | gravações reais sanitizadas, contrato único para os dois motores | versão da CLI muda os eventos |
 | IV · Segurança | máscara antes de gravar, só local, menor privilégio por papel | segredo em formato desconhecido |
 | V · Custo | sem nuvem; teto por execução em conexão paga | — |
@@ -34,8 +34,9 @@ flowchart LR
 | Motor SDK | `apps/harness-ciclo/src/motor-sdk.js` | novo; dependência opcional, carregada só quando o papel usa chave, Bedrock ou Vertex |
 | Normalizador | `apps/harness-ciclo/src/eventos.js` | converte os dois motores para o mesmo evento |
 | Máscara | `apps/harness-ciclo/src/mascara.js` | aproveita as regras já testadas de `gravar-cli.js`; corta conteúdo acima de 64 KB e marca o corte |
-| Registro | `apps/harness-ciclo/src/registro.js` | grava `rastreio.sqlite`, separado do banco do painel, que hoje promete não guardar texto |
+| Registro | `apps/harness-ciclo/src/registro.js` | segue `contratos/rastreio.sql`; evento e conteúdo na mesma transação; grava `rastreio.sqlite`, separado do banco do painel, que hoje promete não guardar texto |
 | Painel | `apps/painel-ia/src/ciclo.js` e `public/` | lê o banco só para leitura; rotas de lista, linha do tempo e busca; nova aba |
+| Comando entre agentes | `apps/harness-ciclo/src/mcp.js` | servidor MCP local que fala com o harness-ui pelo token da sessão; depende da NC-P4 |
 | Núcleo | `packages/sdd-harness/conteudo.json` e `scripts/build-dist.js` | manifesto do que entra, generalização e verificação |
 | Bootstrap | `apps/harness-ui/src/workspaces.js` | instala o núcleo sem sobrescrever arquivos do usuário |
 
@@ -49,15 +50,17 @@ flowchart LR
 ## Entregas
 | Entrega | Conteúdo | Pronta quando |
 |---|---|---|
-| **E1 · Ciclo** | gravação real dos eventos, motor CLI, normalizador, máscara, registro | RF-210, 212 a 215 e RNF-210 e 212 verdes com a CLI |
+| **E1 · Ciclo** | gravação real dos eventos, motor CLI, normalizador, máscara, registro | RF-210, 212 a 215, 218 a 220 e RNF-210 e 212 verdes com a CLI |
 | **E2 · Painel** | aba, busca, tempo real, retenção | RF-216, 217, RNF-211 e 213 verdes |
 | **E3 · Agent SDK** | motor SDK e contrato comum | RF-211 verde com gravações |
 | **E4 · Núcleo** | manifesto, generalização, bootstrap, menu na CLI | RF-201 a 204, RNF-201 e 202 verdes |
+| **E5 · Comando entre agentes** | servidor MCP, execução paralela, aba por execução; só se a NC-P4 aprovar | RF-230 a 233 e RNF-230 verdes |
 
 Cada entrega é um PR a partir do `main`. O branch de integração `v0.9` precisa ser mergeado antes, porque os arquivos alterados só existem nele.
 
 ## Estratégia de testes
 - **Ciclo:** gravações reais sanitizadas da CLI (sucesso, erro de ferramenta, negação, teto, interrupção). O que não puder ser provocado entra como `sintetica`.
+- **Contrato do banco:** já verificado por `contratos/verificar.mjs` no Windows, com SQLite 3.51.3; vira teste da E1 e roda também no Linux.
 - **SDK:** mensagens gravadas ou sintéticas marcadas. O comportamento real com chave fica sem validação, registrado no ADR-0001.
 - **Máscara:** lista de segredos sintéticos, com busca no arquivo do banco, no WAL e no índice.
 - **Painel:** rotas, acesso sem token negado, conteúdo com HTML exibido como texto.
@@ -80,6 +83,8 @@ Não se aplica: ferramenta local, sem infraestrutura.
 | Máscara não reconhece um segredo | segredo no disco local | retenção, apagar por comando, arquivo restrito ao usuário |
 | Terminais abertos à mão nas abas | não passam pelo orquestrador | ficam com a leitura atual de transcripts, sem conteúdo |
 | O teto de turnos não aparece na ajuda da CLI 2.1.358 | loop longo na assinatura | teto de custo e de tempo da CLI; contagem de turnos pelos eventos, com encerramento |
+| Antigravity no perfil restrito roda em modo de plano | pode não conseguir editar arquivos | confirmar na gravação real; se não editar, só recebe tarefa de leitura ou exige o perfil amplo |
+| Vários agentes ao mesmo tempo | limite de uso acaba antes e há conflito na integração | teto de agentes, worktree por tarefa e integração uma por vez |
 | Banco cresce | busca lenta | retenção, corte de 64 KB e teste de desempenho |
 
 ## Fontes
