@@ -6,6 +6,13 @@ Registro completo, do mais novo para o mais antigo. Cada entrada traz data, id e
 
 Quando uma decisão substitui outra, a nova diz qual substitui. Nada é apagado.
 
+### 2026-12-27 · D-119 e D-120 · Ciclo do agente controlado e observável pelo orquestrador · fonte: Marcos
+- Pedido do Marcos: o orquestrador responsável por envio das mensagens, identificação e execução de ferramentas, retorno dos resultados, histórico e continuação até concluir, com observabilidade pesquisável e exibida no painel de IA. Duas escolhas no chat:
+- **D-119 (quem executa o ciclo):** **"CLI e Agent SDK"**: a CLI ou o Agent SDK executam as ferramentas; o orquestrador controla permissões e tetos e registra cada passo. Mantém a D-081 (motor do chat) e a D-105 (motor e catálogo). Tradeoff aceito: o orquestrador não executa as ferramentas em código próprio. Boa prática: loop guiado pelo sinal de fim do motor; evita decidir o fim pelo texto da resposta.
+- **D-120 (conteúdo guardado):** **"Conteúdo mascarado"**: mensagens, entradas e resultados só na máquina, com segredos mascarados, retenção e busca por texto. Vale para o registro do ciclo; a base da D-115 (observabilidade em SQLite) continua só com metadados. Boa prática: rastreio por evento com dado mínimo; evita log que não explica a falha e segredo gravado.
+- Pendentes: NC-P1 (retenção), NC-P2 (agentes com ciclo detalhado), NC-P3 (ordem das entregas) e a aprovação do plano. O escopo da D-118 (núcleo completo) passou para a mesma spec.
+**Aplicado em:** `specs/00-harness-nucleo-ciclo/` (spec e rascunho do plano), `harness/estado.json`, skill `evolucao-do-harness`; branch `harness/pacote-nucleo-completo`, commit `46e8971`.
+
 ### 2026-12-27 · D-118 · Pacote npm com tudo que não é 100% específico da pós · fonte: Marcos
 - Pedido do Marcos: "quero incluir tudo que não é 100% específico da pós." Amplia o escopo da D-080: hooks, skills, especialistas, regras, evals, menu de configuração e demais scripts entram no `@marcosribeirojesus/sdd-harness`; item misto entra generalizado e cada exclusão tem motivo escrito.
 - A classificação item a item é proposta da sessão e está na spec; o plano ainda não foi escrito nem aprovado. A publicação no npm (MA-P6) continua pendente. Boa prática: escopo com critério verificável por item; evita publicar um pacote sem os gates ou com sobra do repositório de origem.
