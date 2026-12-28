@@ -14,7 +14,7 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 ## Regras ativas
 
 ### Delta ativo (ainda não absorvido no `main`)
-- **sdd-harness v0.9 multiagente** (D-081 a D-093, `specs/00-sdd-harness-multiagente/`, plano aprovado): chat principal pelo `claude -p --resume` headless, sem chave de API; Codex somado a Claude Code, Antigravity e Copilot; `.harness/` só nos projetos do pacote (este repo migra depois); fallback automático com handoff, commit no branch `harness/<tarefa>` sem push, aviso e auditoria (D-085); repo novo privado (D-086); principal só Claude Code (D-087); agentes em paralelo no projeto e entre projetos, comandados pelo Claude com modelo por agente (D-122, substitui a D-088); restrito por padrão, resíduo aceito (D-089, D-093); PR automático após concluída (D-090, D-092); sem transcrição versionada (D-091).
+- **sdd-harness v0.9 multiagente** (D-081 a D-093, `specs/00-sdd-harness-multiagente/`, plano aprovado): chat principal pelo `claude -p --resume` headless, sem chave de API; Codex somado a Claude Code, Antigravity e Copilot; `.harness/` só nos projetos do pacote (este repo migra depois); fallback automático com handoff, commit no branch `harness/<tarefa>` sem push, aviso e auditoria (D-085); repo novo privado (D-086); principal só Claude Code (D-087); agentes em paralelo no projeto e entre projetos, comandados pelo Claude com modelo por agente, 2 por agente (D-122, D-124; substitui a D-088); restrito por padrão, resíduo aceito (D-089, D-093); PR automático após concluída (D-090, D-092); sem transcrição versionada (D-091).
 - **Sem pedir ok** (D-095, D-100): decisão vai à memória no mesmo turno; projeto definido e perguntas respondidas: seguir sem perguntar "posso continuar?" (gate `gate_pergunta.py`); PR só com 100% do plano feito com TDD e review (D-101, hook Stop).
 - **Grafo de decisões** (D-103, D-104): porquê das decisões pelo MCP `pos-grafo` (`buscar_decisoes`, `obter_decisao`), não lendo o histórico inteiro; este arquivo fica índice de 8 KB, a compactar após o merge (PR #86).
 - **Agent SDK por papel** (D-105 a D-109): cliente escolhe agente, modelo e conexão por papel em `harness/harness.config.json` (sem segredo); SDK só com chave, Bedrock ou Vertex; assinatura só pela CLI do usuário; limites por papel. Regra `.claude/rules/agent-sdk.md`.
@@ -42,7 +42,6 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 
 ## Pendências (aguardando o Marcos; não trate como decidido)
 - sdd-harness v0.9: MA-P6 (publicar a 0.9.0 no npm).
-- 00-harness-nucleo-ciclo: aprovar o plano; NC-P3 (ordem das entregas), NC-P5 (execuções simultâneas por padrão).
 - Conversa de orquestração: o Marcos respondeu "Outra conversa"; o id dela ainda não foi informado, então nenhuma gravação de orquestração sai até o id (sem id ainda).
 - Níveis de risco da revisão (D-075): 4 níveis aprovados em princípio; falta definir como aplicar cada nível ao CodeRabbit. Pendente até o Marcos decidir.
 - Medição automática do transcript para o reinício da orquestração em 230 mil tokens (D-076): pendente de construção.
