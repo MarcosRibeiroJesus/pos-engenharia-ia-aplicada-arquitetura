@@ -43,11 +43,11 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 - Níveis de risco da revisão (D-075): 4 níveis aprovados em princípio; falta definir como aplicar cada nível ao CodeRabbit. Pendente até o Marcos decidir.
 - Medição automática do transcript para o reinício da orquestração em 230 mil tokens (D-076): pendente de construção.
 - SonarQube (D-075): depois, com a conta e o token criados pelo Marcos.
-- D02: a 2ª pergunta da sessão D02 não foi localizada; o dono a dispensou em 2026-11-21, sem decisão (ver D-070).
+- D02: 2ª pergunta da sessão D02 não localizada; dispensada pelo dono, sem decisão (D-070).
 - Configuração da conta do Marcos para o destroy automático (D-024):
   - criar o ambiente `aws-lab-destroy` sem aprovação e restrito ao `main`;
   - incluir o subject `repo:<dono>/<repo>:environment:aws-lab-destroy` na confiança OIDC da role de deploy na AWS.
 - Projetos de IA aplicada da D02 e da D03.
 - Revisores de IA na esteira: o Marcos escolheu a assinatura (D-028). Falta ele criar o secret com o token da assinatura (`claude setup-token`). Conta AWS com OIDC: criar quando o primeiro produto estiver pronto (P00-P2).
-- Configurações do GitHub ainda abertas: ruleset do `main`. Já feitas pelo Marcos: variável `FLOCI_IMAGE`, secret `INFRACOST_API_KEY`, Dependency graph e proteção do branch `memoria-compartilhada`. Use `vars.FLOCI_IMAGE` e não escreva `floci/floci:latest` nos workflows (D-012, D-013).
-- Merges: até o #20, mais o #12 (painel) e o #19 (Dependabot), já mergeados. O #21 (actions dos modelos) também foi mergeado. Falta o PR da D-033 (delegação dentro do plano aprovado). O #1 (D01) voltou a andar (D-064); os PRs de opções #2 a #8 continuam rascunho. Abertos para revisão: #38 (gate de branch defasado, D-061) e #39 (pausa e Doom, D-059 e D-060).
+- GitHub: falta o ruleset do `main`. Use `vars.FLOCI_IMAGE`, não `floci/floci:latest` (D-012, D-013).
+- Merges: sempre do Marcos; fila atual em `gh pr list` (D-033, D-059, D-060, D-061, D-064).
