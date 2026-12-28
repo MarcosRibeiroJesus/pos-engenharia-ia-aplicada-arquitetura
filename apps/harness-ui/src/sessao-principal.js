@@ -40,13 +40,21 @@ export function criarSessaoPrincipal({ motor, estado, projetoId, raiz, fs = fsRe
     async indicarArquivo(caminho) {
       const r = await resolverDentro(caminho);
       if (!r.ok) return r;
-      let st;
-      try { st = await fs.stat(r.absoluto); } catch { return erro('validacao', `arquivo não encontrado: ${caminho}`); }
-      if (!st.isFile()) return erro('validacao', `não é um arquivo: ${caminho}`);
-      if (st.size > MAX_ARQUIVO) return erro('validacao', `arquivo grande demais para o contexto: ${caminho}`);
-      const texto = await fs.readFile(r.absoluto, 'utf8');
-      contexto.push({ tipo: 'arquivo', caminho: r.relativo, texto });
-      return { ok: true, caminho: r.relativo };
+      // Conferência e leitura pelo mesmo descritor: o arquivo não pode ser trocado entre uma e outra.
+      let arquivo;
+      try { arquivo = await fs.open(r.absoluto, 'r'); } catch (e) {
+        return erro('validacao', e?.code === 'EISDIR' ? `não é um arquivo: ${caminho}` : `arquivo não encontrado: ${caminho}`);
+      }
+      try {
+        const st = await arquivo.stat();
+        if (!st.isFile()) return erro('validacao', `não é um arquivo: ${caminho}`);
+        if (st.size > MAX_ARQUIVO) return erro('validacao', `arquivo grande demais para o contexto: ${caminho}`);
+        const texto = await arquivo.readFile('utf8');
+        contexto.push({ tipo: 'arquivo', caminho: r.relativo, texto });
+        return { ok: true, caminho: r.relativo };
+      } finally {
+        await arquivo.close();
+      }
     },
 
     contexto: () => contexto.map((c) => ({ ...c })),

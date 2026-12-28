@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -317,10 +317,10 @@ test('varredura: nenhum arquivo de src/** usa shell: true', () => {
   const raiz = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
   const achados = [];
   const visitar = (dir) => {
-    for (const nome of readdirSync(dir)) {
-      const caminho = join(dir, nome);
-      if (statSync(caminho).isDirectory()) visitar(caminho);
-      else if (/\.(c|m)?js$/.test(nome)) {
+    for (const item of readdirSync(dir, { withFileTypes: true })) {
+      const caminho = join(dir, item.name);
+      if (item.isDirectory()) visitar(caminho);
+      else if (/\.(c|m)?js$/.test(item.name)) {
         const texto = readFileSync(caminho, 'utf8');
         if (/\bshell\s*:\s*true\b|['"]shell['"]\s*:\s*true\b/.test(texto)) achados.push(caminho);
       }

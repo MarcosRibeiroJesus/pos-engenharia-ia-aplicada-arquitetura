@@ -187,7 +187,7 @@ export class GerenciadorAgentes {
   conectar({ agente, metodo, chave = '' } = {}) {
     if (!ID_AGENTE_RE.test(String(agente))) throw new Error('agente inválido');
     if (!ID_METODO_RE.test(String(metodo))) throw new Error('forma de conexão inválida');
-    const { metodo: definicao } = metodoDoCatalogo(this.catalogo, agente, metodo);
+    const { agente: doCatalogo, metodo: definicao } = metodoDoCatalogo(this.catalogo, agente, metodo);
 
     const dados = this.lerArmazenamento();
     const registro = { metodo, configuradoEm: new Date().toISOString() };
@@ -200,7 +200,7 @@ export class GerenciadorAgentes {
       registro.chave = valor;
     }
     // Forma só de terminal (login pelo navegador) não guarda segredo: a sessão fica no próprio agente.
-    dados.conexoes[agente] = registro;
+    dados.conexoes[doCatalogo.id] = registro; // a chave vem do catálogo, não da requisição
     this.gravarArmazenamento(dados);
     return this.estadoPublico(dados);
   }

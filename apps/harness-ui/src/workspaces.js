@@ -118,10 +118,12 @@ export function inicializarSddNoRepositorio(destino) {
   const criados = [];
   for (const [rel, conteudo] of arquivos) {
     const alvo = join(dir, rel);
-    if (!existsSync(alvo)) {
-      mkdirSync(resolve(alvo, '..'), { recursive: true });
-      writeFileSync(alvo, conteudo, 'utf8');
+    mkdirSync(resolve(alvo, '..'), { recursive: true });
+    try {
+      writeFileSync(alvo, conteudo, { encoding: 'utf8', flag: 'wx' }); // cria ou falha: nunca sobrescreve
       criados.push(rel);
+    } catch (e) {
+      if (e?.code !== 'EEXIST') throw e;
     }
   }
   return criados;
