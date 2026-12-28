@@ -26,7 +26,7 @@ Lido no início da sessão e quando muda; prevalece sobre briefings e branches. 
 - **Economia e observabilidade** (D-114, D-115): `harness/economia.py` por peça; `harness/observabilidade.py piores --por modelo|tool|mcp` (SQLite local).
 - **security-audit antes de PR** (D-102): diff review da skill da Cloudflare no HEAD antes de abrir PR; gate no `gate_entrega.py` (branch `harness/regra-security-audit`).
 - **Código em modelo econômico** (D-094): código em Sonnet (mecânico em Haiku); Opus só em plano, segurança e review pedido pelo dono; gate no `gate_delegacao.py` (PR #81).
-- **Pacote npm `@marcosribeirojesus/sdd-harness` v0.8.0** (D-080): pacote público (`packages/sdd-harness/`) com núcleo SDD, `painel-ia` e `harness-ui` genéricos (PR #79).
+- **Pacote npm `@marcosribeirojesus/sdd-harness` v0.8.0** (D-080): pacote público (`packages/sdd-harness/`) com núcleo SDD, `painel-ia` e `harness-ui` genéricos (PR #79); leva tudo que não é 100% específico da pós (D-118, spec do pacote, plano a aprovar).
 - **Compactação da memória** (D-079): `DECISOES.md` traz por extenso só `Projetos`, `Pendências` e este delta; decisões já no `main` ficam no índice abaixo (teto 8 KB em `memoria.py auditar`, branch `harness/compactar-memoria-compartilhada`).
 - **01-doom** (D-078, D-098, D-099): Jev + Astra adiado (P1=C); port no repo (P2); YOLO oficial no build (P3); Claude via plataforma (P5=B); pixels + estado do motor (P7); zerar 1 fase, navegação completa; **sem hospedagem AWS, só repo/Pages (P6)**; operador envia telemetria (P8=A); Guardrail base (P9=A).
 - **Sessões agora** (D-097, exceção à D-066): D03 + plano do Doom; recomendação depois.
